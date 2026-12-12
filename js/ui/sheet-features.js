@@ -1,0 +1,119 @@
+// 譜面的播放列、A-B 循環、慢速、小節線調整
+import { h, toast, fmtTime } from './dom.js';
+import { sheetHooks } from './sheet-hooks.js';
+import { store } from '../model/store.js';
+import { Player } from '../audio/player.js';
+import { openAlign } from './align.js';
+
+const RATES = [1, 0.85, 0.75, 0.6, 0.5];
+
+sheetHooks.openAlign = ctx => openAlign(ctx);
+
+sheetHooks.mount = (ctx, { bottom }) => {
+  const { ed, state } = ctx;
+  let player = null;
+  let raf = 0, lastUserScroll = 0, lastBar = null;
+  const onScroll = () => { lastUserScroll = Date.now(); };
+  window.addEventListener('touchmove', onScroll, { passive: true });
+
+  const playBtn = h('button', { class: 'play-btn', 'aria-label': '播放', onclick: () => player && (player.paused ? player.play() : player.pause()) }, '▶');
+  const time = h('span', { class: 'time' }, '0:00');
+  const abBtn = h('button', { class: 'chip-btn', onclick: () => toggleAB() }, 'A-B');
+  const rateBtn = h('button', { class: 'chip-btn', onclick: () => cycleRate() }, '原速');
+  const backBtn = h('button', { class: 'chip-btn', 'aria-label': '回到開頭', onclick: () => player?.seek(state.loop ? barStartTime(state.loop[0]) : 0) }, '⏮');
+  const hint = h('div', { class: 'hint-bar hidden' });
+  bottom.append(hint, h('div', { class: 'player' }, backBtn, playBtn, time, abBtn, rateBtn));
+
+  store.getAudio(ed.project.id).then(blob => {
+    if (!blob) { toast('找不到原始音檔，無法播放'); return; }
+    player = new Player(blob);
+    ctx.player = player;
+    player.on(update);
+    update();
+  });
+
+  function barStartTime(i) { return ed.beatTime(ed.barRange(i)[0]); }
+  function barEndTime(i) { return ed.beatTime(ed.barRange(i)[1]); }
+
+  function update() {
+    if (!player) return;
+    playBtn.textContent = player.paused ? '▶' : '⏸';
+    playBtn.setAttribute('aria-label', player.paused ? '播放' : '暫停');
+    rateBtn.textContent = player.rate === 1 ? '原速' : `慢速 ${Math.round(player.rate * 100)}%`;
+    rateBtn.classList.toggle('on', player.rate !== 1);
+    abBtn.classList.toggle('on', !!state.loop || state.abStep > 0);
+    abBtn.textContent = state.loop ? `循環 ${state.loop[0] + 1}–${state.loop[1] + 1} ✕` : state.abStep ? '取消' : 'A-B';
+    hint.classList.toggle('hidden', !state.abStep);
+    hint.textContent = state.abStep === 1 ? '點選循環的「起點」小節' : '點選循環的「終點」小節';
+    if (!player.paused) startFollow(); else time.textContent = fmtTime(player.currentTime);
+  }
+
+  function startFollow() {
+    cancelAnimationFrame(raf);
+    const tick = () => {
+      if (!player || player.paused) return;
+      const t = player.currentTime;
+      time.textContent = fmtTime(t);
+      const beat = ed.beatAtTime(t);
+      const bars = ed.doc.bars;
+      let bar = -1;
+      for (let k = 0; k < bars.length && bars[k] <= beat; k++) bar = k;
+      if (t < ed.doc.beats[0]) bar = null;
+      if (bar !== lastBar) {
+        ctx.barEls?.get(lastBar)?.classList.remove('playing');
+        const el = ctx.barEls?.get(bar);
+        el?.classList.add('playing');
+        state.playingBar = bar;
+        lastBar = bar;
+        if (el && Date.now() - lastUserScroll > 2500) {
+          const r = el.getBoundingClientRect();
+          if (r.top < 140 || r.bottom > window.innerHeight - 120) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        }
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+  }
+
+  function cycleRate() {
+    if (!player) return;
+    const i = RATES.indexOf(player.rate);
+    player.rate = RATES[(i + 1) % RATES.length];
+    toast(player.rate === 1 ? '原速播放' : `慢速 ${Math.round(player.rate * 100)}%（不變調）`);
+  }
+
+  function toggleAB() {
+    if (state.loop || state.abStep) {
+      state.loop = null; state.abStep = 0; state.abFirst = null;
+      player?.setLoop(null);
+      ctx.render();
+    } else {
+      state.abStep = 1;
+    }
+    update();
+  }
+
+  sheetHooks.onPlayBar = (c, bar) => {
+    if (!player) return;
+    if (state.abStep === 1) { state.abFirst = bar; state.abStep = 2; update(); ctx.barEls.get(bar)?.classList.add('inloop'); return; }
+    if (state.abStep === 2) {
+      const a = Math.min(state.abFirst, bar), b = Math.max(state.abFirst, bar);
+      state.loop = [a, b]; state.abStep = 0;
+      player.setLoop(barStartTime(a), barEndTime(b));
+      ctx.render();
+      player.playFrom(barStartTime(a));
+      update();
+      return;
+    }
+    player.playFrom(barStartTime(bar));
+  };
+
+  return {
+    destroy() {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('touchmove', onScroll);
+      player?.destroy();
+      ctx.player = null;
+    },
+  };
+};

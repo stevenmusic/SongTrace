@@ -99,7 +99,7 @@ export async function renderSheet(project, packedFeatures) {
       width,
       loop: state.loop,
       onBar: (bar, beat) => {
-        if (state.mode === 'edit') openChordEditor(ed, bar, beat);
+        if (state.mode === 'edit' && !state.abStep) openChordEditor(ed, bar, beat);
         else sheetHooks.onPlayBar?.(ctx, bar, beat);
       },
       onSection: sec => sheetHooks.openSectionMenu?.(ctx, sec),

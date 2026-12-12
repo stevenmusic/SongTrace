@@ -185,8 +185,8 @@ a { color: var(--accent); }
   display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center;
 }
 .player .time { font-variant-numeric: tabular-nums; min-width: 92px; text-align: center; color: var(--text-2); font-size: 15px; }
-.play-btn { width: 60px; height: 60px; border-radius: 50%; border: 0; background: var(--accent); color: var(--accent-text); font-size: 26px; }
-.chip-btn { min-height: 46px; padding: 0 14px; border-radius: 23px; border: 1.5px solid var(--line); background: var(--surface); font-weight: 600; }
+.play-btn { width: 56px; height: 56px; border-radius: 50%; border: 0; background: var(--accent); color: var(--accent-text); font-size: 26px; }
+.chip-btn { min-height: 46px; padding: 0 12px; border-radius: 23px; border: 1.5px solid var(--line); background: var(--surface); font-weight: 600; }
 .chip-btn.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
 .hint-bar { text-align: center; padding: 8px; background: var(--accent-soft); font-weight: 600; }
 
@@ -236,16 +236,16 @@ input.text {
 
 /* ---------- 小節線對齊 ---------- */
 .align-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; padding: 10px 0 20px; touch-action: pan-x; }
-.align-strip { position: relative; height: 190px; }
+.align-strip { position: relative; height: 220px; }
 .beat-cell {
-  position: absolute; top: 40px; height: 110px; border-left: 1px solid var(--line);
+  position: absolute; top: 70px; height: 110px; border-left: 1px solid var(--line);
   display: flex; align-items: flex-end; justify-content: center;
 }
 .beat-cell .energy { width: 70%; background: var(--text-2); opacity: .35; border-radius: 3px 3px 0 0; }
 .beat-cell.sel { background: var(--accent-soft); }
 .beat-cell .bn { position: absolute; bottom: -24px; font-size: 13px; color: var(--text-2); }
 .bar-line {
-  position: absolute; top: 20px; height: 150px; width: 44px; margin-left: -22px; touch-action: none;
+  position: absolute; top: 50px; height: 150px; width: 44px; margin-left: -22px; touch-action: none;
   display: flex; justify-content: center; cursor: ew-resize;
 }
 .bar-line::before { content: ""; width: 4px; height: 100%; background: var(--barline); border-radius: 2px; }
@@ -256,12 +256,12 @@ input.text {
 }
 .bar-line.first .handle { background: var(--danger); color: #fff; }
 .bar-line.dragging::before { background: var(--accent); }
-.align-chord { position: absolute; top: 2px; font-weight: 700; font-size: 18px; white-space: nowrap; }
-.playhead { position: absolute; top: 20px; height: 150px; width: 2px; background: #16a34a; pointer-events: none; }
+.align-chord { position: absolute; top: 4px; font-weight: 700; font-size: 18px; white-space: nowrap; }
+.playhead { position: absolute; top: 50px; height: 150px; width: 2px; background: #16a34a; pointer-events: none; }
 
 /* ---------- 其他 ---------- */
 #toast {
-  position: fixed; left: 50%; bottom: calc(var(--safe-bottom) + 110px); transform: translateX(-50%);
+  position: fixed; left: 50%; bottom: calc(var(--safe-bottom) + 170px); transform: translateX(-50%);
   background: var(--text); color: var(--bg); padding: 12px 20px; border-radius: 24px; font-weight: 600;
   opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 100; max-width: 90vw; text-align: center;
 }

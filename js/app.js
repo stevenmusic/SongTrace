@@ -1,6 +1,7 @@
 // SongTrace 主程式：畫面切換
 import { applySettings } from './settings.js';
 import { renderHome } from './ui/home.js';
+import './ui/sheet-features.js';
 
 applySettings();
 
