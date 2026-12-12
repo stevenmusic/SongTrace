@@ -1,0 +1,15 @@
+{
+  "name": "SongTrace｜聽歌記譜",
+  "short_name": "SongTrace",
+  "description": "上傳音檔，自動轉出和弦譜，轉錯可以直接改。",
+  "lang": "zh-Hant",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f7f7f5",
+  "theme_color": "#2563eb",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

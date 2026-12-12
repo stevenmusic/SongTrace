@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SongTrace｜聽歌記譜</title>
+<meta name="description" content="上傳音檔，自動轉出和弦譜，轉錯可以直接改。">
+<meta name="theme-color" content="#f7f7f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#16171a" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SongTrace">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/app.css">
+<script>
+  // 在畫面出現前套用主題，避免閃爍
+  (function () {
+    try {
+      var s = JSON.parse(localStorage.getItem('songtrace.settings') || '{}');
+      var t = s.theme || 'light';
+      if (t === 'auto') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.dataset.theme = t;
+      document.documentElement.style.setProperty('--chord-size', (s.chordSize || 26) + 'px');
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body>
+<div id="app" aria-live="polite"></div>
+<div id="sheet-layer"></div>
+<div id="toast" role="status"></div>
+<noscript>請開啟 JavaScript 才能使用 SongTrace。</noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
