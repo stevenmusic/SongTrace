@@ -8,6 +8,8 @@
  *   Variable     PRODUCTS        例：{"autoscore":{"product_id":"xxxx==","max_devices":3}}
  *   Variable     ALLOWED_ORIGINS 例：https://stevenmusic.github.io
  *
+ * 裝置名額：超過 60 天沒用的裝置會自動釋出。
+ *
  * API：
  *   POST /activate    {app, license_key, device_id, device_name}  啟用或重新驗證
  *   POST /deactivate  {app, license_key, device_id}               釋出這台裝置的名額
@@ -15,6 +17,7 @@
  */
 
 const TOKEN_DAYS = 7; // 通行證有效天數（= 離線寬限期）
+const STALE_DAYS = 60; // 超過幾天沒用的裝置自動釋出名額
 const GUMROAD_VERIFY = 'https://api.gumroad.com/v2/licenses/verify';
 
 export default {
@@ -40,7 +43,13 @@ export default {
     let body;
     try { body = await request.json(); } catch { return reply(400, { ok: false, code: 'bad_json', message: '資料格式錯誤' }); }
 
-    const products = JSON.parse(env.PRODUCTS || '{}');
+    let products;
+    try { products = JSON.parse(env.PRODUCTS || '{}'); } catch {
+      return reply(500, { ok: false, code: 'config', message: '伺服器設定錯誤（PRODUCTS 不是正確的 JSON）' });
+    }
+    if (!env.LICENSES || !env.PRIVATE_KEY_JWK) {
+      return reply(500, { ok: false, code: 'config', message: '伺服器設定錯誤（缺少 KV 綁定或私鑰）' });
+    }
     const product = products[body.app];
     if (!product) return reply(400, { ok: false, code: 'unknown_app', message: '未知的 app' });
 
@@ -53,7 +62,7 @@ export default {
 
     try {
       if (path === '/admin/reset') {
-        if (!env.ADMIN_SECRET || request.headers.get('X-Admin-Secret') !== env.ADMIN_SECRET) {
+        if (!env.ADMIN_SECRET || !(await safeEqual(request.headers.get('X-Admin-Secret') || '', env.ADMIN_SECRET))) {
           return reply(401, { ok: false, code: 'admin', message: '管理密碼錯誤' });
         }
         await env.LICENSES.delete(kvKey);
@@ -81,7 +90,11 @@ export default {
         increment_uses_count: 'false',
       });
       const gr = await fetch(GUMROAD_VERIFY, { method: 'POST', body: form });
-      const data = await gr.json().catch(() => ({}));
+      const data = await gr.json().catch(() => null);
+      // Gumroad 當機或回傳非 JSON：不是授權碼錯，請前端沿用未過期的通行證
+      if (gr.status >= 500 || !data) {
+        return reply(502, { ok: false, code: 'upstream', message: 'Gumroad 暫時無法連線，請稍後再試' });
+      }
       if (!data.success) {
         return reply(403, { ok: false, code: 'invalid', message: '找不到這組授權碼，請確認是否輸入正確' });
       }
@@ -94,6 +107,7 @@ export default {
       const rec = await readRecord(env, kvKey);
       const max = product.max_devices || 3;
       const now = Date.now();
+      rec.devices = rec.devices.filter(d => d.id === deviceId || now - (d.last || 0) < STALE_DAYS * 86400e3);
       const existing = rec.devices.find(d => d.id === deviceId);
       if (existing) {
         existing.last = now;
@@ -139,6 +153,13 @@ export function membershipStatus(p, now = Date.now()) {
 async function readRecord(env, kvKey) {
   const raw = await env.LICENSES.get(kvKey);
   return raw ? JSON.parse(raw) : { devices: [] };
+}
+
+async function safeEqual(a, b) {
+  const [x, y] = await Promise.all([sha256(a), sha256(b)]);
+  let diff = 0;
+  for (let i = 0; i < x.length; i++) diff |= x.charCodeAt(i) ^ y.charCodeAt(i);
+  return diff === 0;
 }
 
 async function sha256(text) {
