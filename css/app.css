@@ -133,6 +133,7 @@ a { color: var(--accent); }
   position: sticky; top: calc(var(--safe-top) + 65px); z-index: 15;
 }
 .toolbar .spacer { flex: 1; }
+.toolbar .seg > span { display: inline-flex; align-items: center; justify-content: center; padding: 0 4px; }
 .song-head { margin: 4px 0 14px; }
 .song-head h2 { margin: 0; font-size: 26px; line-height: 1.25; }
 .song-head .info { color: var(--text-2); display: flex; gap: 14px; flex-wrap: wrap; margin-top: 4px; font-size: 16px; }

@@ -1,8 +1,10 @@
-// 作品流程：新增、開啟
+// 作品流程：新增（解碼 → 分析）、開啟、重新分析
 import { go, nav } from './app.js';
 import { h, toast } from './ui/dom.js';
 import { store, newId } from './model/store.js';
 import { decodeToMono } from './audio/decode.js';
+import { entitlement } from './entitlement.js';
+import { renderSheet } from './ui/sheet.js';
 
 export const flow = {
   settingsExtra: null,
@@ -13,26 +15,102 @@ export const flow = {
     const name = file.name.replace(/\.[^.]+$/, '') || '未命名';
     try {
       await store.putAudio(id, file);
-      const { duration } = await decodeToMono(file, { maxSeconds: 5 });
       const now = Date.now();
-      await store.putProject({ id, name, createdAt: now, updatedAt: now, audio: { duration, fileName: file.name, type: file.type }, doc: null });
-      toast('已儲存：' + name);
-      nav.home();
+      const project = { id, name, createdAt: now, updatedAt: now, audio: { fileName: file.name, type: file.type }, doc: null };
+      const ok = await analyzeProject(project, file);
+      if (!ok) { await store.deleteProject(id); return nav.home(); }
+      flow.openProject(id);
     } catch (e) {
       await store.deleteProject(id).catch(() => {});
-      toast(e.message || '無法讀取這個檔案');
+      toast(e.message || '無法讀取這個檔案', 3500);
+      nav.home();
     }
   },
 
+  /** 付費後把免費版（60 秒）的作品重新完整分析 */
+  async reanalyze(id) {
+    const project = await store.getProject(id);
+    const blob = await store.getAudio(id);
+    if (!project || !blob) return toast('找不到原始音檔');
+    const ok = await analyzeProject({ ...project, history: null }, blob);
+    if (ok) toast('已重新分析完整歌曲');
+    flow.openProject(id);
+  },
+
   async openProject(id) {
-    const p = await store.getProject(id);
-    if (!p) return toast('找不到這個作品');
-    go(() => ({
-      el: h('div', { class: 'screen' },
-        h('div', { class: 'topbar' },
-          h('button', { class: 'icon-btn', onclick: () => nav.home() }, '‹'),
-          h('h1', null, p.name)),
-        h('div', { class: 'content' }, h('p', null, `長度 ${Math.round(p.audio.duration)} 秒（分析功能在下一步加入）`))),
-    }));
+    const [p, feat] = await Promise.all([store.getProject(id), store.getFeatures(id)]);
+    if (!p || !p.doc) return toast('找不到這個作品');
+    go(renderSheet, p, feat);
   },
 };
+
+/** 顯示進度畫面並分析；成功回傳 true */
+async function analyzeProject(project, blob) {
+  let cancelled = false, worker = null;
+  const bar = h('div');
+  const pct = h('div', { class: 'pct' }, '0%');
+  const stage = h('div', { class: 'stage' }, '讀取音檔…');
+  await go(() => ({
+    el: h('div', { class: 'screen' },
+      h('div', { class: 'topbar' }, h('h1', null, project.name)),
+      h('div', { class: 'content' }, h('div', { class: 'center-col progress-wrap' },
+        h('h2', null, '分析中'),
+        stage,
+        h('div', { class: 'bar' }, bar),
+        pct,
+        h('p', { class: 'muted small' }, '分析全部在這台裝置上進行。請保持畫面開啟。'),
+        h('button', { class: 'btn', onclick: () => { cancelled = true; worker?.terminate(); done(false); } }, '取消'),
+      ))),
+  }));
+  const set = (p, text) => {
+    const v = Math.round(p * 100);
+    bar.style.width = v + '%';
+    pct.textContent = v + '%';
+    if (text) stage.textContent = text;
+  };
+  let done;
+  const finished = new Promise(r => { done = r; });
+
+  (async () => {
+    try {
+      set(0.01, '解碼音檔…');
+      const maxSeconds = entitlement.maxSeconds;
+      const { signal, sampleRate, duration } = await decodeToMono(blob, { maxSeconds });
+      if (cancelled) return;
+      if (signal.length < sampleRate * 4) throw new Error('音檔太短（至少需要 4 秒）');
+      set(0.05, '準備分析…');
+      worker = new Worker(new URL('./analysis/worker.js', import.meta.url), { type: 'module' });
+      const analyzedSeconds = signal.length / sampleRate;
+      worker.onmessage = async e => {
+        const m = e.data;
+        if (m.type === 'progress') set(0.05 + 0.95 * m.progress, m.stage + '…');
+        else if (m.type === 'error') { worker.terminate(); toast('分析失敗：' + m.message, 4000); done(false); }
+        else if (m.type === 'done') {
+          worker.terminate();
+          const { doc, features } = m.result;
+          const now = Date.now();
+          const full = {
+            ...project,
+            updatedAt: now,
+            audio: { ...project.audio, duration },
+            analyzedSeconds,
+            preview: analyzedSeconds < duration - 0.5,
+            doc,
+            original: JSON.parse(JSON.stringify(doc)),
+            history: { undo: [], redo: [] },
+          };
+          await store.putFeatures(project.id, features);
+          await store.putProject(full);
+          done(true);
+        }
+      };
+      worker.onerror = e => { toast('分析失敗：' + (e.message || '未知錯誤'), 4000); done(false); };
+      // 傳遞所有權，不複製記憶體
+      worker.postMessage({ signal, sampleRate }, [signal.buffer]);
+    } catch (e) {
+      toast(e.message || '分析失敗', 4000);
+      done(false);
+    }
+  })();
+  return finished;
+}

@@ -1,0 +1,177 @@
+// 譜面畫面：顯示和弦譜、修改、播放
+import { h, toast, openPanel, confirmDialog } from './dom.js';
+import { nav } from '../app.js';
+import { Editor } from '../model/project.js';
+import { store } from '../model/store.js';
+import { getSettings, setSetting, onSettingsChange } from '../settings.js';
+import { renderLeadSheet } from './leadsheet.js';
+import { openChordEditor } from './chord-editor.js';
+import { openSettings } from './settings-panel.js';
+import { keyLabel, keyLabelZh } from '../theory/notes.js';
+import { entitlement } from '../entitlement.js';
+import { sheetHooks } from './sheet-hooks.js';
+
+export async function renderSheet(project, packedFeatures) {
+  const ed = new Editor(project, packedFeatures);
+  const state = { mode: 'edit', playingBar: null, loop: null, abStep: 0 };
+  const ctx = { ed, state, rerender: () => render(), project };
+
+  // ---------- 自動存檔 ----------
+  let saveTimer = null;
+  const save = () => { clearTimeout(saveTimer); saveTimer = setTimeout(() => store.putProject(ed.toProject()).catch(e => toast('存檔失敗：' + e.message)), 500); };
+  const flush = () => { if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; return store.putProject(ed.toProject()); } };
+
+  // ---------- 上方列 ----------
+  const undoBtn = h('button', { class: 'icon-btn', 'aria-label': '復原', onclick: () => ed.undo() }, '↶', h('span', { class: 'lbl' }, '復原'));
+  const redoBtn = h('button', { class: 'icon-btn', 'aria-label': '重做', onclick: () => ed.redo() }, '↷');
+  const topbar = h('div', { class: 'topbar' },
+    h('button', { class: 'icon-btn', 'aria-label': '返回', onclick: async () => { await flush(); nav.home(); } }, '‹'),
+    h('h1', null, project.name),
+    undoBtn, redoBtn,
+    h('button', { class: 'icon-btn', 'aria-label': '更多', onclick: () => openMenu() }, '⋯'),
+  );
+
+  // ---------- 工具列 ----------
+  const notationSeg = h('div', { class: 'seg' });
+  const modeSeg = h('div', { class: 'seg' });
+  const transLabel = h('span', { style: { fontWeight: 700, minWidth: '64px', textAlign: 'center' } });
+  const toolbar = h('div', { class: 'toolbar' },
+    notationSeg,
+    h('div', { class: 'seg' },
+      h('button', { 'aria-label': '降半音', onclick: () => ed.transpose(-1) }, '♭ −'),
+      transLabel,
+      h('button', { 'aria-label': '升半音', onclick: () => ed.transpose(1) }, '♯ +'),
+    ),
+    h('span', { class: 'spacer' }),
+    modeSeg,
+  );
+
+  const head = h('div', { class: 'song-head' });
+  const sheetWrap = h('div');
+  const banner = h('div');
+  const content = h('div', { class: 'content' }, banner, head, sheetWrap);
+  const bottom = h('div');
+  const el = h('div', { class: 'screen' }, topbar, toolbar, content, bottom);
+  let barEls = new Map();
+
+  function renderToolbar() {
+    const s = getSettings();
+    notationSeg.replaceChildren(
+      h('button', { class: s.notation === 'letter' ? 'on' : '', onclick: () => setSetting('notation', 'letter') }, 'C'),
+      h('button', { class: s.notation === 'roman' ? 'on' : '', onclick: () => setSetting('notation', 'roman') }, 'I'),
+    );
+    modeSeg.replaceChildren(
+      h('button', { class: state.mode === 'play' ? 'on' : '', onclick: () => { state.mode = 'play'; renderToolbar(); } }, '▶ 聆聽'),
+      h('button', { class: state.mode === 'edit' ? 'on' : '', onclick: () => { state.mode = 'edit'; renderToolbar(); } }, '✎ 編輯'),
+    );
+    const t = ed.doc.transpose || 0;
+    transLabel.textContent = keyLabel(ed.doc.key) + (t ? ` (${t > 0 ? '+' : ''}${t})` : '');
+    undoBtn.disabled = !ed.canUndo;
+    redoBtn.disabled = !ed.canRedo;
+  }
+
+  function renderHead() {
+    const d = ed.doc;
+    head.replaceChildren(
+      h('h2', { class: 'print-only' }, project.name),
+      h('div', { class: 'info' },
+        h('span', null, '調：', h('button', { onclick: () => sheetHooks.openKeyPicker?.(ctx) }, keyLabelZh(d.key))),
+        h('span', null, `♩ = ${Math.round(d.bpm)}`),
+        h('span', null, `${d.beatsPerBar}/4 拍`),
+        d.transpose ? h('span', null, `已轉調 ${d.transpose > 0 ? '+' : ''}${d.transpose}`) : null,
+      ),
+      h('div', { class: 'legend' }, h('span', null, h('span', { class: 'chip' }), ' AI 沒把握的和弦'),
+        h('span', null, state.mode === 'edit' ? '點小節可以修改和弦' : '點小節從那裡播放')),
+    );
+    banner.replaceChildren(...[project.preview && h('div', { class: 'banner no-print' },
+      h('div', { class: 'grow' }, '免費版只分析前 60 秒。', entitlement.paid ? '你已是付費會員，可以重新分析整首歌。' : '升級即可分析整首歌、匯出 MusicXML 與 PDF。'),
+      entitlement.paid
+        ? h('button', { class: 'btn primary', onclick: () => sheetHooks.reanalyze?.(ctx) }, '重新分析整首')
+        : h('button', { class: 'btn primary', onclick: () => sheetHooks.openPaywall?.() }, '升級'),
+    )].filter(Boolean));
+  }
+
+  function render() {
+    renderToolbar();
+    renderHead();
+    const width = content.clientWidth ? content.clientWidth - 32 : Math.min(window.innerWidth, 980) - 32;
+    const r = renderLeadSheet(ed, getSettings(), {
+      width,
+      loop: state.loop,
+      onBar: (bar, beat) => {
+        if (state.mode === 'edit') openChordEditor(ed, bar, beat);
+        else sheetHooks.onPlayBar?.(ctx, bar, beat);
+      },
+      onSection: sec => sheetHooks.openSectionMenu?.(ctx, sec),
+    });
+    barEls = r.barEls;
+    ctx.barEls = barEls;
+    sheetWrap.replaceChildren(r.el);
+    if (state.playingBar != null) barEls.get(state.playingBar)?.classList.add('playing');
+  }
+  ctx.render = render;
+  ctx.renderToolbar = renderToolbar;
+
+  // ---------- 更多選單 ----------
+  function openMenu() {
+    const items = [
+      ['📏', '調整第一拍與小節線', () => sheetHooks.openAlign?.(ctx)],
+      ['🎼', '匯出 MusicXML', () => sheetHooks.exportMusicXML?.(ctx)],
+      ['📄', '匯出 PDF（列印）', () => sheetHooks.exportPDF?.(ctx)],
+      ['✏️', '重新命名', () => rename()],
+      ['🤖', '回到 AI 最初的結果', async () => {
+        if (await confirmDialog('回到 AI 最初的結果？（之後仍可按「復原」找回目前的版本）', { ok: '回到原始結果' })) ed.resetToOriginal();
+      }],
+      ['⚙︎', '設定', () => openSettings()],
+    ];
+    openPanel(close => h('div', null,
+      h('h3', null, '更多'),
+      h('ul', { class: 'menu-list' }, items.map(([ic, label, fn]) => h('li', null,
+        h('button', { onclick: () => { close(); fn(); } }, h('span', { class: 'ic' }, ic), label)))),
+    ));
+  }
+
+  function rename() {
+    const input = h('input', { class: 'text', value: project.name });
+    openPanel(close => h('div', null,
+      h('h3', null, '重新命名'), input,
+      h('div', { class: 'row end' },
+        h('button', { class: 'btn', onclick: close }, '取消'),
+        h('button', { class: 'btn primary', onclick: () => {
+          const v = input.value.trim();
+          if (v) { project.name = v; ed.project.name = v; topbar.querySelector('h1').textContent = v; render(); save(); }
+          close();
+        } }, '儲存')),
+    ));
+    setTimeout(() => input.focus(), 50);
+  }
+
+  // ---------- 事件 ----------
+  ed.onChange(kind => {
+    render();
+    save();
+    if (kind === 'undo') toast('已復原');
+    if (kind === 'reset') toast('已回到 AI 最初的結果');
+  });
+  const offSettings = onSettingsChange(() => render());
+  let lastW = window.innerWidth;
+  const onResize = () => { if (Math.abs(window.innerWidth - lastW) > 20) { lastW = window.innerWidth; render(); } };
+  window.addEventListener('resize', onResize);
+  const onHide = () => { if (document.visibilityState === 'hidden') flush(); };
+  document.addEventListener('visibilitychange', onHide);
+
+  const extra = sheetHooks.mount?.(ctx, { bottom }) || {};
+  requestAnimationFrame(render);
+  render();
+
+  return {
+    el,
+    destroy() {
+      flush();
+      offSettings();
+      window.removeEventListener('resize', onResize);
+      document.removeEventListener('visibilitychange', onHide);
+      extra.destroy && extra.destroy();
+    },
+  };
+}

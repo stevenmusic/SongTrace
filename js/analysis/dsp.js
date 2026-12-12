@@ -1,0 +1,161 @@
+// 基本訊號處理：FFT、短時傅立葉轉換、拍點強度、半音（chroma）特徵
+// 全部自己實作，不使用任何第三方套件。
+
+export function makeFFT(n) {
+  const bits = Math.log2(n);
+  if (bits % 1) throw new Error('FFT 長度必須是 2 的次方');
+  const cos = new Float64Array(n / 2), sin = new Float64Array(n / 2);
+  for (let i = 0; i < n / 2; i++) { cos[i] = Math.cos(2 * Math.PI * i / n); sin[i] = Math.sin(2 * Math.PI * i / n); }
+  const rev = new Uint32Array(n);
+  for (let i = 0; i < n; i++) {
+    let r = 0;
+    for (let b = 0, x = i; b < bits; b++, x >>= 1) r = (r << 1) | (x & 1);
+    rev[i] = r;
+  }
+  return function fft(re, im) {
+    for (let i = 0; i < n; i++) {
+      const j = rev[i];
+      if (j > i) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
+    }
+    for (let size = 2; size <= n; size <<= 1) {
+      const half = size >> 1, step = n / size;
+      for (let i = 0; i < n; i += size) {
+        for (let j = i, k = 0; j < i + half; j++, k += step) {
+          const l = j + half;
+          const tre = re[l] * cos[k] + im[l] * sin[k];
+          const tim = im[l] * cos[k] - re[l] * sin[k];
+          re[l] = re[j] - tre; im[l] = im[j] - tim;
+          re[j] += tre; im[j] += tim;
+        }
+      }
+    }
+  };
+}
+
+export function hann(n) {
+  const w = new Float32Array(n);
+  for (let i = 0; i < n; i++) w[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / n);
+  return w;
+}
+
+/**
+ * 逐格計算振幅頻譜。第 i 格的中心在第 i*hop 個取樣（前面補零）。
+ * 一次只保留一格，不會把整首歌的頻譜放進記憶體。
+ */
+export function stft(signal, n, hop, onFrame, onProgress) {
+  const fft = makeFFT(n);
+  const win = hann(n);
+  const re = new Float64Array(n), im = new Float64Array(n);
+  const mag = new Float32Array(n / 2 + 1);
+  const frames = Math.ceil(signal.length / hop);
+  const half = n / 2;
+  for (let f = 0; f < frames; f++) {
+    const start = f * hop - half;
+    for (let i = 0; i < n; i++) {
+      const s = start + i;
+      re[i] = s >= 0 && s < signal.length ? signal[s] * win[i] : 0;
+      im[i] = 0;
+    }
+    fft(re, im);
+    for (let k = 0; k <= half; k++) mag[k] = Math.sqrt(re[k] * re[k] + im[k] * im[k]);
+    onFrame(f, mag);
+    if (onProgress && f % 64 === 0) onProgress(f / frames);
+  }
+  return frames;
+}
+
+/** 估計調音偏差（以半音為單位，-0.5 ~ 0.5），用前 90 秒的頻譜峰值 */
+export function estimateTuning(signal, sr) {
+  const n = 8192, hop = 4096;
+  const part = signal.subarray(0, Math.min(signal.length, sr * 90));
+  let sx = 0, sy = 0;
+  stft(part, n, hop, (f, mag) => {
+    for (let k = 2; k < n / 2 - 1; k++) {
+      const freq = k * sr / n;
+      if (freq < 100 || freq > 2000) continue;
+      if (mag[k] <= mag[k - 1] || mag[k] < mag[k + 1]) continue;
+      // 拋物線內插找精確峰值頻率
+      const a = mag[k - 1], b = mag[k], c = mag[k + 1];
+      const p = 0.5 * (a - c) / (a - 2 * b + c || 1e-9);
+      const fr = (k + p) * sr / n;
+      const midi = 69 + 12 * Math.log2(fr / 440);
+      const dev = midi - Math.round(midi);
+      const w = b * b;
+      sx += w * Math.cos(2 * Math.PI * dev); sy += w * Math.sin(2 * Math.PI * dev);
+    }
+  });
+  if (!sx && !sy) return 0;
+  return Math.atan2(sy, sx) / (2 * Math.PI);
+}
+
+/**
+ * 計算分析需要的所有特徵。
+ * onset：拍點強度（約 43 格/秒）；treble / bass：每格 12 個半音能量（約 10.8 格/秒）
+ */
+export function computeFeatures(signal, sr, onProgress = () => {}) {
+  // ---- 1. 拍點強度（spectral flux）----
+  const nA = 2048, hopA = 512;
+  const framesA = Math.ceil(signal.length / hopA);
+  const onset = new Float32Array(framesA);
+  const lowOnset = new Float32Array(framesA);
+  const kMax = Math.floor(8000 * nA / sr), kLow = Math.floor(160 * nA / sr);
+  let prev = new Float32Array(nA / 2 + 1), cur = new Float32Array(nA / 2 + 1);
+  stft(signal, nA, hopA, (f, mag) => {
+    let flux = 0, low = 0;
+    for (let k = 1; k <= kMax; k++) {
+      const v = Math.log1p(100 * mag[k]);
+      cur[k] = v;
+      const d = v - prev[k];
+      if (d > 0) { flux += d; if (k <= kLow) low += d; }
+    }
+    onset[f] = f ? flux : 0;
+    lowOnset[f] = f ? low : 0;
+    [prev, cur] = [cur, prev];
+  }, p => onProgress(0.4 * p));
+
+  // ---- 2. 調音 ----
+  const tuning = estimateTuning(signal, sr);
+  onProgress(0.45);
+
+  // ---- 3. 半音特徵 ----
+  const nB = 8192, hopB = 2048;
+  const framesB = Math.ceil(signal.length / hopB);
+  const treble = new Float32Array(framesB * 12);
+  const bass = new Float32Array(framesB * 12);
+  const rms = new Float32Array(framesB);
+  // 預先算好每個頻率格對應的音高與權重
+  const map = [];
+  for (let k = 1; k < nB / 2; k++) {
+    const freq = k * sr / nB;
+    if (freq < 40 || freq > 3000) continue;
+    const midi = 69 + 12 * Math.log2(freq / 440) - tuning;
+    const near = Math.round(midi);
+    const d = midi - near;
+    const w = Math.exp(-(d * d) / (2 * 0.2 * 0.2));
+    if (w < 0.05) continue;
+    const pc = ((near % 12) + 12) % 12;
+    const isBass = freq < 260, isTreble = freq >= 120;
+    // 低音區的權重較低，避免大鼓與低音搶走和弦色彩
+    map.push({ k, pc, w, isBass, isTreble, bw: freq < 55 ? 0.5 : 1 });
+  }
+  stft(signal, nB, hopB, (f, mag) => {
+    const t = f * 12;
+    let e = 0;
+    for (let k = 1; k < nB / 2; k++) e += mag[k] * mag[k];
+    rms[f] = Math.sqrt(e / nB);
+    for (const m of map) {
+      const k = m.k;
+      // 只取頻譜峰值，減少雜訊與漏損
+      if (mag[k] < mag[k - 1] || mag[k] < mag[k + 1]) continue;
+      const p = mag[k] * mag[k] * m.w;
+      if (m.isTreble) treble[t + m.pc] += p;
+      if (m.isBass) bass[t + m.pc] += p * m.bw;
+    }
+  }, p => onProgress(0.45 + 0.55 * p));
+
+  return {
+    onset, lowOnset, onsetRate: sr / hopA,
+    treble, bass, rms, chromaRate: sr / hopB,
+    tuning, duration: signal.length / sr,
+  };
+}

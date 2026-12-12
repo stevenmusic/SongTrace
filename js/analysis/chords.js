@@ -1,0 +1,213 @@
+// 和弦辨識：每拍的半音特徵 → 和弦樣板比對 → 隱藏式馬可夫模型（Viterbi）找最可能的和弦序列
+import { QUALITIES } from '../theory/chord.js';
+
+// 辨識用的和弦種類（太多種會互相混淆，其他種類由使用者手動選）
+const STATE_Q = ['maj', 'min', '7', 'm7', 'maj7', 'sus4', 'dim'];
+const PRIOR = { maj: 0, min: 0, '7': -0.035, m7: -0.04, maj7: -0.05, sus4: -0.07, dim: -0.09 };
+export const STATES = [];
+for (const q of STATE_Q) for (let r = 0; r < 12; r++) STATES.push({ root: r, q });
+const N_STATE = STATES.length; // 最後一個是 N.C.
+
+// 樣板：包含泛音（八度、五度、大三度），讓樣板更接近真實樂器的頻譜
+const TEMPLATES = STATES.map(({ root, q }) => {
+  const t = new Float64Array(12);
+  for (const iv of QUALITIES[q].iv) {
+    const pc = (root + iv) % 12;
+    const w = iv === 0 ? 1.1 : 1;
+    t[pc] += w; t[(pc + 7) % 12] += w * 0.33; t[(pc + 4) % 12] += w * 0.12;
+  }
+  return center(t);
+});
+
+function center(v) {
+  let m = 0;
+  for (const x of v) m += x;
+  m /= v.length;
+  let s = 0;
+  const out = new Float64Array(v.length);
+  for (let i = 0; i < v.length; i++) { out[i] = v[i] - m; s += out[i] * out[i]; }
+  s = Math.sqrt(s) || 1;
+  for (let i = 0; i < v.length; i++) out[i] /= s;
+  return out;
+}
+
+/** 把每格特徵平均成每拍特徵。回傳 { treble, bass, energy }，皆為一般陣列方便存檔 */
+export function beatFeatures(feat, beats) {
+  const rate = feat.chromaRate;
+  const nF = feat.rms.length;
+  const out = [];
+  let maxE = 1e-12;
+  for (let i = 0; i < beats.length; i++) {
+    const t0 = beats[i];
+    const t1 = i + 1 < beats.length ? beats[i + 1] : t0 + (i > 0 ? t0 - beats[i - 1] : 0.5);
+    let f0 = Math.max(0, Math.round(t0 * rate)), f1 = Math.min(nF, Math.round(t1 * rate));
+    if (f1 <= f0) f1 = Math.min(nF, f0 + 1);
+    const tr = new Float64Array(12), bs = new Float64Array(12);
+    let e = 0;
+    for (let f = f0; f < f1; f++) {
+      for (let p = 0; p < 12; p++) { tr[p] += feat.treble[f * 12 + p]; bs[p] += feat.bass[f * 12 + p]; }
+      e += feat.rms[f];
+    }
+    const cnt = Math.max(1, f1 - f0);
+    e /= cnt;
+    if (e > maxE) maxE = e;
+    out.push({ tr, bs, e });
+  }
+  return out.map(({ tr, bs, e }) => ({
+    treble: compress(tr), bass: compress(bs), energy: e / maxE,
+  }));
+}
+
+function compress(v) {
+  let m = 0;
+  for (const x of v) if (x > m) m = x;
+  if (!m) return new Array(12).fill(0);
+  return Array.from(v, x => Math.round(1000 * Math.log1p(20 * x / m) / Math.log1p(20)) / 1000);
+}
+
+/** 每拍對每個和弦狀態的分數（越高越像） */
+export function emissionScores(bf) {
+  const S = [];
+  for (const b of bf) {
+    const t = center(b.treble);
+    let bmax = 0;
+    for (const x of b.bass) if (x > bmax) bmax = x;
+    const row = new Float64Array(N_STATE + 1);
+    for (let s = 0; s < N_STATE; s++) {
+      const T = TEMPLATES[s];
+      let c = 0;
+      for (let p = 0; p < 12; p++) c += t[p] * T[p];
+      const st = STATES[s];
+      // 低音落在根音最好；落在三音或五音（轉位）也算部分符合
+      const iv = QUALITIES[st.q].iv;
+      const bassFit = bmax ? Math.max(b.bass[st.root], 0.75 * b.bass[(st.root + iv[1]) % 12], 0.6 * b.bass[(st.root + iv[2]) % 12]) / bmax : 0;
+      row[s] = c + 0.18 * bassFit + PRIOR[st.q];
+    }
+    // N.C.：幾乎沒有聲音時才會勝出
+    row[N_STATE] = b.energy < 0.06 ? 1.2 : b.energy < 0.12 ? 0.2 : -1;
+    S.push(row);
+  }
+  return S;
+}
+
+/**
+ * Viterbi 解碼。
+ * opts.barPos(i)：第 i 拍在小節中的位置（沒有小節資訊時回傳 null）
+ * 換和弦在第 1、3 拍比較容易，其他拍要更有把握才換。
+ * opts.fixed：Map(拍 → 狀態索引或 -1)，使用者改過的拍子固定不動
+ */
+export function viterbi(S, { barPos = () => null, beatsPerBar = 4, fixed = null } = {}) {
+  const n = S.length, K = N_STATE + 1;
+  if (!n) return [];
+  const beta = 9;
+  const strong = beatsPerBar === 3 ? [0] : beatsPerBar === 6 ? [0, 3] : [0, 2];
+  const delta = new Float64Array(K), next = new Float64Array(K);
+  const back = new Array(n);
+  for (let k = 0; k < K; k++) delta[k] = beta * S[0][k];
+  for (let i = 1; i < n; i++) {
+    const pos = barPos(i);
+    const pen = pos == null ? 2.2 : pos === 0 ? 1.4 : strong.includes(pos) ? 2.4 : 5.5;
+    let bestK = 0;
+    for (let k = 1; k < K; k++) if (delta[k] > delta[bestK]) bestK = k;
+    const bp = new Int16Array(K);
+    for (let k = 0; k < K; k++) {
+      const stay = delta[k], move = delta[bestK] - pen;
+      if (stay >= move || bestK === k) { next[k] = stay; bp[k] = k; }
+      else { next[k] = move; bp[k] = bestK; }
+      next[k] += beta * S[i][k];
+    }
+    back[i] = bp;
+    for (let k = 0; k < K; k++) delta[k] = next[k];
+  }
+  let k = 0;
+  for (let j = 1; j < K; j++) if (delta[j] > delta[k]) k = j;
+  const path = new Array(n);
+  for (let i = n - 1; i >= 0; i--) { path[i] = k; if (i) k = back[i][k]; }
+  return path;
+}
+
+/** 把逐拍狀態合併成和弦事件 [{ b, root, q, bass, conf, alts }] */
+export function pathToEvents(path, S, bf) {
+  const events = [];
+  for (let i = 0; i < path.length; i++) {
+    if (i && path[i] === path[i - 1]) continue;
+    let j = i + 1;
+    while (j < path.length && path[j] === path[i]) j++;
+    events.push(makeEvent(i, j, path[i], S, bf));
+  }
+  return events;
+}
+
+function makeEvent(i, j, state, S, bf) {
+  if (state === N_STATE) return { b: i, root: null, q: null, bass: null, conf: 1 };
+  const { root, q } = STATES[state];
+  // 這段的平均分數 → 信心與候選
+  const avg = new Float64Array(N_STATE);
+  for (let b = i; b < j; b++) for (let s = 0; s < N_STATE; s++) avg[s] += S[b][s] / (j - i);
+  const order = [...avg.keys()].sort((x, y) => avg[y] - avg[x]);
+  // 信心：與「不同根音或不同大小調」的最佳對手的差距
+  const mine = avg[state];
+  const third = st => (QUALITIES[STATES[st].q].iv.includes(3) ? 'm' : 'M');
+  let rival = -Infinity;
+  for (const s of order) {
+    if (s === state) continue;
+    if (STATES[s].root === root && third(s) === third(state)) continue;
+    rival = avg[s]; break;
+  }
+  const margin = mine - rival;
+  const conf = Math.max(0, Math.min(1, 0.5 + margin * 4));
+  const alts = [];
+  for (const s of order) {
+    if (s === state) continue;
+    alts.push({ root: STATES[s].root, q: STATES[s].q });
+    if (alts.length === 4) break;
+  }
+  // 轉位：低音明顯落在三音／五音／七音上
+  let bass = null;
+  const bs = new Float64Array(12);
+  for (let b = i; b < j; b++) for (let p = 0; p < 12; p++) bs[p] += bf[b].bass[p];
+  let top = 0;
+  for (let p = 1; p < 12; p++) if (bs[p] > bs[top]) top = p;
+  const iv = (top - root + 12) % 12;
+  if (top !== root && QUALITIES[q].iv.includes(iv) && iv !== 0 && bs[top] > 1.35 * bs[root] && conf > 0.45) bass = top;
+  return { b: i, root, q, bass, conf: Math.round(conf * 100) / 100, alts };
+}
+
+/**
+ * 依小節資訊辨識和弦。fixedEvents：使用者改過的和弦（會保留）。
+ * bars：每小節第一拍的拍號索引。
+ */
+export function decodeChords(bf, { bars = null, beatsPerBar = 4, fixedEvents = [] } = {}) {
+  const S = emissionScores(bf);
+  let barPos = () => null;
+  if (bars && bars.length) {
+    const pos = new Array(bf.length).fill(null);
+    for (let k = 0; k < bars.length; k++) {
+      const end = k + 1 < bars.length ? bars[k + 1] : bf.length;
+      for (let i = bars[k]; i < end && i < bf.length; i++) pos[i] = i - bars[k];
+    }
+    // 弱起拍（第一小節之前）
+    for (let i = 0; i < (bars[0] || 0); i++) pos[i] = (beatsPerBar - (bars[0] - i) % beatsPerBar) % beatsPerBar;
+    barPos = i => pos[i];
+  }
+  if (!fixedEvents.length) return pathToEvents(viterbi(S, { barPos, beatsPerBar }), S, bf);
+
+  // 有固定的和弦：把被固定和弦覆蓋的拍子切開，其餘段落各自解碼
+  const covered = new Array(bf.length).fill(false);
+  const sorted = [...fixedEvents].sort((a, b) => a.b - b.b);
+  sorted.forEach(ev => { for (let i = ev.b; i < (ev.end ?? ev.b + 1) && i < bf.length; i++) covered[i] = true; });
+  const events = sorted.map(ev => { const { end, ...rest } = ev; return rest; });
+  let i = 0;
+  while (i < bf.length) {
+    if (covered[i]) { i++; continue; }
+    let j = i;
+    while (j < bf.length && !covered[j]) j++;
+    const subS = S.slice(i, j), subBf = bf.slice(i, j);
+    const path = viterbi(subS, { barPos: k => barPos(i + k), beatsPerBar });
+    for (const ev of pathToEvents(path, subS, subBf)) events.push({ ...ev, b: ev.b + i });
+    i = j;
+  }
+  return events.sort((a, b) => a.b - b.b);
+}
+
+export { N_STATE };

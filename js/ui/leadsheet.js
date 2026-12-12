@@ -1,0 +1,84 @@
+// 和弦譜繪製：段落 → 小節格 → 和弦
+import { h } from './dom.js';
+import { chordParts, romanParts, isNC } from '../theory/chord.js';
+import { keyLabel } from '../theory/notes.js';
+
+const GROUP_COLORS = 8;
+export function groupColor(group) {
+  let x = 0;
+  for (const c of String(group)) x = (x * 31 + c.charCodeAt(0)) >>> 0;
+  return `var(--g${x % GROUP_COLORS})`;
+}
+
+/** 依畫面寬度與字級決定每行幾小節（4 的因數或倍數，讀起來最順） */
+export function columnsFor(width, chordSize) {
+  const fit = Math.floor(width / (chordSize * 4.4));
+  return fit >= 8 ? 8 : fit >= 4 ? 4 : fit >= 2 ? 2 : 1;
+}
+
+export function chordEl(c, key, settings, { unsure = false } = {}) {
+  if (isNC(c)) return h('span', { class: 'chord nc' }, 'N.C.');
+  const p = settings.notation === 'roman' ? romanParts(c, key, settings.minorSystem) : chordParts(c, key);
+  // 小三和弦的 m 跟根音同大小，其餘（7、maj7、sus4…）用上標
+  let inline = '', sup = p.sym || '';
+  if (/^m(?!aj)/.test(sup)) { inline = 'm'; sup = sup.slice(1); }
+  return h('span', { class: 'chord' + (unsure ? ' unsure' : '') },
+    p.root, inline, sup ? h('sup', null, sup) : null, p.bass ? h('span', { class: 'slash' }, '/' + p.bass) : null);
+}
+
+/**
+ * 繪製整份譜。回傳 { el, barEls: Map(barIndex → 元素) }
+ * handlers: onBar(barIndex, beat), onSection(sec)
+ */
+export function renderLeadSheet(ed, settings, { width, onBar, onSection, loop }) {
+  const doc = ed.doc;
+  const cols = columnsFor(width, settings.chordSize);
+  const barEls = new Map();
+  const all = ed.displayBars();
+  const root = h('div', { class: 'sheet' });
+
+  doc.sections.forEach((sec, si) => {
+    const key = ed.keyOfSection(sec);
+    const prevKey = si ? ed.keyOfSection(doc.sections[si - 1]) : null;
+    const keyChanged = prevKey && (prevKey.tonic !== key.tonic || prevKey.mode !== key.mode);
+    const links = ed.linkedSections(sec).length;
+    const color = groupColor(sec.group);
+    const head = h('button', { class: 'sec-head', onclick: () => onSection && onSection(sec) },
+      h('span', { class: 'sec-label', style: { color } }, sec.label),
+      si === 0 || keyChanged || sec.key ? h('span', { class: 'sec-key' }, (keyChanged ? '轉調 → ' : 'Key ') + keyLabel(key)) : null,
+      links ? h('span', { class: 'sec-link' }, `🔗 連動 ${links + 1} 段`) : null,
+    );
+    const grid = h('div', { class: 'bars', style: { '--cols': cols } });
+    const bars = all.filter(b => (b.index < 0 ? si === 0 : b.index >= sec.startBar && b.index < sec.endBar));
+    for (const bar of bars) {
+      const el = renderBar(ed, bar, key, settings, loop);
+      el.addEventListener('click', ev => {
+        const slot = ev.target.closest('.slot');
+        onBar && onBar(bar.index, slot ? +slot.dataset.beat : bar.start);
+      });
+      barEls.set(bar.index, el);
+      grid.append(el);
+    }
+    root.append(h('div', { class: 'section', dataset: { id: sec.id } }, head, grid));
+  });
+  return { el: root, barEls };
+}
+
+function renderBar(ed, bar, key, settings, loop) {
+  const doc = ed.doc;
+  const pts = [bar.start];
+  for (const e of doc.chords) if (e.b > bar.start && e.b < bar.end) pts.push(e.b);
+  const el = h('div', {
+    class: 'mbar' + (bar.pickup ? ' pickup' : '') + (loop && bar.index >= loop[0] && bar.index <= loop[1] ? ' inloop' : ''),
+    dataset: { bar: bar.index },
+  }, h('span', { class: 'num' }, bar.pickup ? '弱起' : bar.num));
+  pts.forEach((b, i) => {
+    const next = i + 1 < pts.length ? pts[i + 1] : bar.end;
+    const ev = ed.chordAt(b);
+    const starts = ev.b === b;
+    const span = Math.max(1, next - b);
+    el.append(h('div', { class: 'slot', dataset: { beat: b }, style: { flexGrow: span } },
+      chordEl(ev, key, settings, { unsure: starts && ev.conf != null && ev.conf < 0.5 && !ev.edited })));
+  });
+  return el;
+}
