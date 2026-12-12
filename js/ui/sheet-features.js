@@ -4,10 +4,16 @@ import { sheetHooks } from './sheet-hooks.js';
 import { store } from '../model/store.js';
 import { Player } from '../audio/player.js';
 import { openAlign } from './align.js';
+import { openSectionMenu, openKeyPicker } from './section-menu.js';
 
 const RATES = [1, 0.85, 0.75, 0.6, 0.5];
 
 sheetHooks.openAlign = ctx => openAlign(ctx);
+sheetHooks.openSectionMenu = (ctx, sec) => openSectionMenu(ctx, sec);
+sheetHooks.openKeyPicker = ctx => openKeyPicker({
+  title: '全曲的調', current: ctx.ed.doc.key,
+  onPick: k => ctx.ed.setSongKey(k),
+});
 
 sheetHooks.mount = (ctx, { bottom }) => {
   const { ed, state } = ctx;

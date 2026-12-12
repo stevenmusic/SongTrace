@@ -16,7 +16,7 @@ import { detectSections, sectionId } from '../analysis/segments.js';
 import { unpackFeatures } from '../analysis/analyze.js';
 import { bpmOf } from '../analysis/beats.js';
 import { sameChord, transposeChord } from '../theory/chord.js';
-import { transposeKey } from '../theory/notes.js';
+import { transposeKey, keyTonicPc, mod12 } from '../theory/notes.js';
 
 const MAX_UNDO = 80;
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -144,7 +144,12 @@ export class Editor {
   /** 在第 b 拍放一個和弦（從這拍開始）。linked：同組段落一起改 */
   setChord(b, chord, { linked = true, coalesceKey } = {}) {
     this.commit(doc => {
-      for (const t of this.targets(b, linked)) placeChord(doc, t, chord);
+      const from = keyTonicPc(this.keyAtBeat(b));
+      for (const t of this.targets(b, linked)) {
+        // 連動到不同調的段落（例如轉調後的副歌）時，依調的差距移調
+        const shift = mod12(keyTonicPc(this.keyAtBeat(t)) - from);
+        placeChord(doc, t, shift && chord.root != null ? transposeChord(chord, shift) : chord);
+      }
     }, { coalesceKey });
   }
   /** 刪除第 b 拍的換和弦點（延續前一個和弦） */

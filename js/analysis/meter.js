@@ -59,5 +59,7 @@ export function detectMeter(bf, beatTimes, feat) {
 export function makeBars(first, nBeats, beatsPerBar) {
   const bars = [];
   for (let b = first; b < nBeats; b += beatsPerBar) bars.push(b);
+  // 結尾只剩 1 拍（通常是餘音）時併入前一小節
+  if (bars.length > 1 && beatsPerBar >= 3 && nBeats - bars[bars.length - 1] === 1) bars.pop();
   return bars;
 }

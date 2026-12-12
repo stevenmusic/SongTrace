@@ -138,4 +138,13 @@ export const SONGS = [
       { label: 'Chorus', bars: ['F G', 'Em Am', 'F G', 'Am', 'F G', 'Em Am', 'Dm E7', 'Am'] },
     ],
   },
+  {
+    name: 'modulate-G-to-A', bpm: 104, pickup: 0, seed: 5, sections: [
+      { label: 'Verse', bars: ['G', 'D/F#', 'Em', 'C', 'G', 'D', 'C', 'D'] },
+      { label: 'Chorus', bars: ['C', 'D', 'Bm', 'Em', 'C', 'D', 'G', 'G'] },
+      { label: 'Verse', bars: ['G', 'D/F#', 'Em', 'C', 'G', 'D', 'C', 'D'] },
+      { label: 'Chorus', bars: ['C', 'D', 'Bm', 'Em', 'C', 'D', 'G', 'E7'] },
+      { label: 'Chorus', bars: ['D', 'E', 'C#m', 'F#m', 'D', 'E', 'A', 'A'] },
+    ],
+  },
 ];

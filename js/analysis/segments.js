@@ -4,12 +4,14 @@ import { majmin } from '../theory/chord.js';
 let idSeq = 0;
 export const sectionId = () => 's' + Date.now().toString(36) + (idSeq++).toString(36);
 
-/** 每小節特徵：12 維半音平均 + 每拍和弦標記 */
+/** 每小節特徵：12 維半音平均 + 每拍和弦（根音、大小調） */
 function barFeatures(bf, bars, chords) {
-  const chordAt = new Array(bf.length).fill('N');
+  const chordAt = new Array(bf.length).fill(null);
   chords.forEach((c, i) => {
     const end = i + 1 < chords.length ? chords[i + 1].b : bf.length;
-    for (let k = c.b; k < end; k++) chordAt[k] = majmin(c);
+    const m = majmin(c);
+    const lab = m === 'N' ? null : { r: c.root, t: m.split(':')[1] };
+    for (let k = c.b; k < end; k++) chordAt[k] = lab;
   });
   return bars.map((start, i) => {
     const end = i + 1 < bars.length ? bars[i + 1] : bf.length;
@@ -26,23 +28,31 @@ function barFeatures(bf, bars, chords) {
   });
 }
 
-function barSim(a, b) {
+/** 兩小節的相似度；shift：把 b 移調 shift 個半音再比（找轉調後的重複） */
+function barSim(a, b, shift = 0) {
   let c = 0;
-  for (let p = 0; p < 12; p++) c += a.v[p] * b.v[p];
+  for (let p = 0; p < 12; p++) c += a.v[(p + shift) % 12] * b.v[p];
   const len = Math.min(a.labels.length, b.labels.length);
   let same = 0;
-  for (let k = 0; k < len; k++) if (a.labels[k] === b.labels[k]) same++;
+  for (let k = 0; k < len; k++) {
+    const x = a.labels[k], y = b.labels[k];
+    if ((!x && !y) || (x && y && x.t === y.t && x.r === (y.r + shift) % 12)) same++;
+  }
   return 0.5 * c + 0.5 * (len ? same / len : 0);
 }
 
-/** 兩段的相似度（逐小節對齊後平均） */
-function segSim(F, a, b) {
+/** 兩段的相似度（逐小節對齊後平均）。anyKey：允許移調後相同 */
+function segSim(F, a, b, anyKey = false) {
   const la = a[1] - a[0], lb = b[1] - b[0];
   const len = Math.min(la, lb);
   if (len < 2 || Math.max(la, lb) > len * 1.5) return 0;
-  let s = 0;
-  for (let k = 0; k < len; k++) s += barSim(F[a[0] + k], F[b[0] + k]);
-  return s / len;
+  let best = 0;
+  for (let shift = 0; shift < (anyKey ? 12 : 1); shift++) {
+    let s = 0;
+    for (let k = 0; k < len; k++) s += barSim(F[a[0] + k], F[b[0] + k], shift);
+    best = Math.max(best, s / len - (shift ? 0.03 : 0));
+  }
+  return best;
 }
 
 export function detectSections({ bf, bars, chords }) {
@@ -63,7 +73,7 @@ export function detectSections({ bf, bars, chords }) {
       const last = phrases.pop();
       phrases[phrases.length - 1][1] = last[1];
     }
-    const lab = clusterPhrases(F, phrases);
+    const lab = clusterPhrases(F, phrases, true);
     let rep = 0;
     for (let i = 0; i < lab.length; i++) if (lab.some((l, j) => j !== i && l === lab[i])) rep++;
     const score = rep - (off ? 0.5 : 0);
@@ -71,18 +81,15 @@ export function detectSections({ bf, bars, chords }) {
   }
   const { phrases, lab } = best;
 
-  // 2. 相鄰兩句若在別處也一起出現，就合成一段（8 小節）
+  // 2. 相鄰兩句若在別處也一起出現（第二句相似即可），就合成一段（8 小節）
   const secs = [];
-  const pairAt = new Map();
-  for (let i = 0; i + 1 < lab.length; i++) {
-    const k = lab[i] + ',' + lab[i + 1];
-    if (!pairAt.has(k)) pairAt.set(k, []);
-    pairAt.get(k).push(i);
-  }
+  const pairLike = (i, j) => lab[i] === lab[j] && (lab[i + 1] === lab[j + 1] || segSim(F, phrases[i + 1], phrases[j + 1], true) > 0.6);
   for (let i = 0; i < phrases.length;) {
-    const k = i + 1 < lab.length ? lab[i] + ',' + lab[i + 1] : null;
-    const occ = k ? pairAt.get(k).filter(j => Math.abs(j - i) >= 2) : [];
-    if (occ.length) { secs.push({ a: phrases[i][0], b: phrases[i + 1][1], sig: k }); i += 2; }
+    let paired = false;
+    if (i + 1 < phrases.length) {
+      for (let j = 0; j + 1 < phrases.length; j++) if (Math.abs(j - i) >= 2 && pairLike(i, j)) { paired = true; break; }
+    }
+    if (paired) { secs.push({ a: phrases[i][0], b: phrases[i + 1][1], sig: lab[i] + ',' + lab[i + 1] }); i += 2; }
     else { secs.push({ a: phrases[i][0], b: phrases[i][1], sig: String(lab[i]) }); i++; }
   }
   // 連續相同的單句合併（例如同一段旋律重複兩次）
@@ -100,26 +107,41 @@ export function detectSections({ bf, bars, chords }) {
   }
   if (merged.length < 2) return single;
 
-  // 3. 分組與命名
-  const sigs = [...new Set(merged.map(s => s.sig))];
-  const group = merged.map(s => sigs.indexOf(s.sig));
-  const labels = nameGroups(merged.map(s => [s.a, s.b]), group, F);
+  // 3. 分組：連動群組只收「同調、幾乎相同」的段落；命名時允許移調（轉調後的副歌也叫 Chorus）
+  const spans = merged.map(s => [s.a, s.b]);
+  const linkGroup = groupBy(spans, (x, y) => segSim(F, x, y) > 0.72);
+  const family = groupBy(spans, (x, y) => segSim(F, x, y, true) > 0.72);
+  const labels = nameGroups(spans, family, F);
   const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
   return merged.map((s, i) => ({
-    id: sectionId(), label: labels[i], group: letters[group[i] % 26] + (group[i] >= 26 ? group[i] : ''),
+    id: sectionId(), label: labels[i], group: letters[linkGroup[i] % 26] + (linkGroup[i] >= 26 ? linkGroup[i] : ''),
     startBar: s.a, endBar: s.b, key: null,
   }));
 }
 
+function groupBy(spans, same) {
+  const g = new Array(spans.length).fill(-1);
+  let n = 0;
+  for (let i = 0; i < spans.length; i++) {
+    if (g[i] >= 0) continue;
+    g[i] = n;
+    for (let j = i + 1; j < spans.length; j++) {
+      if (g[j] < 0 && spans[j][1] - spans[j][0] === spans[i][1] - spans[i][0] && same(spans[i], spans[j])) g[j] = n;
+    }
+    n++;
+  }
+  return g;
+}
+
 /** 樂句分群，回傳每句的群組編號 */
-function clusterPhrases(F, phrases) {
+function clusterPhrases(F, phrases, anyKey = false) {
   const lab = new Array(phrases.length).fill(-1);
   let g = 0;
   for (let i = 0; i < phrases.length; i++) {
     if (lab[i] >= 0) continue;
     lab[i] = g;
     for (let j = i + 1; j < phrases.length; j++) {
-      if (lab[j] < 0 && segSim(F, phrases[i], phrases[j]) > 0.8) lab[j] = g;
+      if (lab[j] < 0 && segSim(F, phrases[i], phrases[j], anyKey) > 0.8) lab[j] = g;
     }
     g++;
   }
