@@ -6,7 +6,7 @@ import { store } from '../model/store.js';
 import { getSettings, setSetting, onSettingsChange } from '../settings.js';
 import { renderLeadSheet } from './leadsheet.js';
 import { openChordEditor } from './chord-editor.js';
-import { openSettings } from './settings-panel.js';
+import { openSettings, chordSizeControl } from './settings-panel.js';
 import { keyLabel, keyLabelZh } from '../theory/notes.js';
 import { entitlement } from '../entitlement.js';
 import { sheetHooks } from './sheet-hooks.js';
@@ -115,6 +115,8 @@ export async function renderSheet(project, packedFeatures) {
   // ---------- 更多選單 ----------
   function openMenu() {
     const items = [
+      ['🔠', '和弦字級大小', () => openPanel(close => h('div', null, h('h3', null, '和弦字級'), chordSizeControl(),
+        h('div', { class: 'row end' }, h('button', { class: 'btn primary', onclick: close }, '完成'))))],
       ['📏', '調整第一拍與小節線', () => sheetHooks.openAlign?.(ctx)],
       ['🎼', '匯出 MusicXML', () => sheetHooks.exportMusicXML?.(ctx)],
       ['📄', '匯出 PDF（列印）', () => sheetHooks.exportPDF?.(ctx)],
