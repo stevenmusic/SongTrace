@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SongTrace 測試：和弦命中率</title>
+<link rel="stylesheet" href="../css/app.css">
+<style>
+  table { width: 100%; border-collapse: collapse; background: var(--surface); border-radius: 12px; overflow: hidden; }
+  th, td { padding: 10px 8px; border-bottom: 1px solid var(--line); text-align: left; font-variant-numeric: tabular-nums; }
+  th { font-size: 14px; color: var(--text-2); }
+  .ok { color: #15803d; font-weight: 700; }
+  .bad { color: var(--danger); font-weight: 700; }
+  .big { font-size: 34px; font-weight: 800; }
+  .up { color: #15803d; } .down { color: var(--danger); }
+</style>
+</head>
+<body>
+<div class="screen">
+  <div class="topbar"><h1>測試：和弦命中率</h1><a class="btn" href="../">回到 App</a></div>
+  <div class="content">
+    <div class="card">
+      <h3>1. 樂理與編輯功能</h3>
+      <div id="unit">執行中…</div>
+    </div>
+    <div class="card">
+      <h3>2. 正確答案比對</h3>
+      <p class="muted small">清單在 tests/cases/index.json。原曲有版權，不要放進 GitHub：按下方按鈕從「檔案」App 一次選好所有原曲（檔名要和清單裡的 audio 相同）。</p>
+      <div class="row">
+        <button class="btn" id="pick">選擇原曲音檔（可多選）</button>
+        <button class="btn primary" id="run">開始測試</button>
+      </div>
+      <input type="file" id="files" accept="audio/*,.mp3,.m4a,.wav" multiple class="hidden">
+      <div id="cases" style="margin-top:12px"></div>
+      <div id="summary" style="margin-top:16px"></div>
+    </div>
+    <div class="card">
+      <h3>3. 臨時測一首（不必改清單）</h3>
+      <p class="muted small">選一個你打的 MusicXML 和對應的音檔。</p>
+      <div class="row">
+        <label class="btn">MusicXML<input type="file" id="adhocXml" accept=".musicxml,.xml,application/xml,text/xml" class="hidden"></label>
+        <label class="btn">音檔<input type="file" id="adhocAudio" accept="audio/*,.mp3,.m4a,.wav" class="hidden"></label>
+        <button class="btn primary" id="adhocRun">測這一首</button>
+      </div>
+      <div id="adhoc" class="small"></div>
+    </div>
+    <p class="muted small">「和弦命中率」= 根音與大小三和弦都正確的拍數比例（MIREX majmin 標準；sus 等和弦不計）。AI 和答案的拍子會先自動對齊，所以弱起或多一兩拍不影響。</p>
+  </div>
+</div>
+<script type="module" src="run.js"></script>
+</body>
+</html>

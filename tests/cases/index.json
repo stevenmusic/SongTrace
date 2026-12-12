@@ -1,0 +1,7 @@
+[
+  {
+    "name": "合成示範歌曲（D 大調，有旋律與鼓）",
+    "musicxml": "cases/sample-synth.musicxml",
+    "audio": "cases/sample-synth.m4a"
+  }
+]

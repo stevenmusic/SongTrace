@@ -19,7 +19,7 @@ function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 10139
  * 回傳 { signal, beats（秒）, perBeat（每拍正確和弦）, barStarts（拍索引）, sections }
  */
 export function makeSong(spec) {
-  const { bpm = 100, beatsPerBar = 4, pickup = 0, seed = 1, transpose = 0, noise = 0.02, tempoDrift = 0 } = spec;
+  const { bpm = 100, beatsPerBar = 4, pickup = 0, seed = 1, transpose = 0, noise = 0.02, tempoDrift = 0, melody = 0, detune = 0, drums = 1 } = spec;
   const rand = rng(seed);
   const perBeat = [];
   const sectionsOut = [];
@@ -63,7 +63,7 @@ export function makeSong(spec) {
     for (let i = 0; i < n; i++) out[i] *= Math.exp(-decay * i / SR) * Math.min(1, i / 80) * Math.min(1, (n - i) / 200);
     return out;
   };
-  const midiF = m => 440 * Math.pow(2, (m - 69) / 12);
+  const midiF = m => 440 * Math.pow(2, (m - 69 + detune) / 12);
   const kick = (() => { const n = Math.round(0.25 * SR), o = new Float32Array(n); let ph = 0; for (let i = 0; i < n; i++) { const f = 50 + 100 * Math.exp(-i / 600); ph += 2 * Math.PI * f / SR; o[i] = Math.sin(ph) * Math.exp(-i / 2500); } return o; })();
   const noiseBurst = (dur, dec) => { const n = Math.round(dur * SR), o = new Float32Array(n); for (let i = 0; i < n; i++) o[i] = (rand() * 2 - 1) * Math.exp(-i / dec); return o; };
   const snare = noiseBurst(0.2, 1500), hat = noiseBurst(0.05, 250);
@@ -74,10 +74,10 @@ export function makeSong(spec) {
     const posInBar = ((i - pickup) % beatsPerBar + beatsPerBar) % beatsPerBar;
     // 鼓
     if (i >= pickup) {
-      if (posInBar === 0 || (beatsPerBar === 4 && posInBar === 2)) add(t0, kick, 0.9);
-      if (beatsPerBar === 4 && (posInBar === 1 || posInBar === 3)) add(t0, snare, 0.35);
+      if (posInBar === 0 || (beatsPerBar === 4 && posInBar === 2)) add(t0, kick, 0.9 * drums);
+      if (beatsPerBar === 4 && (posInBar === 1 || posInBar === 3)) add(t0, snare, 0.35 * drums);
     }
-    add(t0, hat, 0.12); add(t0 + dur / 2, hat, 0.08);
+    add(t0, hat, 0.12 * drums); add(t0 + dur / 2, hat, 0.08 * drums);
     if (!c) continue;
     const g = gainAt[i - pickup] ?? 1;
     const prev = i ? perBeat[i - 1] : null;
@@ -86,6 +86,16 @@ export function makeSong(spec) {
     if (changed || posInBar === 0 || posInBar === 2) {
       const base = 60 + ((c.root - 0 + 12) % 12) - (c.root > 7 ? 12 : 0);
       for (const iv of c.iv) add(t0, tone(midiF(base + iv), dur * 2, [1, 0.6, 0.35, 0.2, 0.12, 0.08], 1.8), 0.12 * g);
+    }
+    // 旋律：八分音符，強拍多半是和弦音，弱拍可能是經過音
+    if (melody) {
+      const scale = [0, 2, 4, 5, 7, 9, 11].map(x => (x + (spec.melodyKey || 0)) % 12);
+      for (let half = 0; half < 2; half++) {
+        if (rand() < 0.25) continue;
+        const pool = half === 0 && rand() < 0.75 ? c.iv.map(x => (c.root + x) % 12) : scale;
+        const pc = pool[Math.floor(rand() * pool.length)];
+        add(t0 + half * dur / 2, tone(midiF(72 + pc), dur * 0.5, [1, 0.4, 0.2, 0.1], 4), 0.22 * melody * g);
+      }
     }
     // 貝斯：根音（或指定低音），每拍
     const bassPc = c.bass ?? c.root;
@@ -145,6 +155,16 @@ export const SONGS = [
       { label: 'Verse', bars: ['G', 'D/F#', 'Em', 'C', 'G', 'D', 'C', 'D'] },
       { label: 'Chorus', bars: ['C', 'D', 'Bm', 'Em', 'C', 'D', 'G', 'E7'] },
       { label: 'Chorus', bars: ['D', 'E', 'C#m', 'F#m', 'D', 'E', 'A', 'A'] },
+    ],
+  },
+  {
+    name: 'hard-D-melody', bpm: 88, pickup: 2, seed: 21, melody: 1.2, detune: 0.3, drums: 1.8, noise: 0.06, tempoDrift: 0.02, melodyKey: 2, sections: [
+      { label: 'Intro', bars: ['D', 'A/C#', 'Bm', 'G'] },
+      { label: 'Verse', bars: ['D', 'A', 'Bm', 'F#m', 'G', 'D/F#', 'Em7', 'A7'] },
+      { label: 'Chorus', bars: ['G', 'A', 'F#m', 'Bm', 'Em7', 'A', 'D', 'D7'] },
+      { label: 'Verse', bars: ['D', 'A', 'Bm', 'F#m', 'G', 'D/F#', 'Em7', 'A7'] },
+      { label: 'Chorus', bars: ['G', 'A', 'F#m', 'Bm', 'Em7', 'A', 'D', 'D'] },
+      { label: 'Outro', bars: ['G', 'A', 'D', 'D'] },
     ],
   },
 ];

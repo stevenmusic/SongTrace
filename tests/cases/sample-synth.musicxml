@@ -1,0 +1,187 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">
+<score-partwise version="4.0">
+  <work><work-title>合成示範歌曲</work-title></work>
+  <identification><encoding><software>SongTrace</software><encoding-date>2026-12-12</encoding-date></encoding></identification>
+  <part-list><score-part id="P1"><part-name>Lead Sheet</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="0" implicit="yes">
+      <attributes><divisions>1</divisions><key><fifths>0</fifths><mode>major</mode></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>
+      <direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>88</per-minute></metronome></direction-type><sound tempo="88"/></direction>
+      <direction placement="above"><direction-type><rehearsal>Intro</rehearsal></direction-type></direction>
+      <harmony><root><root-step text="">C</root-step></root><kind text="N.C.">none</kind></harmony>
+      <note><rest/><duration>2</duration><voice>1</voice><type>half</type></note>
+    </measure>
+    <measure number="1">
+      <harmony><root><root-step>D</root-step></root><kind text="">major</kind></harmony>
+      <note><rest/><duration>4</duration><voice>1</voice><type>whole</type></note>
+    </measure>
+    <measure number="2">
+      <harmony><root><root-step>A</root-step></root><kind text="">major</kind><bass><bass-step>C</bass-step><bass-alter>1</bass-alter></bass></harmony>
+      <note><rest/><duration>4</duration><voice>1</voice><type>whole</type></note>
+    </measure>
+    <measure number="3">
+      <harmony><root><root-step>B</root-step></root><kind text="m">minor</kind></harmony>
+      <note><rest/><duration>4</duration><voice>1</voice><type>whole</type></note>
+    </measure>
+    <measure number="4">
+      <harmony><root><root-step>G</root-step></root><kind text="">major</kind></harmony>
+      <note><rest/><duration>4</duration><voice>1</voice><type>whole</type></note>
+    </measure>
+    <measure number="5">
+      <print new-system="yes"/>
+      <direction placement="above"><direction-type><rehearsal>Verse</rehearsal></direction-type></direction>
+      <harmony><root><root-step>D</root-step></root><kind text="">major</kind></harmony>
+      <note><rest/><duration>4</duration><voice>1</voice><type>whole</type></note>
+    </measure>
+    <measure number="6">
+      <harmony><root><root-step>A</root-step></root><kind text="">major</kind></harmony>
+      <note><rest/><duration>4</duration><voice>1</voice><type>whole</type></note>
+    </measure>
+    <measure number="7">
+      <harmony><root><root-step>B</root-step></root><kind text="m">minor</kind></harmony>
+      <note><rest/><duration>4</duration><voice>1</voice><type>whole</type></note>
+    </measure>
+    <measure number="8">
+      <harmony><root><root-step>F</root-step><root-alter>1</root-alter></root><kind text="m">minor</kind></harmony>
+      <note><rest/><duration>4</duration><voice>1</voice><type>whole</type></note>
+    </measure>
+    <measure number="9">
+      <harmony><root><root-step>G</root-step></root><kind text="">major</kind></harmony>
+      <note><rest/><duration>4</duration><voice>1</voice><type>whole</type></note>
+    </measure>
+    <measure number="10">
+      <harmony><root><root-step>D</root-step></root><kind text="">major</kind><bass><bass-step>F</bass-step><bass-alter>1</bass-alter></bass></harmony>
+      <note><rest/><duration>4</duration><voice>1</voice><type>whole</type></note>
+    </measure>
+    <measure number="11">
+      <harmony><root><root-step>E</root-step></root><kind text="m7">minor-seventh</kind></harmony>
+      <note><rest/><duration>4</duration><voice>1</voice><type>whole</type></note>
+    </measure>
+    <measure number="12">
+      <harmony><root><root-step>A</root-step></root><kind text="7">dominant</kind></harmony>
+      <note><rest/><duration>4</duration><voice>1</voice><type>whole</type></note>
+    </measure>
+    <measure number="13">
+      <print new-system="yes"/>
+      <direction placement="above"><direction-type><rehearsal>Chorus</rehearsal></direction-type></direction>
+      <harmony><root><root-step>G</root-step></root><kind text="">major</kind></harmony>
+      <note><rest/><duration>4</duration><voice>1</voice><type>whole</type></note>
+    </measure>
+    <measure number="14">
+      <harmony><root><root-step>A</root-step></root><kind text="">major</kind></harmony>
+      <note><rest/><duration>4</duration><voice>1</voice><type>whole</type></note>
+    </measure>
+    <measure number="15">
+      <harmony><root><root-step>F</root-step><root-alter>1</root-alter></root><kind text="m">minor</kind></harmony>
+      <note><rest/><duration>4</duration><voice>1</voice><type>whole</type></note>
+    </measure>
+    <measure number="16">
+      <harmony><root><root-step>B</root-step></root><kind text="m">minor</kind></harmony>
+      <note><rest/><duration>4</duration><voice>1</voice><type>whole</type></note>
+    </measure>
+    <measure number="17">
+      <harmony><root><root-step>E</root-step></root><kind text="m7">minor-seventh</kind></harmony>
+      <note><rest/><duration>4</duration><voice>1</voice><type>whole</type></note>
+    </measure>
+    <measure number="18">
+      <harmony><root><root-step>A</root-step></root><kind text="">major</kind></harmony>
+      <note><rest/><duration>4</duration><voice>1</voice><type>whole</type></note>
+    </measure>
+    <measure number="19">
+      <harmony><root><root-step>D</root-step></root><kind text="">major</kind></harmony>
+      <note><rest/><duration>4</duration><voice>1</voice><type>whole</type></note>
+    </measure>
+    <measure number="20">
+      <harmony><root><root-step>D</root-step></root><kind text="7">dominant</kind></harmony>
+      <note><rest/><duration>4</duration><voice>1</voice><type>whole</type></note>
+    </measure>
+    <measure number="21">
+      <print new-system="yes"/>
+      <direction placement="above"><direction-type><rehearsal>Verse</rehearsal></direction-type></direction>
+      <harmony><root><root-step>D</root-step></root><kind text="">major</kind></harmony>
+      <note><rest/><duration>4</duration><voice>1</voice><type>whole</type></note>
+    </measure>
+    <measure number="22">
+      <harmony><root><root-step>A</root-step></root><kind text="">major</kind></harmony>
+      <note><rest/><duration>4</duration><voice>1</voice><type>whole</type></note>
+    </measure>
+    <measure number="23">
+      <harmony><root><root-step>B</root-step></root><kind text="m">minor</kind></harmony>
+      <note><rest/><duration>4</duration><voice>1</voice><type>whole</type></note>
+    </measure>
+    <measure number="24">
+      <harmony><root><root-step>F</root-step><root-alter>1</root-alter></root><kind text="m">minor</kind></harmony>
+      <note><rest/><duration>4</duration><voice>1</voice><type>whole</type></note>
+    </measure>
+    <measure number="25">
+      <harmony><root><root-step>G</root-step></root><kind text="">major</kind></harmony>
+      <note><rest/><duration>4</duration><voice>1</voice><type>whole</type></note>
+    </measure>
+    <measure number="26">
+      <harmony><root><root-step>D</root-step></root><kind text="">major</kind><bass><bass-step>F</bass-step><bass-alter>1</bass-alter></bass></harmony>
+      <note><rest/><duration>4</duration><voice>1</voice><type>whole</type></note>
+    </measure>
+    <measure number="27">
+      <harmony><root><root-step>E</root-step></root><kind text="m7">minor-seventh</kind></harmony>
+      <note><rest/><duration>4</duration><voice>1</voice><type>whole</type></note>
+    </measure>
+    <measure number="28">
+      <harmony><root><root-step>A</root-step></root><kind text="7">dominant</kind></harmony>
+      <note><rest/><duration>4</duration><voice>1</voice><type>whole</type></note>
+    </measure>
+    <measure number="29">
+      <print new-system="yes"/>
+      <direction placement="above"><direction-type><rehearsal>Chorus</rehearsal></direction-type></direction>
+      <harmony><root><root-step>G</root-step></root><kind text="">major</kind></harmony>
+      <note><rest/><duration>4</duration><voice>1</voice><type>whole</type></note>
+    </measure>
+    <measure number="30">
+      <harmony><root><root-step>A</root-step></root><kind text="">major</kind></harmony>
+      <note><rest/><duration>4</duration><voice>1</voice><type>whole</type></note>
+    </measure>
+    <measure number="31">
+      <harmony><root><root-step>F</root-step><root-alter>1</root-alter></root><kind text="m">minor</kind></harmony>
+      <note><rest/><duration>4</duration><voice>1</voice><type>whole</type></note>
+    </measure>
+    <measure number="32">
+      <harmony><root><root-step>B</root-step></root><kind text="m">minor</kind></harmony>
+      <note><rest/><duration>4</duration><voice>1</voice><type>whole</type></note>
+    </measure>
+    <measure number="33">
+      <harmony><root><root-step>E</root-step></root><kind text="m7">minor-seventh</kind></harmony>
+      <note><rest/><duration>4</duration><voice>1</voice><type>whole</type></note>
+    </measure>
+    <measure number="34">
+      <harmony><root><root-step>A</root-step></root><kind text="">major</kind></harmony>
+      <note><rest/><duration>4</duration><voice>1</voice><type>whole</type></note>
+    </measure>
+    <measure number="35">
+      <harmony><root><root-step>D</root-step></root><kind text="">major</kind></harmony>
+      <note><rest/><duration>4</duration><voice>1</voice><type>whole</type></note>
+    </measure>
+    <measure number="36">
+      <harmony><root><root-step>D</root-step></root><kind text="">major</kind></harmony>
+      <note><rest/><duration>4</duration><voice>1</voice><type>whole</type></note>
+    </measure>
+    <measure number="37">
+      <print new-system="yes"/>
+      <direction placement="above"><direction-type><rehearsal>Outro</rehearsal></direction-type></direction>
+      <harmony><root><root-step>G</root-step></root><kind text="">major</kind></harmony>
+      <note><rest/><duration>4</duration><voice>1</voice><type>whole</type></note>
+    </measure>
+    <measure number="38">
+      <harmony><root><root-step>A</root-step></root><kind text="">major</kind></harmony>
+      <note><rest/><duration>4</duration><voice>1</voice><type>whole</type></note>
+    </measure>
+    <measure number="39">
+      <harmony><root><root-step>D</root-step></root><kind text="">major</kind></harmony>
+      <note><rest/><duration>4</duration><voice>1</voice><type>whole</type></note>
+    </measure>
+    <measure number="40">
+      <harmony><root><root-step>D</root-step></root><kind text="">major</kind></harmony>
+      <note><rest/><duration>4</duration><voice>1</voice><type>whole</type></note>
+      <barline location="right"><bar-style>light-heavy</bar-style></barline>
+    </measure>
+  </part>
+</score-partwise>

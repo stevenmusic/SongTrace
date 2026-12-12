@@ -1,0 +1,26 @@
+// 開發用（需要電腦）：node tests/run-node.mjs
+// 1. 樂理與編輯單元測試  2. 合成歌曲 → 分析 → 與正確答案（MusicXML）比較
+import { runUnitTests } from './unit.js';
+import { makeSong, SONGS } from './synth.mjs';
+import { analyzeSignal } from '../js/analysis/analyze.js';
+import { readLeadSheet } from './lib/musicxml-read.js';
+import { predictedBeats, scoreBeats } from './lib/score.js';
+import { referenceXML } from './synth-ref.mjs';
+
+let fail = 0;
+for (const r of runUnitTests()) {
+  console.log(r.ok ? '✓' : '✗', r.name, r.ok ? '' : '— ' + r.error);
+  if (!r.ok) fail++;
+}
+console.log('');
+let sum = 0;
+for (const spec of SONGS) {
+  const song = makeSong(spec);
+  const ref = readLeadSheet(referenceXML(spec, song));
+  const { doc } = analyzeSignal(song.signal, song.sr);
+  const s = scoreBeats(ref.beats, predictedBeats(doc));
+  sum += s.majmin;
+  console.log(`${spec.name.padEnd(20)} 和弦命中率 ${(s.majmin * 100).toFixed(1)}%  根音 ${(s.root * 100).toFixed(1)}%  BPM ${doc.bpm}（正確 ${spec.bpm}）`);
+}
+console.log(`\n平均和弦命中率 ${(sum / SONGS.length * 100).toFixed(1)}%`);
+process.exit(fail ? 1 : 0);
