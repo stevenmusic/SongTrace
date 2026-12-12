@@ -12,7 +12,7 @@ export function groupColor(group) {
 
 /** 依畫面寬度與字級決定每行幾小節（4 的因數或倍數，讀起來最順） */
 export function columnsFor(width, chordSize) {
-  const fit = Math.floor(width / (chordSize * 3.3));
+  const fit = Math.floor(width / (chordSize * 2.9));
   return fit >= 8 ? 8 : fit >= 4 ? 4 : fit >= 2 ? 2 : 1;
 }
 

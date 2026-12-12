@@ -16,6 +16,7 @@
  *   POST /admin/reset {app, license_key}  標頭 X-Admin-Secret     清空某組碼的所有裝置
  */
 
+// 注意：這個檔案只有 default export（Cloudflare 會把其他 export 當成特殊用途）
 const TOKEN_DAYS = 7; // 通行證有效天數（= 離線寬限期）
 const STALE_DAYS = 60; // 超過幾天沒用的裝置自動釋出名額
 const GUMROAD_VERIFY = 'https://api.gumroad.com/v2/licenses/verify';
@@ -139,7 +140,7 @@ export default {
 };
 
 /** 依 Gumroad 回傳的 purchase 判斷是否可用 */
-export function membershipStatus(p, now = Date.now()) {
+function membershipStatus(p, now = Date.now()) {
   const past = t => t && Date.parse(t) <= now;
   if (p.refunded) return { active: false, code: 'refunded', message: '這筆訂單已退款' };
   if (p.chargebacked || p.disputed) return { active: false, code: 'disputed', message: '這筆訂單有付款爭議' };
@@ -173,7 +174,7 @@ function b64url(bytes) {
   return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-export async function signToken(payload, privateJwkText) {
+async function signToken(payload, privateJwkText) {
   const jwk = JSON.parse(privateJwkText);
   const key = await crypto.subtle.importKey('jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
   const body = b64url(new TextEncoder().encode(JSON.stringify(payload)));

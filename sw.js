@@ -1,5 +1,5 @@
 // 離線快取：網路優先（確保拿到最新版），沒網路時用快取
-const CACHE = 'songtrace-v1';
+const CACHE = 'songtrace-v2';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => {

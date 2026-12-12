@@ -124,7 +124,7 @@ export async function renderSheet(project, packedFeatures) {
       ['🤖', '回到 AI 最初的結果', async () => {
         if (await confirmDialog('回到 AI 最初的結果？（之後仍可按「復原」找回目前的版本）', { ok: '回到原始結果' })) ed.resetToOriginal();
       }],
-      ['⚙︎', '設定', () => openSettings()],
+      ['⚙︎', '設定', () => openSettings({ extra: sheetHooks.settingsExtra })],
     ];
     openPanel(close => h('div', null,
       h('h3', null, '更多'),

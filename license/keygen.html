@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>MTK 金鑰產生器</title>
+<style>
+  :root { color-scheme: light dark; --bg:#f7f7f5; --card:#fff; --text:#111; --muted:#555; --line:#d4d4cf; --accent:#1d4ed8; --warn:#b91c1c; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#16171a; --card:#202227; --text:#f5f5f2; --muted:#b9bbc1; --line:#3d4048; --accent:#7ea6ff; --warn:#ff8a8a; } }
+  body { margin:0; background:var(--bg); color:var(--text); font:17px/1.55 -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; }
+  main { max-width:680px; margin:0 auto; padding:20px 16px 60px; }
+  h1 { font-size:24px; margin:8px 0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; margin:14px 0; }
+  .card h2 { font-size:19px; margin:0 0 6px; }
+  button { font:inherit; min-height:52px; padding:0 18px; border-radius:12px; border:1.5px solid var(--line); background:var(--card); color:var(--text); font-weight:700; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  textarea { width:100%; box-sizing:border-box; min-height:110px; border-radius:10px; border:1.5px solid var(--line); background:var(--bg); color:var(--text); font:14px/1.4 ui-monospace, Menlo, monospace; padding:10px; }
+  .warn { color:var(--warn); font-weight:700; }
+  .muted { color:var(--muted); font-size:15px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+  .ok { color:#15803d; font-weight:700; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🔑 MTK 金鑰產生器</h1>
+  <p class="muted">在這台裝置上產生一組 ECDSA P-256 金鑰。<b>金鑰只在你的瀏覽器裡產生，不會傳到任何地方。</b>整組只需要產生一次，你所有的工具都共用。</p>
+
+  <div class="card">
+    <button class="primary" id="gen">產生新的金鑰對</button>
+    <p class="muted" id="hint">按下後會出現「私鑰」和「公鑰」。</p>
+  </div>
+
+  <div id="out" hidden>
+    <div class="card">
+      <h2>① 私鑰（Private key）</h2>
+      <p class="warn">只能貼在 Cloudflare Worker 的 Secret「PRIVATE_KEY_JWK」。絕對不要放進 GitHub、不要傳給任何人。</p>
+      <textarea id="priv" readonly></textarea>
+      <div class="row"><button data-copy="priv">複製私鑰</button></div>
+      <p class="muted">建議另外存一份在「備忘錄」的鎖定筆記或密碼管理 App。遺失的話只能重新產生，所有使用者要重新輸入授權碼。</p>
+    </div>
+    <div class="card">
+      <h2>② 公鑰（Public key）</h2>
+      <p>貼到 GitHub 上的 <code>js/license-config.js</code> 的 <code>publicKeyJwk:</code> 後面（取代 <code>null</code>）。公鑰可以公開。</p>
+      <textarea id="pub" readonly></textarea>
+      <div class="row"><button data-copy="pub">複製公鑰</button></div>
+    </div>
+    <div class="card">
+      <h2>③ 自我檢查</h2>
+      <p id="check" class="muted">檢查中…</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>檢查已有的公鑰／私鑰是否同一組</h2>
+    <p class="muted">把私鑰和公鑰分別貼上，按「檢查」。</p>
+    <textarea id="cPriv" placeholder="私鑰（含 &quot;d&quot;）"></textarea>
+    <textarea id="cPub" placeholder="公鑰" style="margin-top:8px"></textarea>
+    <div class="row"><button id="checkBtn">檢查</button></div>
+    <p id="checkOut"></p>
+  </div>
+</main>
+<script type="module">
+const $ = id => document.getElementById(id);
+if (!window.crypto?.subtle) {
+  $('hint').innerHTML = '<span class="warn">這個瀏覽器無法產生金鑰。請用 Safari 打開「https://」開頭的網址（例如 GitHub Pages）。</span>';
+  $('gen').disabled = true;
+}
+
+async function pairWorks(privJwk, pubJwk) {
+  const priv = await crypto.subtle.importKey('jwk', privJwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  const { d, key_ops, ...p } = pubJwk;
+  const pub = await crypto.subtle.importKey('jwk', { ...p, ext: true }, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+  const msg = new TextEncoder().encode('mtk-test-' + Date.now());
+  const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, priv, msg);
+  return crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, pub, sig, msg);
+}
+
+$('gen').onclick = async () => {
+  if ($('priv').value && !confirm('重新產生會換掉整組金鑰，已啟用的使用者都要重新輸入授權碼。確定嗎？')) return;
+  const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const priv = await crypto.subtle.exportKey('jwk', kp.privateKey);
+  const pub = await crypto.subtle.exportKey('jwk', kp.publicKey);
+  const pubOut = { kty: pub.kty, crv: pub.crv, x: pub.x, y: pub.y };
+  $('priv').value = JSON.stringify(priv);
+  $('pub').value = JSON.stringify(pubOut);
+  $('out').hidden = false;
+  $('check').className = (await pairWorks(priv, pubOut)) ? 'ok' : 'warn';
+  $('check').textContent = $('check').className === 'ok' ? '✓ 簽章與驗章測試成功，這組金鑰可以使用。' : '✗ 測試失敗，請重新產生。';
+  $('out').scrollIntoView({ behavior: 'smooth' });
+};
+
+document.addEventListener('click', async e => {
+  const id = e.target.dataset?.copy;
+  if (!id) return;
+  try { await navigator.clipboard.writeText($(id).value); e.target.textContent = '已複製 ✓'; }
+  catch { $(id).select(); document.execCommand('copy'); e.target.textContent = '已複製 ✓'; }
+  setTimeout(() => { e.target.textContent = id === 'priv' ? '複製私鑰' : '複製公鑰'; }, 1500);
+});
+
+$('checkBtn').onclick = async () => {
+  try {
+    const ok = await pairWorks(JSON.parse($('cPriv').value), JSON.parse($('cPub').value));
+    $('checkOut').className = ok ? 'ok' : 'warn';
+    $('checkOut').textContent = ok ? '✓ 是同一組金鑰' : '✗ 不是同一組金鑰';
+  } catch (err) {
+    $('checkOut').className = 'warn';
+    $('checkOut').textContent = '格式錯誤：請貼上完整的 { ... } 內容（' + err.message + '）';
+  }
+};
+</script>
+</body>
+</html>

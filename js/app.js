@@ -2,6 +2,12 @@
 import { applySettings } from './settings.js';
 import { renderHome } from './ui/home.js';
 import './ui/sheet-features.js';
+import { initLicense } from './license-glue.js';
+import { openPaywall, licenseSection } from './ui/paywall.js';
+import { sheetHooks } from './ui/sheet-hooks.js';
+import { flow } from './flow.js';
+import { entitlement, FREE_SECONDS } from './entitlement.js';
+import { h } from './ui/dom.js';
 
 applySettings();
 
@@ -24,4 +30,12 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 
-nav.home();
+sheetHooks.openPaywall = openPaywall;
+sheetHooks.reanalyze = ctx => flow.reanalyze(ctx.project.id);
+flow.settingsExtra = close => licenseSection(close);
+sheetHooks.settingsExtra = flow.settingsExtra;
+flow.licenseBanner = () => entitlement.paid ? null : h('div', { class: 'banner' },
+  h('div', { class: 'grow' }, `免費版：只分析前 ${FREE_SECONDS} 秒、不能匯出。`),
+  h('button', { class: 'btn primary', onclick: openPaywall }, '升級'));
+
+initLicense().finally(() => nav.home());

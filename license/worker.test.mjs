@@ -1,6 +1,6 @@
 // 授權 Worker 的自動測試：node license/worker.test.mjs
 import assert from 'node:assert/strict';
-import worker, { membershipStatus } from './worker.js';
+import worker from './worker.js';
 
 const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
 const kv = new Map();
@@ -71,13 +71,26 @@ await test('管理重設：密碼錯擋下、正確則清空', async () => {
   assert.equal((await call('/admin/reset', { app: 'songtrace', license_key: KEY }, { headers: { 'X-Admin-Secret': 'admin-pass' } })).status, 200);
   assert.equal(kv.size, 0);
 });
-await test('訂閱狀態判斷', async () => {
+await test('訂閱狀態判斷（經由 /activate）', async () => {
   const fut = new Date(Date.now() + 5e9).toISOString(), past = new Date(Date.now() - 5e9).toISOString();
-  assert.equal(membershipStatus({ subscription_id: 's', subscription_cancelled_at: fut }).active, true);
-  assert.equal(membershipStatus({ subscription_id: 's', subscription_cancelled_at: past }).code, 'cancelled');
-  assert.equal(membershipStatus({ subscription_id: 's', subscription_ended_at: past }).code, 'ended');
-  assert.equal(membershipStatus({ subscription_id: 's', subscription_failed_at: past }).code, 'payment_failed');
-  assert.equal(membershipStatus({ refunded: true }).code, 'refunded');
-  assert.equal(membershipStatus({}).plan, 'lifetime');
+  const check = async (purchase, code) => {
+    gumroad = { status: 200, body: { success: true, purchase } };
+    const r = await act(1);
+    if (code === 'ok') assert.equal(r.status, 200, JSON.stringify(r.json));
+    else assert.equal(r.json.code, code);
+    return r;
+  };
+  await check({ subscription_id: 's', subscription_cancelled_at: fut }, 'ok');
+  await check({ subscription_id: 's', subscription_cancelled_at: past }, 'cancelled');
+  await check({ subscription_id: 's', subscription_ended_at: past }, 'ended');
+  await check({ subscription_id: 's', subscription_failed_at: past }, 'payment_failed');
+  await check({ refunded: true }, 'refunded');
+  await check({ chargebacked: true }, 'disputed');
+  const r = await check({}, 'ok');
+  assert.equal(r.json.plan, 'lifetime');
+});
+await test('只有 default export（Cloudflare 相容）', async () => {
+  const mod = await import('./worker.js');
+  assert.deepEqual(Object.keys(mod), ['default']);
 });
 console.log(`\n全部通過（${n} 項）`);

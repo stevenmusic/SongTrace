@@ -1,1 +1,53 @@
-# SongTrace
+# SongTrace｜聽歌記譜
+
+上傳音檔，自動轉出和弦譜，轉錯可以直接改。全部在瀏覽器裡分析，音檔不會上傳。
+
+網址（啟用 GitHub Pages 後）：`https://stevenmusic.github.io/SongTrace/`
+
+## v1 功能
+
+- 上傳 mp3／m4a／wav，分析 BPM、拍點、小節線、調性、和弦、段落（有進度條，分段處理以節省記憶體）
+- 點小節修改和弦（拍位、根音、種類、轉位、AI 候選）；AI 沒把握的和弦用黃色標示
+- 拖拉第一拍與小節線處理弱起，和弦自動重新對齊（手動改過的保留）
+- 段落自動辨識（Intro／Verse／Chorus…），改一段副歌，其他副歌一起更新
+- 英文和弦／級數一鍵切換（C/E → I/3）、一鍵轉調（依五度圈拼寫）、中途轉調、小調 vi／i 系統
+- 點小節從那裡播放原曲、A-B 循環、慢速播放（不變調）
+- 每個修改都能復原，也能回到 AI 最初的結果
+- 匯出 MusicXML（MuseScore 可開）與 PDF
+- 作品自動存在手機上（IndexedDB）
+- 免費版：前 60 秒、不能匯出；付費版（Gumroad 月費）：完整功能
+
+## 檔案結構
+
+```
+index.html, css/, sw.js, manifest.webmanifest   PWA 外殼
+js/analysis/     分析演算法（全部自製，無第三方套件）
+js/theory/       樂理：拼寫、級數、轉調
+js/model/        作品資料、復原紀錄、本機存檔
+js/ui/           畫面
+js/export/       MusicXML、PDF
+js/license-config.js  付費設定（Worker 網址、公鑰、Gumroad 網址）
+license/         授權：worker.js（Cloudflare）、mtk-license.js（共用前端模組）、keygen.html、admin.html
+docs/設定教學.md  只用 iPad 設定 Gumroad 與 Cloudflare
+tests/           和弦命中率測試（tests/run.html 可在 iPad 執行）
+```
+
+## 套件與授權
+
+v1 沒有使用任何第三方套件，全部是自己寫的程式或瀏覽器內建功能（Web Audio、IndexedDB、WebCrypto），所以可以放心收費。
+
+之後版本預計使用：
+- v2：Spotify Basic Pitch（Apache-2.0）、TensorFlow.js（Apache-2.0）、VexFlow（MIT）
+- 避免使用：Essentia.js（AGPL）、SoundTouchJS（LGPL）、Rubber Band（GPL）、madmom 的模型（CC BY-NC-SA）
+
+## 預留給之後的版本
+
+`doc.melody`（v2 人聲旋律）、`doc.arrangements`（v3 伴奏與和弦圖）已在資料結構中預留。
+
+## 開發者測試（需要電腦）
+
+```
+node tests/run-node.mjs           # 樂理單元測試 + 合成歌曲命中率
+node license/worker.test.mjs      # 授權 Worker
+node license/mtk-license.test.mjs # 前端授權模組 + Worker 整合
+```

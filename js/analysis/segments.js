@@ -38,7 +38,8 @@ function barSim(a, b, shift = 0) {
     const x = a.labels[k], y = b.labels[k];
     if ((!x && !y) || (x && y && x.t === y.t && x.r === (y.r + shift) % 12)) same++;
   }
-  return 0.5 * c + 0.5 * (len ? same / len : 0);
+  // 和弦是否相同比音色更能分辨段落，所以權重較高
+  return 0.35 * c + 0.65 * (len ? same / len : 0);
 }
 
 /** 兩段的相似度（逐小節對齊後平均）。anyKey：允許移調後相同 */
@@ -83,7 +84,12 @@ export function detectSections({ bf, bars, chords }) {
 
   // 2. 相鄰兩句若在別處也一起出現（第二句相似即可），就合成一段（8 小節）
   const secs = [];
-  const pairLike = (i, j) => lab[i] === lab[j] && (lab[i + 1] === lab[j + 1] || segSim(F, phrases[i + 1], phrases[j + 1], true) > 0.6);
+  const sim = (i, j) => (lab[i] === lab[j] ? 1 : segSim(F, phrases[i], phrases[j], true));
+  // 兩組相鄰樂句「整體相似」就算重複（容許旋律、裝飾造成的小差異）
+  const pairLike = (i, j) => {
+    const a = sim(i, j), b = sim(i + 1, j + 1);
+    return a > 0.7 && b > 0.7 && (a + b) / 2 > 0.84;
+  };
   for (let i = 0; i < phrases.length;) {
     let paired = false;
     if (i + 1 < phrases.length) {
@@ -92,11 +98,17 @@ export function detectSections({ bf, bars, chords }) {
     if (paired) { secs.push({ a: phrases[i][0], b: phrases[i + 1][1], sig: lab[i] + ',' + lab[i + 1] }); i += 2; }
     else { secs.push({ a: phrases[i][0], b: phrases[i][1], sig: String(lab[i]) }); i++; }
   }
-  // 連續相同的單句合併（例如同一段旋律重複兩次）
+  // 連續相同的單句合併（例如同一段旋律重複兩次）；
+  // 只出現一次的相鄰單句也兩兩合併成 8 小節（主歌常是 8 小節）
+  const count = new Map();
+  secs.forEach(s => count.set(s.sig, (count.get(s.sig) || 0) + 1));
   const merged = [];
   for (const s of secs) {
     const prev = merged[merged.length - 1];
-    if (prev && !s.sig.includes(',') && prev.sig === s.sig && prev.b - prev.a <= P) { prev.b = s.b; prev.sig += '+'; }
+    const single = x => !x.sig.includes(',') && x.b - x.a <= P;
+    const lonely = x => single(x) && count.get(x.sig) === 1;
+    if (prev && single(s) && prev.sig === s.sig && prev.b - prev.a <= P) { prev.b = s.b; prev.sig += '+'; }
+    else if (prev && lonely(s) && lonely(prev) && prev.a > 0 && !prev.merged) { prev.b = s.b; prev.sig += '~' + s.sig; prev.merged = true; }
     else merged.push({ ...s });
   }
   // 太短（1 小節）的段落併入相鄰段落
@@ -109,8 +121,8 @@ export function detectSections({ bf, bars, chords }) {
 
   // 3. 分組：連動群組只收「同調、幾乎相同」的段落；命名時允許移調（轉調後的副歌也叫 Chorus）
   const spans = merged.map(s => [s.a, s.b]);
-  const linkGroup = groupBy(spans, (x, y) => segSim(F, x, y) > 0.72);
-  const family = groupBy(spans, (x, y) => segSim(F, x, y, true) > 0.72);
+  const linkGroup = groupBy(spans, (x, y) => segSim(F, x, y) > 0.82);
+  const family = groupBy(spans, (x, y) => segSim(F, x, y, true) > 0.82);
   const labels = nameGroups(spans, family, F);
   const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
   return merged.map((s, i) => ({
@@ -141,7 +153,7 @@ function clusterPhrases(F, phrases, anyKey = false) {
     if (lab[i] >= 0) continue;
     lab[i] = g;
     for (let j = i + 1; j < phrases.length; j++) {
-      if (lab[j] < 0 && segSim(F, phrases[i], phrases[j], anyKey) > 0.8) lab[j] = g;
+      if (lab[j] < 0 && segSim(F, phrases[i], phrases[j], anyKey) > 0.84) lab[j] = g;
     }
     g++;
   }
@@ -173,11 +185,13 @@ function nameGroups(segs, group, F) {
       name[x.gi] = before ? 'Pre-Chorus' : verse ? 'Bridge' : 'Verse';
     }
   }
-  return segs.map((_, i) => {
+  const firstChorus = group.findIndex(g => name[g] === 'Chorus');
+  return segs.map(([x, y], i) => {
     const gi = group[i];
     if (name[gi]) return name[gi];
-    if (i === 0) return 'Intro';
-    if (i === segs.length - 1) return 'Outro';
+    if (i === 0 && y - x <= 8) return 'Intro';
+    if (i === segs.length - 1 && i > 0 && y - x <= 8) return 'Outro';
+    if (firstChorus < 0 || i < firstChorus) return 'Verse';
     return energy[i] < 0.5 ? 'Interlude' : 'Bridge';
   });
 }
