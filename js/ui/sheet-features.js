@@ -5,6 +5,10 @@ import { store } from '../model/store.js';
 import { Player } from '../audio/player.js';
 import { openAlign } from './align.js';
 import { openSectionMenu, openKeyPicker } from './section-menu.js';
+import { toMusicXML } from '../export/musicxml.js';
+import { shareFile, safeName } from '../export/share.js';
+import { entitlement } from '../entitlement.js';
+import { getSettings } from '../settings.js';
 
 const RATES = [1, 0.85, 0.75, 0.6, 0.5];
 
@@ -14,6 +18,32 @@ sheetHooks.openKeyPicker = ctx => openKeyPicker({
   title: '全曲的調', current: ctx.ed.doc.key,
   onPick: k => ctx.ed.setSongKey(k),
 });
+
+function requirePaid(what) {
+  if (entitlement.canExport) return true;
+  toast(`免費版不能${what}，升級後即可使用`);
+  sheetHooks.openPaywall?.();
+  return false;
+}
+
+sheetHooks.exportMusicXML = async ctx => {
+  if (!requirePaid('匯出 MusicXML')) return;
+  const xml = toMusicXML(ctx.ed, ctx.project.name);
+  const r = await shareFile(new Blob([xml], { type: 'application/vnd.recordare.musicxml+xml' }), safeName(ctx.project.name) + '.musicxml');
+  if (r === 'downloaded') toast('已下載 MusicXML，可用 MuseScore 開啟');
+};
+
+sheetHooks.exportPDF = ctx => {
+  if (!requirePaid('匯出 PDF')) return;
+  const s = getSettings();
+  toast(`在列印畫面選「分享」→「儲存到檔案」即可存成 PDF（${s.notation === 'roman' ? '級數' : '英文和弦'}）`, 4000);
+  const oldTitle = document.title;
+  document.title = safeName(ctx.project.name);
+  setTimeout(() => {
+    window.print();
+    setTimeout(() => { document.title = oldTitle; }, 1000);
+  }, 600);
+};
 
 sheetHooks.mount = (ctx, { bottom }) => {
   const { ed, state } = ctx;

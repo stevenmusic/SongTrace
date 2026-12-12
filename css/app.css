@@ -293,4 +293,6 @@ input.text {
   .mbar { background: #fff !important; }
   .mbar .num { color: #666; }
   .print-only { display: block; }
+  .sec-link { display: none; }
+  .song-head .info button { color: #000; text-decoration: none; }
 }
