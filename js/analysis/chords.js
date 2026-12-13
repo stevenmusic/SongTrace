@@ -93,6 +93,8 @@ function compress(v) {
 }
 
 /** 每拍對每個和弦狀態的分數（越高越像） */
+/** 半音能量「最大值／平均」低於 flat 視為沒有音高 */
+export const NC_TONAL = { flat: 1.45, weak: 1.7 };
 export function emissionScores(bf) {
   const S = [];
   for (const b of bf) {
@@ -112,6 +114,12 @@ export function emissionScores(bf) {
     }
     // N.C.：幾乎沒有聲音時才會勝出
     row[N_STATE] = b.energy < 0.06 ? 1.2 : b.energy < 0.12 ? 0.2 : -1;
+    // 沒有音高的聲音（MV 開頭的對話、環境音、鼓獨奏）：12 個半音差不多一樣大 → N.C.，不要硬猜和弦
+    let tm = 0, ts = 0;
+    for (const x of b.treble) { ts += x; if (x > tm) tm = x; }
+    const tonal = ts ? tm / (ts / 12) : 0;
+    if (tonal < NC_TONAL.flat) row[N_STATE] = Math.max(row[N_STATE], 1.2);
+    else if (tonal < NC_TONAL.weak) row[N_STATE] = Math.max(row[N_STATE], 0.2);
     S.push(row);
   }
   return S;
@@ -123,6 +131,8 @@ export function emissionScores(bf) {
  * 換和弦在第 1、3 拍比較容易，其他拍要更有把握才換。
  * opts.fixed：Map(拍 → 狀態索引或 -1)，使用者改過的拍子固定不動
  */
+/** 換和弦的代價：小節第一拍最便宜、第三拍其次、第二四拍（弱拍）最貴 */
+export const TRANS = { none: 2.2, bar: 1.4, strong: 2.4, weak: 5.5 };
 export function viterbi(S, { barPos = () => null, beatsPerBar = 4, fixed = null } = {}) {
   const n = S.length, K = N_STATE + 1;
   if (!n) return [];
@@ -133,7 +143,7 @@ export function viterbi(S, { barPos = () => null, beatsPerBar = 4, fixed = null 
   for (let k = 0; k < K; k++) delta[k] = beta * S[0][k];
   for (let i = 1; i < n; i++) {
     const pos = barPos(i);
-    const pen = pos == null ? 2.2 : pos === 0 ? 1.4 : strong.includes(pos) ? 2.4 : 5.5;
+    const pen = pos == null ? TRANS.none : pos === 0 ? TRANS.bar : strong.includes(pos) ? TRANS.strong : TRANS.weak;
     let bestK = 0;
     for (let k = 1; k < K; k++) if (delta[k] > delta[bestK]) bestK = k;
     const bp = new Int16Array(K);

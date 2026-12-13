@@ -83,7 +83,7 @@ export function trackBeats(o, period, { tightness = 100 } = {}) {
   return trimBeats(beats, local);
 }
 
-export const HALF = { minBpm: 52, ratio: 1.7, side: 1.3, kickRatio: 1.3, minBeats: 32 };
+export const HALF = { minBpm: 52, ratio: 1.7, side: 1.3, kickRatio: 1.1, minBeats: 32 };
 /**
  * 檢查是不是半速：每拍附近的「小鼓」（全頻減低頻的起音）與「大鼓」（低頻起音）強度，依拍子位置（除以 4 的餘數）平均。
  * 小鼓集中在其中一個位置 a（比 a+2 強很多），大鼓在 a+2 比 a 強 → 回傳 a（真正的拍子是 a、a+2…）；否則回傳 null。

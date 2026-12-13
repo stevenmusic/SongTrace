@@ -3,6 +3,8 @@ import { chordTones, isNC } from '../theory/chord.js';
 import { defaultKey } from '../theory/notes.js';
 
 export const KEY_SCALE = { w: 8 };
+/** 流行歌大調比小調多：關係大小調分不出來時稍微偏向大調 */
+export const KEY_BIAS = { major: 0.04 };
 const KK_MAJOR = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
 const KK_MINOR = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
 
@@ -54,6 +56,7 @@ export function keyScores(events, bf, from = 0, to = bf.length) {
       if (isTonic(lastChord)) s += 0.08;
       if (isTonic(firstChord)) s += 0.04;
       s += KEY_SCALE.w * scaleFit(t, mode);
+      if (mode === 'major') s += KEY_BIAS.major;
       out.push({ tonic: t, mode, score: s });
     }
   }

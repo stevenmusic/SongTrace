@@ -35,7 +35,7 @@ const MINOR_Q = /^(min|m7|m7b5|dim|m6|m9|mMaj7|dim7)$/;
 
 const files = fs.readdirSync(audioDir).filter(f => f.endsWith('.wav') && (!genres.length || genres.some(g => f.includes('_' + g))));
 const stat = {};
-let all = { n: 0, root: 0, mm: 0 };
+let all = { n: 0, root: 0, mm: 0 }, tempoOk = 0, tempoHalf = 0, tempoDouble = 0;
 for (const f of files.sort()) {
   const base = f.replace('_mic.wav', '').replace('.wav', '');
   const jams = JSON.parse(fs.readFileSync(path.join(annDir, base + '.jams'), 'utf8'));
@@ -52,6 +52,10 @@ for (const f of files.sort()) {
       if (p && p.root != null && p.root === seg.c.root) { root++; if (MINOR_Q.test(p.q) === seg.c.minor) mm++; }
     }
   }
+  // 檔名裡有正確速度（例如 BN1-129-Eb → 129）
+  const trueBpm = +base.split('-')[1];
+  const r = doc.bpm / trueBpm;
+  if (Math.abs(r - 1) < 0.04) tempoOk++; else if (Math.abs(r - 0.5) < 0.03) tempoHalf++; else if (Math.abs(r - 2) < 0.08) tempoDouble++;
   const g = base.split('_')[1].replace(/\d.*/, '');
   stat[g] ??= { n: 0, root: 0, mm: 0, files: 0 };
   Object.assign(stat[g], { n: stat[g].n + n, root: stat[g].root + root, mm: stat[g].mm + mm, files: stat[g].files + 1 });
@@ -60,4 +64,4 @@ for (const f of files.sort()) {
 }
 const pct = (a, b) => (100 * a / (b || 1)).toFixed(1) + '%';
 for (const [g, s] of Object.entries(stat)) console.log(`${g.padEnd(5)} ${String(s.files).padStart(3)} 段  根音 ${pct(s.root, s.n)}  和弦（大小調也對）${pct(s.mm, s.n)}`);
-console.log(`全部  ${files.length} 段  根音 ${pct(all.root, all.n)}  和弦 ${pct(all.mm, all.n)}`);
+console.log(`全部  ${files.length} 段  根音 ${pct(all.root, all.n)}  和弦 ${pct(all.mm, all.n)}　速度正確 ${tempoOk}，判成一半 ${tempoHalf}，判成兩倍 ${tempoDouble}`);
