@@ -30,7 +30,11 @@ export function renderJianpu(ed, settings, { width, onNote, onBar, onChord, onSe
   const size = Math.round(settings.chordSize * 0.92);
   const root = h('div', { class: 'jp-sheet', style: { '--jp-size': size + 'px' } });
   const all = ed.displayBars();
-  const perRow = jianpuBarsPerRow(width, doc.beatsPerBar, size);
+  // 每個數字至少要一個字寬（不然十六分音符會疊在一起）：音符密的歌每行少放幾小節（依 85% 的小節需要的寬度）
+  const need = all.map(bar => barPieces(melody, bar.start * 4, bar.end * 4)
+    .reduce((w, pc) => w + size * (0.58 + (pc.dot ? 0.25 : 0) + (pc.p != null && jianpuNote(pc.p, refKeyOf(doc.key, settings), 60).acc ? 0.3 : 0)) * (1 + (pc.dashes || 0)), 10)).sort((x, y) => x - y);
+  const dense = need.length ? need[Math.floor(need.length * 0.8)] : 0;
+  const perRow = Math.max(1, Math.min(jianpuBarsPerRow(width, doc.beatsPerBar, size), Math.floor((width - 44) / Math.max(1, dense))));
   const tonicCache = new Map();
   const tonicFor = ref => {
     const k = ref.tonic + ref.mode;

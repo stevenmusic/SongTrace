@@ -31,6 +31,8 @@ export function analyzeFeatures(feat, onProgress = () => {}, { melody = false } 
   }
   const bf = suppressMelody(rawBf, mel);
   const ncBefore = musicStartBeat(rawBf);
+  // 音樂開始之前（MV 的對白、音效）不算旋律
+  if (ncBefore > 0) mel = mel.filter(n => n.s >= ncBefore * 4);
   onProgress({ stage: '辨識和弦', progress: 0.88 });
   const chords = decodeChords(bf, { bars, beatsPerBar, ncBefore });
   onProgress({ stage: '判斷調性與段落', progress: 0.93 });

@@ -3,7 +3,7 @@ import { QUALITIES } from '../theory/chord.js';
 
 // 辨識用的和弦種類（太多種會互相混淆，其他種類由使用者手動選）
 const STATE_Q = ['maj', 'min', '7', 'm7', 'maj7', 'sus4', 'dim', 'add9'];
-export const PRIOR = { maj: 0, min: 0, '7': -0.035, m7: -0.04, maj7: -0.05, sus4: -0.11, dim: -0.09, add9: -0.11, rootW: 0.8, rootMin: 0.25, bassW: 0.22, inv3: 0.75, inv5: 0.6 };
+export const PRIOR = { maj: 0, min: 0, '7': -0.035, m7: -0.04, maj7: -0.05, sus4: -0.11, dim: -0.09, add9: -0.11, rootW: 0.8, rootMin: 0.25, bassW: 0.22, inv3: 0.75, inv5: 0.6, invSus: 0.3 };
 export const STATES = [];
 for (const q of STATE_Q) for (let r = 0; r < 12; r++) STATES.push({ root: r, q });
 const N_STATE = STATES.length; // 最後一個是 N.C.
@@ -117,7 +117,8 @@ export function emissionScores(bf) {
       const st = STATES[s];
       // 低音落在根音最好；落在三音或五音（轉位）也算部分符合
       const iv = QUALITIES[st.q].iv;
-      const bassFit = bmax ? Math.max(b.bass[st.root], PRIOR.inv3 * b.bass[(st.root + iv[1]) % 12], PRIOR.inv5 * b.bass[(st.root + iv[2]) % 12]) / bmax : 0;
+      // sus4 的四度在低音（Gsus4 底下彈 C）很少見，多半其實是 C 和弦 → 只給一點分
+      const bassFit = bmax ? Math.max(b.bass[st.root], (st.q === 'sus4' ? PRIOR.invSus : PRIOR.inv3) * b.bass[(st.root + iv[1]) % 12], PRIOR.inv5 * b.bass[(st.root + iv[2]) % 12]) / bmax : 0;
       // 根音要聽得到：根音（高音區或低音）幾乎聽不到（不到這拍最強音的 1/4）就扣分（只扣不加，轉位和弦不受影響；避免 Cadd9 在完全沒有 C 的拍子勝過 Em7）
       const rootLvl = lvl[bi][st.root];
       row[s] = c + PRIOR.bassW * bassFit + PRIOR[st.q] + PRIOR.rootW * Math.min(0, rootLvl - PRIOR.rootMin);
@@ -279,20 +280,19 @@ export function keyPrior(tonic, mode) {
 }
 
 /**
- * 音樂從哪一拍開始：之後連續 win 拍的「有音高程度」（12 半音能量 最大／平均）中位數夠高的第一拍。
- * MV 開頭的對話、環境音、音效沒有穩定的音高，會被略過。只看開頭，歌曲中間不受影響。
+ * 音樂從哪一拍開始：這拍有音高（12 半音能量 最大／平均 ≥ thr），而且之後 win 拍中至少 frac 有音高。
+ * MV 開頭的對話、環境音、音效會被略過（說話的母音也有音高，但斷斷續續：湊不滿 frac，或沒有連續兩拍）。只看開頭，歌曲中間不受影響。
  */
-export const MUSIC_START = { win: 8, thr: 2.2 };
+export const MUSIC_START = { win: 8, thr: 2.2, frac: 0.75, first: 2.5 };
 export function musicStartBeat(bf) {
-  const { win, thr } = MUSIC_START;
+  const { win, thr, frac, first } = MUSIC_START;
   const t = bf.map(b => { let s = 0, m = 0; for (const x of b.treble) { s += x; if (x > m) m = x; } return s ? m / (s / 12) : 0; });
+  const need = Math.ceil(win * frac);
   for (let i = 0; i + win <= t.length; i++) {
-    const w = t.slice(i, i + win).sort((a, b) => a - b);
-    if ((w[win / 2 - 1] + w[win / 2]) / 2 >= thr) {
-      while (i > 0 && t[i - 1] >= thr) i--;          // 往前：緊接著的有音高的拍子也算
-      while (i < t.length - 1 && t[i] < thr) i++;    // 往後：開始的那一拍本身要有音高
-      return i;
-    }
+    if (t[i] < first || t[i + 1] < thr) continue; // 開頭要連續兩拍有音高，第一拍要更明確（對白裡單獨一拍的母音、音效的尾巴不算）
+    let n = 0;
+    for (let k = i; k < i + win; k++) if (t[k] >= thr) n++;
+    if (n >= need) return i;
   }
   return 0;
 }

@@ -179,9 +179,9 @@ a { color: var(--accent); }
 .mbar.inloop { background: var(--loop); }
 .mbar.inloop.playing { background: var(--playing); }
 .mbar.sel { outline: 3px solid var(--accent); outline-offset: -3px; z-index: 1; }
-.slot { flex: 1 1 0; min-width: 0; display: flex; align-items: center; padding: 0 4px; container-type: inline-size; }
-/* 格子太窄時自動縮小和弦字（--len 是估計的字數），最小 12px */
-.slot > .chord { font-size: max(10px, min(var(--chord-size), calc((100cqi - 6px) / (var(--len, 3) * 0.74)))); }
+.slot { flex: 1 1 0; min-width: 0; display: flex; align-items: center; padding: 0 2px; container-type: inline-size; }
+/* 格子太窄時自動縮小和弦字（--len 是估計的字數），最小 8px（一拍的 D/F# 也要放得下） */
+.slot > .chord { font-size: max(8px, min(var(--chord-size), calc((100cqi - 2px) / (var(--len, 3) * 0.74)))); }
 .slot > .chord.nc { font-size: max(11px, min(calc(var(--chord-size) * .7), calc((100cqi - 8px) / 2.6))); }
 .chord {
   font-size: var(--chord-size); font-weight: 700; line-height: 1.1; white-space: nowrap;
@@ -308,7 +308,7 @@ input.text, textarea.text {
 .jp-row { display: flex; align-items: stretch; margin-bottom: 6px; }
 .jp-time { flex: 0 0 40px; font-size: 12px; color: var(--text-2); padding-top: calc(var(--chord-size) * .75 + 6px); font-variant-numeric: tabular-nums; }
 .jp-bar {
-  position: relative; flex: 4 1 0; min-width: 0; display: flex; flex-direction: column;
+  position: relative; flex: 4 1 0; min-width: min-content; display: flex; flex-direction: column;
   border-right: 2px solid var(--barline); background: var(--surface); cursor: pointer;
   user-select: none; -webkit-user-select: none; padding: 0 2px 2px;
 }
@@ -323,8 +323,9 @@ input.text, textarea.text {
 }
 .jp-chord.unsure { background: var(--unsure-bg); box-shadow: inset 0 -2px 0 var(--unsure-line); }
 .jp-body { display: flex; align-items: flex-start; }
-.jp-group { display: flex; flex: 1 1 0; min-width: 0; padding: 0 3px; }
-.jp-note { position: relative; display: flex; flex-direction: column; align-items: center; flex: 1 1 0; min-width: 0; border-radius: 6px; }
+.jp-group { display: flex; flex: 1 1 0; min-width: min-content; padding: 0 2px; }
+.jp-note { position: relative; display: flex; flex-direction: column; align-items: center; flex: 1 1 0; min-width: calc(var(--jp-size) * .58); border-radius: 6px; }
+.jp-note .dg, .jp-note .ly { min-width: max-content; }
 .jp-note .oct { height: calc(var(--jp-size) * .32); line-height: 1; font-size: calc(var(--jp-size) * .38); letter-spacing: -.1em; }
 .jp-note .oct.up { display: flex; align-items: flex-end; }
 .jp-note .dg {
@@ -375,7 +376,8 @@ input.text, textarea.text {
 .big-digit small { font-size: 16px; font-weight: 600; color: var(--text-2); }
 .lyrics-area { width: 100%; min-height: 220px; padding: 10px 14px; font-size: 18px; line-height: 1.6; resize: vertical; }
 .staff-view { background: #fff; color: #000; border-radius: var(--radius); padding: 8px 4px; overflow-x: auto; }
-.staff-view svg { max-width: 100%; height: auto; }
+.staff-view svg { max-width: 100%; height: auto; overflow: visible; }
+.staff-box { padding-top: 14px; } /* 第一行上方的段落記號（Verse…）畫在 SVG 範圍外，留空間不要被切掉 */
 
 @media print {
   :root, [data-theme="dark"] {
