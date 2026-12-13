@@ -1,6 +1,6 @@
 // 基本訊號處理：FFT、短時傅立葉轉換、拍點強度、半音（chroma）特徵
 // 全部自己實作，不使用任何第三方套件。
-import { SalienceAccumulator } from './melody.js';
+import { SalienceAccumulator, trackPitch } from './melody.js';
 
 export function makeFFT(n) {
   const bits = Math.log2(n);
@@ -93,7 +93,7 @@ export function estimateTuning(signal, sr) {
  * 計算分析需要的所有特徵。
  * onset：拍點強度（約 43 格/秒）；treble / bass：每格 12 個半音能量（約 10.8 格/秒）
  */
-export function computeFeatures(signal, sr, onProgress = () => {}, { melody = false } = {}) {
+export function computeFeatures(signal, sr, onProgress = () => {}, { melody = false, vocalNotch = true } = {}) {
   // ---- 1. 拍點強度（spectral flux）----
   const nA = 2048, hopA = 512;
   const framesA = Math.ceil(signal.length / hopA);
@@ -101,7 +101,7 @@ export function computeFeatures(signal, sr, onProgress = () => {}, { melody = fa
   const lowOnset = new Float32Array(framesA);
   const kMax = Math.floor(8000 * nA / sr), kLow = Math.floor(160 * nA / sr);
   let prev = new Float32Array(nA / 2 + 1), cur = new Float32Array(nA / 2 + 1);
-  const sal = melody ? new SalienceAccumulator(sr, nA, framesA) : null;
+  const sal = melody || vocalNotch ? new SalienceAccumulator(sr, nA, framesA) : null;
   stft(signal, nA, hopA, (f, mag) => {
     if (sal) sal.frame(f, mag);
     let flux = 0, low = 0;
@@ -115,6 +115,9 @@ export function computeFeatures(signal, sr, onProgress = () => {}, { melody = fa
     lowOnset[f] = f ? low : 0;
     [prev, cur] = [cur, prev];
   }, p => onProgress(0.4 * p));
+
+  // ---- 1b. 人聲音高（逐格），之後從和弦頻譜中扣掉人聲的泛音 ----
+  const vox = sal && vocalNotch ? voiceLike(trackPitch(sal.data, framesA)) : null;
 
   // ---- 2. 調音 ----
   const tuning = estimateTuning(signal, sr);
@@ -141,17 +144,19 @@ export function computeFeatures(signal, sr, onProgress = () => {}, { melody = fa
     // 低音區的權重較低，避免大鼓與低音搶走和弦色彩
     map.push({ k, pc, w, isBass, isTreble, bw: freq < 55 ? 0.5 : 1 });
   }
+  const notchBuf = new Uint8Array(nB / 2 + 1);
   stft(signal, nB, hopB, (f, mag) => {
     const t = f * 12;
     let e = 0;
     for (let k = 1; k < nB / 2; k++) e += mag[k] * mag[k];
     rms[f] = Math.sqrt(e / nB);
+    const notch = vox ? notchMask(vox, f * hopB / hopA, hopB / hopA, sr, nB, notchBuf) : null;
     for (const m of map) {
       const k = m.k;
       // 只取頻譜峰值，減少雜訊與漏損
       if (mag[k] < mag[k - 1] || mag[k] < mag[k + 1]) continue;
       const p = mag[k] * mag[k] * m.w;
-      if (m.isTreble) treble[t + m.pc] += p;
+      if (m.isTreble && !(notch && notch[k])) treble[t + m.pc] += p;
       if (m.isBass) bass[t + m.pc] += p * m.bw;
     }
   }, p => onProgress(0.45 + 0.55 * p));
@@ -161,4 +166,57 @@ export function computeFeatures(signal, sr, onProgress = () => {}, { melody = fa
     treble, bass, rms, chromaRate: sr / hopB,
     tuning, duration: signal.length / sr,
   };
+}
+
+/**
+ * 人聲的基音與泛音所在的頻率格（標 1）。center：對應的拍點格位置，half：前後要看幾格。
+ * 人聲有抖音、滑音，所以把視窗中央那段時間出現過的音高都算進去。
+ */
+/**
+ * 只留下「像人聲」的音高：人聲有抖音、滑音，音高會小幅度連續變動；
+ * 鋼琴、吉他的音高是平的（換音時一次跳一個半音以上）。
+ */
+export const VOICE = { win: 8, minSteps: 1 };
+function voiceLike(track) {
+  const { pitch, strength } = track;
+  const n = pitch.length;
+  const small = new Uint8Array(n);
+  for (let i = 1; i < n; i++) {
+    if (!pitch[i] || !pitch[i - 1]) continue;
+    const d = Math.abs(pitch[i] - pitch[i - 1]);
+    if (d > 0.1 && d < 0.75) small[i] = 1;
+  }
+  // 前綴和，快速計算視窗內的小幅度變動次數
+  const cum = new Int32Array(n + 1);
+  for (let i = 0; i < n; i++) cum[i + 1] = cum[i] + small[i];
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    if (!pitch[i]) continue;
+    const lo = Math.max(0, i - VOICE.win), hi = Math.min(n, i + VOICE.win + 1);
+    if (cum[hi] - cum[lo] >= VOICE.minSteps) out[i] = pitch[i];
+  }
+  return { pitch: out, strength };
+}
+
+export const NOTCH = { harmonics: 12, cents: 70, minStrength: 0.15 };
+function notchMask(vox, center, half, sr, n, buf) {
+  buf.fill(0);
+  const { pitch, strength } = vox;
+  const c = Math.round(center);
+  const lo = Math.max(0, c - Math.ceil(half)), hi = Math.min(pitch.length - 1, c + Math.ceil(half));
+  let any = false;
+  const r = Math.pow(2, NOTCH.cents / 1200);
+  const kMax = buf.length - 1;
+  for (let i = lo; i <= hi; i++) {
+    if (!pitch[i] || strength[i] < NOTCH.minStrength) continue;
+    any = true;
+    const f0 = 440 * Math.pow(2, (pitch[i] - 69) / 12);
+    for (let h = 1; h <= NOTCH.harmonics; h++) {
+      const f = f0 * h;
+      if (f > 3200) break;
+      const k0 = Math.max(0, Math.floor(f / r * n / sr) - 1), k1 = Math.min(kMax, Math.ceil(f * r * n / sr) + 1);
+      for (let k = k0; k <= k1; k++) buf[k] = 1;
+    }
+  }
+  return any ? buf : null;
 }

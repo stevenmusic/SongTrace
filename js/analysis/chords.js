@@ -3,7 +3,7 @@ import { QUALITIES } from '../theory/chord.js';
 
 // 辨識用的和弦種類（太多種會互相混淆，其他種類由使用者手動選）
 const STATE_Q = ['maj', 'min', '7', 'm7', 'maj7', 'sus4', 'dim'];
-const PRIOR = { maj: 0, min: 0, '7': -0.035, m7: -0.04, maj7: -0.05, sus4: -0.07, dim: -0.09 };
+export const PRIOR = { maj: 0, min: 0, '7': -0.035, m7: -0.04, maj7: -0.05, sus4: -0.11, dim: -0.09 };
 export const STATES = [];
 for (const q of STATE_Q) for (let r = 0; r < 12; r++) STATES.push({ root: r, q });
 const N_STATE = STATES.length; // 最後一個是 N.C.
@@ -62,7 +62,7 @@ export function beatFeatures(feat, beats) {
  * 人聲旋律會讓和弦被誤判（例如旋律唱 4 音，C 變成 Csus4）。
  * 已知旋律時，把每拍中旋律音（與它的泛音）的半音能量打折。直接修改 bf。
  */
-export const MELODY_SUPPRESS = { k: 0.5, fifth: 0.15 };
+export const MELODY_SUPPRESS = { k: 0, fifth: 0 };
 export function suppressMelody(bf, melody) {
   if (!melody || !melody.length) return bf;
   const cover = bf.map(() => new Float64Array(12));
