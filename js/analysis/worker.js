@@ -18,19 +18,23 @@ async function loadSeparator(onProgress, step) {
   step('下載模型');
   const res = await fetch(MODEL_URL);
   if (!res.ok) throw new Error('模型下載失敗 ' + res.status);
-  const total = +res.headers.get('content-length') || 39318336;
-  const reader = res.body.getReader();
-  let buf = new Uint8Array(total);
+  // 不能用 content-length 決定大小：GitHub Pages 會壓縮傳送，報的是壓縮後的大小，實際收到的（解壓後）比較大
+  // （iPhone 上就是因為這樣「模型大小不符」失敗）。收到多少就存多少，最後再接起來。
+  const MODEL_BYTES = 39318336;
+  const chunks = [];
   let got = 0;
+  const reader = res.body.getReader();
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
-    if (got + value.length > buf.length) throw new Error('模型大小不符');
-    buf.set(value, got); got += value.length;
-    onProgress(got / total);
+    chunks.push(value); got += value.length;
+    onProgress(Math.min(1, got / MODEL_BYTES));
   }
+  if (got < MODEL_BYTES * 0.9) throw new Error(`模型下載不完整（${(got / 1048576).toFixed(1)}MB）`);
+  let buf = new Uint8Array(got);
+  for (let o = 0, i = 0; i < chunks.length; i++) { buf.set(chunks[i], o); o += chunks[i].length; chunks[i] = null; }
   step('建立模型（需要約 300MB 記憶體）');
-  const session = await ort.InferenceSession.create(buf.subarray(0, got), { executionProviders: ['wasm'] });
+  const session = await ort.InferenceSession.create(buf, { executionProviders: ['wasm'] });
   buf = null;
   return {
     run: async x => (await session.run({ x: new ort.Tensor('float32', x, [2, 1, SEP.split, SEP.bins]) })).y.data,
