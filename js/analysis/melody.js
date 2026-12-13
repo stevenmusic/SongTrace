@@ -4,14 +4,16 @@
 //   3. 依拍點切成十六分音符格 → 合併成音符 → 修正八度錯誤
 // 輸出：[{ s: 開始格, d: 長度（格）, p: MIDI 音高 }]，一格 = 十六分音符 = 1/4 拍
 
-export const MIDI_LO = 48;          // C3
+export const MIDI_LO = 40;          // E2（男聲低音；原本 C3 抓不到，男生唱低時會被抓成高八度）
 export const MIDI_HI = 86;          // D6
 const PER_SEMI = 5;                  // 每半音 5 格（20 cents）
 export const N_BINS = (MIDI_HI - MIDI_LO) * PER_SEMI + 1;
 const HARMONICS = 8, ALPHA = 0.8, MAX_PEAKS = 40;
 export const TICKS_PER_BEAT = 4;
 // 追蹤參數：跳音成本、有／無旋律切換成本、無旋律門檻（相對強度）、音域偏好（中心與寬度）
-export const P = { jump: -2, sw: -1.5, unv: 0.3, c: 69, sd: 15, glideSec: 0.16, glideSpread: 2.5 };
+export const P = { jump: -2, sw: -1.5, unv: 0.3, c: 62, sd: 15, glideSec: 0.16, glideSpread: 2.5 };
+// 沒有基音峰值的候選打折：基音占總顯著度不到 fr 時，乘上 floor～1
+export const FUND = { floor: 0.25, fr: 0.25 };
 
 /** 一格一格累加顯著度（在算拍點的 STFT 迴圈裡順便做，不用再跑一次 FFT） */
 export class SalienceAccumulator {
@@ -61,7 +63,7 @@ export class SalienceAccumulator {
     for (let j = 0; j < N_BINS; j++) {
       if (!S[j]) continue;
       const r = F[j] / S[j];
-      this.data[row + j] = S[j] * (0.25 + 0.75 * Math.min(1, r / 0.25));
+      this.data[row + j] = S[j] * (FUND.floor + (1 - FUND.floor) * Math.min(1, r / FUND.fr));
     }
   }
 }
@@ -71,7 +73,9 @@ const binMidi = j => MIDI_LO + j / PER_SEMI;
 /**
  * 追蹤旋律線。回傳每格的 { pitch（MIDI，小數；0 = 沒有旋律）, strength（相對強度） }
  */
-export function trackPitch(sal, frames) {
+/** center：音域偏好的中心（MIDI）。旋律用 P.c；從和弦頻譜扣掉人聲用 NOTCH_CENTER（和弦辨識的所有測試都是在這個設定下驗證的） */
+export const NOTCH_CENTER = 69;
+export function trackPitch(sal, frames, { center = P.c } = {}) {
   const B = N_BINS;
   // 全曲參考強度：每格最大值的第 80 百分位
   const maxes = new Float32Array(frames);
@@ -79,7 +83,7 @@ export function trackPitch(sal, frames) {
   const sorted = Array.from(maxes).filter(x => x > 0).sort((a, b) => a - b);
   const G = sorted.length ? sorted[Math.floor(sorted.length * 0.8)] : 1;
   const prior = new Float32Array(B);
-  for (let j = 0; j < B; j++) { const z = (binMidi(j) - P.c) / P.sd; prior[j] = -0.5 * z * z; }
+  for (let j = 0; j < B; j++) { const z = (binMidi(j) - center) / P.sd; prior[j] = -0.5 * z * z; }
   const EPS = 0.02, UNV = Math.log(P.unv + EPS);
   const R = 2 * PER_SEMI, STEP = 0.3 / PER_SEMI, JUMP = P.jump, SWITCH = P.sw;
 
@@ -118,7 +122,37 @@ export function trackPitch(sal, frames) {
     if (s < B) { pitch[t] = binMidi(s); strength[t] = sal[t * B + s] / G; }
     s = back[t * (B + 1) + s];
   }
+  fixOctave(pitch, sal, frames);
   return { pitch, strength };
+}
+
+/**
+ * 高八度修正（男聲低音常見）：低八度的位置如果也有很強的顯著度（真正的主音在那裡，
+ * 它的奇數泛音是高八度候選解釋不了的），就降一個八度。
+ * 用前後 win 格內所有有音高的格子的比值中位數判斷（單一格的雜訊不會誤改；只有部分樂句抓錯也能分段修正）。
+ * MIR-1K：抓對的段落比值中位數約 0.2（九成 < 0.24），整段高八度的約 1.05。
+ */
+export const OCT = { thr: 0.6, win: 86 };
+function fixOctave(pitch, sal, frames) {
+  const B = N_BINS, oct = 12 * PER_SEMI;
+  const ratio = new Float32Array(frames).fill(NaN);
+  for (let t = 0; t < frames; t++) {
+    if (!pitch[t]) continue;
+    const j = Math.round((pitch[t] - MIDI_LO) * PER_SEMI);
+    if (j - oct < 0) continue;
+    const a = sal[t * B + j];
+    if (a > 0) ratio[t] = sal[t * B + j - oct] / a;
+  }
+  const win = [];
+  const shift = new Uint8Array(frames);
+  for (let t = 0; t < frames; t++) {
+    if (!pitch[t] || Number.isNaN(ratio[t])) continue;
+    win.length = 0;
+    for (let k = Math.max(0, t - OCT.win); k <= Math.min(frames - 1, t + OCT.win); k++) if (!Number.isNaN(ratio[k])) win.push(ratio[k]);
+    win.sort((x, y) => x - y);
+    if (win[win.length >> 1] > OCT.thr) shift[t] = 1;
+  }
+  for (let t = 0; t < frames; t++) if (shift[t]) pitch[t] -= 12;
 }
 
 /** 第 k 個十六分音符格的開始時間（秒） */
@@ -144,23 +178,29 @@ export function timeToTick(beats, t) {
 
 const median = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
 
+/** 寫成音符的規則：一格內有音高的比例至少 voiced 才算有音；和附近音符中位數差超過 octFix 半音就移八度；強度低於 weak 的單格音當雜訊 */
+export const NOTE = { voiced: 0.5, octFix: 9, weak: 0.2, wobble: 0 };
 /** 旋律線 → 依拍點量化的音符 */
 export function notesFromTrack({ pitch, strength }, rate, beats, tuning = 0) {
   const frames = pitch.length;
   const nTicks = beats.length * TICKS_PER_BEAT;
   const ticks = [];
+  // 人聲的音高會小幅晃動（抖音、滑音）；伴奏樂器的音高是平的
+  const small = new Uint8Array(frames);
+  for (let f = 1; f < frames; f++) if (pitch[f] && pitch[f - 1]) { const d = Math.abs(pitch[f] - pitch[f - 1]); if (d > 0.1 && d < 0.75) small[f] = 1; }
   for (let k = 0; k < nTicks; k++) {
     const a = Math.round(tickTime(beats, k) * rate), b = Math.max(a + 1, Math.round(tickTime(beats, k + 1) * rate));
     const ps = [], st = [];
     for (let f = Math.max(0, a); f < Math.min(frames, b); f++) if (pitch[f]) { ps.push(pitch[f]); st.push(strength[f]); }
     const len = b - a;
-    if (ps.length < len * 0.5) { ticks.push(null); continue; }
+    if (ps.length < len * NOTE.voiced) { ticks.push(null); continue; }
     const head = [], tail = [];
     for (let f = Math.max(0, a); f < Math.min(frames, b); f++) {
       if (f < a + Math.max(1, len / 3)) head.push(strength[f]);
       if (f >= b - Math.max(1, len / 3)) tail.push(strength[f]);
     }
-    ticks.push({ p: Math.round(median(ps) - tuning), head: Math.max(...head, 0), tail: Math.max(...tail, 0), str: median(st), spread: Math.max(...ps) - Math.min(...ps) });
+    let wob = 0; for (let f = Math.max(0, a); f < Math.min(frames, b); f++) wob += small[f];
+    ticks.push({ p: Math.round(median(ps) - tuning), head: Math.max(...head, 0), tail: Math.max(...tail, 0), str: median(st), spread: Math.max(...ps) - Math.min(...ps), wob, nf: ps.length });
   }
   // 合併成音符：同音高且連續就延長，除非出現明顯的新起音（同音反覆）
   let notes = [];
@@ -169,8 +209,8 @@ export function notesFromTrack({ pitch, strength }, rate, beats, tuning = 0) {
     if (!t) { cur = null; return; }
     const prevT = ticks[k - 1];
     const reattack = prevT && t.head > 1.35 * prevT.tail && t.head > 0.25;
-    if (cur && cur.p === t.p && cur.s + cur.d === k && !reattack) { cur.d++; cur.str = Math.max(cur.str, t.str); return; }
-    cur = { s: k, d: 1, p: t.p, str: t.str, spread: t.spread };
+    if (cur && cur.p === t.p && cur.s + cur.d === k && !reattack) { cur.d++; cur.str = Math.max(cur.str, t.str); cur.wob += t.wob; cur.nf += t.nf; return; }
+    cur = { s: k, d: 1, p: t.p, str: t.str, spread: t.spread, wob: t.wob, nf: t.nf };
     notes.push(cur);
   });
   // 一格的滑音：和相鄰音只差 1～2 半音且緊貼，併入前一個音
@@ -195,11 +235,14 @@ export function notesFromTrack({ pitch, strength }, rate, beats, tuning = 0) {
   const ps = notes.map(n => n.p);
   notes.forEach((n, i) => {
     const m = median(ps.slice(Math.max(0, i - 8), i + 9));
-    while (n.p - m > 9) n.p -= 12;
-    while (m - n.p > 9) n.p += 12;
+    while (n.p - m > NOTE.octFix) n.p -= 12;
+    while (m - n.p > NOTE.octFix) n.p += 12;
   });
   // 太弱的單格音當成雜訊
-  notes = notes.filter(n => !(n.d === 1 && n.str < 0.2));
+  notes = notes.filter(n => !(n.d === 1 && n.str < NOTE.weak));
+  // 整個音的音高完全沒有晃動 → 多半是伴奏樂器（人聲休息時抓到的鋼琴、吉他）。
+  // 預設關閉：MIR-1K 整體 +2%，但抖音輕的歌手（合成測試）旋律 -9%，風險太大
+  if (NOTE.wobble) notes = notes.filter(n => !n.nf || n.wob / n.nf >= NOTE.wobble);
   return notes.map(({ s, d, p }) => ({ s, d, p }));
 }
 

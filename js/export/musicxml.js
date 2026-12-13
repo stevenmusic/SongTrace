@@ -22,6 +22,9 @@ export function toMusicXML(ed, title) {
   out.push('  <part id="P1">');
 
   let curKey = null, curTime = bpb, num = 1;
+  // 男聲（旋律整體低於中央 C）用「下方標 8 的高音譜號」：記譜高一個八度、實際唱低八度（歌本的慣例），音符不會掛一堆加線
+  const ps = (doc.melody || []).map(n => n.p).sort((a, b) => a - b);
+  const lowVoice = ps.length >= 8 && ps[ps.length >> 1] < 60;
   // 每個段落的第一個小節（第一段含弱起）
   const sectionStartIdx = new Map();
   bars.forEach((bar, idx) => {
@@ -45,7 +48,7 @@ export function toMusicXML(ed, title) {
       attrs.push(`<time><beats>${wantTime}</beats><beat-type>4</beat-type></time>`);
       curTime = wantTime;
     }
-    if (idx === 0) attrs.push('<clef><sign>G</sign><line>2</line></clef>');
+    if (idx === 0) attrs.push(lowVoice ? '<clef><sign>G</sign><line>2</line><clef-octave-change>-1</clef-octave-change></clef>' : '<clef><sign>G</sign><line>2</line></clef>');
 
     out.push(`    <measure number="${isPickup ? 0 : num}"${isPickup ? ' implicit="yes"' : ''}>`);
     if (!isPickup) num++;

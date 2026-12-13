@@ -146,21 +146,30 @@ export function emissionScores(bf) {
 export const TRANS = { none: 2.2, bar: 1.4, strong: 2.4, weak: 4.5 };
 /**
  * 低音換了 → 比較容易換和弦（一小節 3 拍 + 1 拍，例如 G 三拍接 D/F# 一拍）。
- * 這拍最強的低音和上一拍不同、上一拍的低音已經不響，而且新低音不是目前和弦的音（G 和弦裡沒有 F#），
- * 換到「含新低音、不含舊低音」的和弦，代價減 cut。低音在同一個和弦裡走（根音→三音→五音）不算。
+ * 條件：這拍最強的低音和上一拍不同、上一拍的低音已經不響、新低音不是目前和弦的音（G 和弦裡沒有 F#）。
+ * 哪些和弦拿到優惠（換過去的代價減 cut）：
+ *   新低音是它的根音（Em7 → Cadd9，低音 E → C）；
+ *   新低音是它的三音或五音（轉位，例如 D/F#），而且它不含上一拍的低音（低音在同一個和弦裡走動不算）。
+ *   sus4 的四度不算轉位低音（Gsus4 底下彈 C 多半其實是 C 和弦）。
+ * 上一拍最強的兩個低音差不多大（差不到 amb）時，分不出舊低音是哪個，不用這個訊號。
  */
-export const BASS_CUE = { cut: 3, drop: 0.75 };
+export const BASS_CUE = { cut: 3, drop: 0.75, amb: 0.85 };
 const TONE_MASK = STATES.map(({ root, q }) => QUALITIES[q].iv.reduce((m, iv) => m | (1 << ((root + iv) % 12)), 0));
+const top2 = v => { let a = 0; for (let p = 1; p < 12; p++) if (v[p] > v[a]) a = p; let b = a ? 0 : 1; for (let p = 0; p < 12; p++) if (p !== a && v[p] > v[b]) b = p; return [a, b]; };
 export function bassCues(bf) {
-  const top = bf.map(b => { let t = 0; for (let p = 1; p < 12; p++) if (b.bass[p] > b.bass[t]) t = p; return b.bass[t] > 0 ? t : -1; });
   return bf.map((b, i) => {
-    if (!i || top[i] < 0 || top[i - 1] < 0 || top[i] === top[i - 1]) return null;
-    const now = top[i], prev = top[i - 1];
-    if (b.bass[prev] > BASS_CUE.drop * b.bass[now]) return null; // 上一拍的低音還在響（分解和弦、經過音）
+    if (!i) return null;
+    const [now] = top2(b.bass), [prev, prev2] = top2(bf[i - 1].bass);
+    const pv = bf[i - 1].bass;
+    if (!b.bass[now] || !pv[prev] || now === prev) return null;
+    if (pv[prev2] > BASS_CUE.amb * pv[prev]) return null;             // 上一拍的低音不明確
+    if (b.bass[prev] > BASS_CUE.drop * b.bass[now]) return null;      // 上一拍的低音還在響（分解和弦、經過音）
     const ok = new Uint8Array(N_STATE + 1);
     STATES.forEach(({ root, q }, k) => {
-      const tones = QUALITIES[q].iv.slice(0, 3).map(iv => (root + iv) % 12);
-      if (tones.includes(now) && !(TONE_MASK[k] >> prev & 1)) ok[k] = 1;
+      if (root === now) { ok[k] = 1; return; }
+      const iv = QUALITIES[q].iv;
+      const inv = [iv[1], iv[2]].filter(x => x === 3 || x === 4 || x === 7).map(x => (root + x) % 12); // 三音、五音（sus 的四度不算）
+      if (inv.includes(now) && !(TONE_MASK[k] >> prev & 1)) ok[k] = 1;
     });
     return { now, ok };
   });
@@ -280,27 +289,52 @@ export function keyPrior(tonic, mode) {
 }
 
 /**
- * 音樂從哪一拍開始：這拍有音高（12 半音能量 最大／平均 ≥ thr），而且之後 win 拍中至少 frac 有音高。
- * MV 開頭的對話、環境音、音效會被略過（說話的母音也有音高，但斷斷續續：湊不滿 frac，或沒有連續兩拍）。只看開頭，歌曲中間不受影響。
+ * 哪些拍子是音樂：整首一起判斷（兩個狀態的 Viterbi：音樂／不是音樂）。
+ * 每拍的證據是「有音高的程度」（12 半音能量 最大／平均，對數尺度，thr 為中性點）；
+ * 換狀態要付 sw 的代價，所以要持續好幾拍的證據才會切換：
+ *   MV 開頭／中間／結尾的對白、音效（說話的母音偶爾一拍有音高，但不持續）→ 不是音樂；
+ *   歌曲中間幾拍比較沒音高（鼓、停頓）→ 還是音樂。
+ * 回傳 Uint8Array（1 = 音樂）。
  */
-export const MUSIC_START = { win: 8, thr: 2.2, frac: 0.75, first: 2.5 };
-export function musicStartBeat(bf) {
-  const { win, thr, frac, first } = MUSIC_START;
-  const t = bf.map(b => { let s = 0, m = 0; for (const x of b.treble) { s += x; if (x > m) m = x; } return s ? m / (s / 12) : 0; });
-  const need = Math.ceil(win * frac);
-  for (let i = 0; i + win <= t.length; i++) {
-    if (t[i] < first || t[i + 1] < thr) continue; // 開頭要連續兩拍有音高，第一拍要更明確（對白裡單獨一拍的母音、音效的尾巴不算）
-    let n = 0;
-    for (let k = i; k < i + win; k++) if (t[k] >= thr) n++;
-    if (n >= need) return i;
+export const MUSIC = { thr: 2.2, unit: 1.5, cap: 1.5, sw: 4, quiet: 0.04, midMin: 12 };
+export function tonality(b) { let s = 0, m = 0; for (const x of b.treble) { s += x; if (x > m) m = x; } return s ? m / (s / 12) : 0; }
+export function musicMask(bf) {
+  const n = bf.length, out = new Uint8Array(n);
+  if (!n) return out;
+  const ev = bf.map(b => {
+    const t = tonality(b);
+    let m = t > 0 ? Math.log(t / MUSIC.thr) / Math.log(MUSIC.unit) : -MUSIC.cap;
+    m = Math.max(-MUSIC.cap, Math.min(MUSIC.cap, m));
+    return b.energy < MUSIC.quiet ? Math.min(0, m) * 0.5 : m; // 幾乎無聲：只當作弱的反證（歌曲中間的停頓不會切斷）
+  });
+  // 狀態 0 = 不是音樂、1 = 音樂
+  let s0 = -ev[0], s1 = ev[0];
+  const back = new Uint8Array(n * 2);
+  for (let i = 1; i < n; i++) {
+    const a0 = s0 >= s1 - MUSIC.sw ? 0 : 1, a1 = s1 >= s0 - MUSIC.sw ? 1 : 0;
+    const n0 = (a0 ? s1 - MUSIC.sw : s0) - ev[i], n1 = (a1 ? s1 : s0 - MUSIC.sw) + ev[i];
+    back[i * 2] = a0; back[i * 2 + 1] = a1; s0 = n0; s1 = n1;
   }
-  return 0;
+  let st = s1 >= s0 ? 1 : 0;
+  for (let i = n - 1; i >= 0; i--) { out[i] = st; if (i) st = back[i * 2 + st]; }
+  if (!out.some(Boolean)) { out.fill(1); return out; } // 整首都不像音樂（例如純鼓）：不要整首 N.C.
+  // 歌曲中間太短的「不是音樂」（鼓的過門、強音、停頓）還是算音樂；MV 中間插的對白通常很長
+  const first = out.indexOf(1), last = out.lastIndexOf(1);
+  for (let i = first; i <= last;) {
+    if (out[i]) { i++; continue; }
+    let j = i; while (j <= last && !out[j]) j++;
+    if (j - i < MUSIC.midMin) out.fill(1, i, j);
+    i = j;
+  }
+  return out;
 }
+/** 相容舊版：音樂從哪一拍開始 */
+export function musicStartBeat(bf) { const m = musicMask(bf); const i = m.indexOf(1); return i < 0 ? 0 : i; }
 
-export function decodeChords(bf, { bars = null, beatsPerBar = 4, fixedEvents = [], keyAt = null, ncBefore = 0 } = {}) {
+export function decodeChords(bf, { bars = null, beatsPerBar = 4, fixedEvents = [], keyAt = null, ncBefore = 0, music = null } = {}) {
   const S = emissionScores(bf);
-  // 音樂開始之前一律 N.C.
-  for (let i = 0; i < ncBefore && i < S.length; i++) S[i][N_STATE] = 9;
+  // 不是音樂的拍子（MV 的對白、音效）一律 N.C.
+  for (let i = 0; i < S.length; i++) if (i < ncBefore || (music && !music[i])) S[i][N_STATE] = 9;
   // keyAt(拍) → { tonic(0–11), mode }：依當時的調加上偏好
   if (keyAt) for (let i = 0; i < S.length; i++) { const k = keyAt(i); if (!k) continue; const kp = keyPrior(k.tonic, k.mode); for (let s = 0; s < N_STATE; s++) S[i][s] += kp[s]; }
   let barPos = () => null;

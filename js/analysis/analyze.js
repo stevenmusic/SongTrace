@@ -2,18 +2,24 @@
 // 純運算、不碰 DOM，可在 Web Worker 和 Node（測試）中執行。
 import { computeFeatures } from './dsp.js';
 import { detectBeats } from './beats.js';
-import { beatFeatures, decodeChords, suppressMelody, KEY_PRIOR, musicStartBeat } from './chords.js';
+import { beatFeatures, decodeChords, suppressMelody, KEY_PRIOR, musicMask } from './chords.js';
 import { detectMeter, makeBars } from './meter.js';
 import { detectKey, keyScores, withLengths } from './key.js';
 import { pcOf } from '../theory/notes.js';
 import { chordTones, isNC } from '../theory/chord.js';
 import { detectSections } from './segments.js';
 import { extractMelody } from './melody.js';
+import { resample, ANALYSIS_SR } from './resample.js';
 
-export function analyzeSignal(signal, sr, onProgress = () => {}, { melody = false } = {}) {
+export function analyzeSignal(signal, sr, onProgress = () => {}, { melody = false, keepTrack = false } = {}) {
   const stage = (name, a, b) => p => onProgress({ stage: name, progress: a + (b - a) * p });
+  // 一律在 22050Hz 分析（門檻都是在這個取樣率調的；不同裝置的結果才會一樣）
+  if (sr !== ANALYSIS_SR) { signal = resample(signal, sr, ANALYSIS_SR); sr = ANALYSIS_SR; }
   const feat = computeFeatures(signal, sr, stage(melody ? '計算頻譜與音高' : '計算頻譜', 0, 0.75), { melody });
-  return analyzeFeatures(feat, onProgress, { melody });
+  const out = analyzeFeatures(feat, onProgress, { melody });
+  // 測試用：留下逐格的音高軌跡
+  if (keepTrack && feat.pitchTrack) out.track = { pitch: feat.pitchTrack.pitch, rate: feat.onsetRate, tuning: feat.tuning };
+  return out;
 }
 
 /** 從特徵開始分析（測試時可以直接用存檔或診斷資料的特徵重跑，不需要原本的音檔） */
@@ -30,11 +36,12 @@ export function analyzeFeatures(feat, onProgress = () => {}, { melody = false } 
     mel = extractMelody(feat, times);
   }
   const bf = suppressMelody(rawBf, mel);
-  const ncBefore = musicStartBeat(rawBf);
-  // 音樂開始之前（MV 的對白、音效）不算旋律
-  if (ncBefore > 0) mel = mel.filter(n => n.s >= ncBefore * 4);
+  // 哪些拍子是音樂（MV 的對白、音效不是）：和弦一律 N.C.、不算旋律
+  const music = musicMask(rawBf);
+  mel = mel.filter(n => music[Math.min(music.length - 1, n.s >> 2)]);
+  const noMusic = maskRanges(music, times);
   onProgress({ stage: '辨識和弦', progress: 0.88 });
-  const chords = decodeChords(bf, { bars, beatsPerBar, ncBefore });
+  const chords = decodeChords(bf, { bars, beatsPerBar, music });
   onProgress({ stage: '判斷調性與段落', progress: 0.93 });
   // 調性用含人聲的半音特徵
   const keyBf = feat.trebleRaw ? beatFeatures({ ...feat, treble: feat.trebleRaw }, times) : bf;
@@ -43,7 +50,7 @@ export function analyzeFeatures(feat, onProgress = () => {}, { melody = false } 
   // 重複的段落（例如每次副歌）互相參考：一次聽不清楚的拍子，用其他次的聲音補足
   if (REPEAT.a) {
     const mixed = shareRepeats(bf, bars, sections);
-    if (mixed) chords.splice(0, chords.length, ...decodeChords(mixed, { bars, beatsPerBar, ncBefore }));
+    if (mixed) chords.splice(0, chords.length, ...decodeChords(mixed, { bars, beatsPerBar, music }));
   }
   detectModulations(sections, bars, withLengths(chords, bf.length), keyBf, key);
   // 知道調性（含各段轉調）之後，用調性的偏好再解一次：調外的怪和弦（多半是人聲或雜音）變少
@@ -54,13 +61,32 @@ export function analyzeFeatures(feat, onProgress = () => {}, { melody = false } 
       for (let i = sec.startBar === 0 ? 0 : a; i < b && i < bf.length; i++) beatKey[i] = { tonic: pcOf(k.tonic), mode: k.mode };
     }
     const src = (REPEAT.a && shareRepeats(bf, bars, sections)) || bf;
-    chords.splice(0, chords.length, ...decodeChords(src, { bars, beatsPerBar, ncBefore, keyAt: i => beatKey[i] || { tonic: pcOf(key.tonic), mode: key.mode } }));
+    chords.splice(0, chords.length, ...decodeChords(src, { bars, beatsPerBar, music, keyAt: i => beatKey[i] || { tonic: pcOf(key.tonic), mode: key.mode } }));
   }
   onProgress({ stage: '完成', progress: 1 });
   return {
-    doc: { beats: times, bpm, beatsPerBar, bars, chords, key, sections, melody: mel, musicStart: ncBefore > 0 ? times[ncBefore] : 0 },
+    doc: { beats: times, bpm, beatsPerBar, bars, chords, key, sections, melody: mel, noMusic, musicStart: noMusic.length && noMusic[0][0] <= times[0] ? noMusic[0][1] : 0 },
     features: packFeatures(feat),
   };
+}
+
+/** 不是音樂的拍子 → 時間範圍 [[開始秒, 結束秒], …]（存在 doc 裡；改拍點後依時間換回拍子） */
+function maskRanges(music, times) {
+  const out = [];
+  for (let i = 0; i < music.length;) {
+    if (music[i]) { i++; continue; }
+    let j = i; while (j < music.length && !music[j]) j++;
+    out.push([i ? times[i] : 0, j < times.length ? times[j] : Infinity]);
+    i = j;
+  }
+  return out.map(([a, b]) => [Math.round(a * 1000) / 1000, b === Infinity ? 1e9 : Math.round(b * 1000) / 1000]);
+}
+/** doc.noMusic → 每拍是不是音樂（拍子的中心落在範圍內就不是） */
+export function musicFromRanges(ranges, beats) {
+  const m = new Uint8Array(beats.length).fill(1);
+  if (!ranges || !ranges.length) return m;
+  beats.forEach((t, i) => { const c = t + 0.25 * ((beats[i + 1] ?? t + 0.5) - t); if (ranges.some(([a, b]) => c >= a && c < b)) m[i] = 0; });
+  return m;
 }
 
 /** 存檔用的特徵（之後改拍點時重新計算和弦不必重新分析音檔） */
@@ -136,11 +162,11 @@ export function shareRepeats(bf, bars, sections) {
       const tr = new Array(12).fill(0), bs = new Array(12).fill(0);
       for (const a of starts) for (let p = 0; p < 12; p++) { tr[p] += bf[a + i].treble[p] / starts.length; bs[p] += bf[a + i].bass[p] / starts.length; }
       for (const a of starts) {
-        const o = bf[a + i];
+        const o = bf[a + i], w = REPEAT.a;
         out[a + i] = {
           ...o,
-          treble: o.treble.map((v, p) => (1 - REPEAT.a) * v + REPEAT.a * tr[p]),
-          bass: o.bass.map((v, p) => (1 - REPEAT.a) * v + REPEAT.a * bs[p]),
+          treble: o.treble.map((v, p) => (1 - w) * v + w * tr[p]),
+          bass: o.bass.map((v, p) => (1 - w) * v + w * bs[p]),
         };
       }
     }

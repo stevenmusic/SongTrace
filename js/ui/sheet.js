@@ -99,7 +99,13 @@ export async function renderSheet(project, packedFeatures) {
         h('span', null, `${d.beatsPerBar}/4 拍`),
         d.transpose ? h('span', null, `已轉調 ${d.transpose > 0 ? '+' : ''}${d.transpose}`) : null,
       ),
-      d.musicStart >= 3 ? h('p', { class: 'muted small' }, `音檔開頭 ${fmtSec(d.musicStart)} 沒有音樂（例如 MV 的對白、音效），已略過；小節從音樂開始的地方算起。`) : null,
+      (() => {
+        const { musicStart: ms, musicEnd: me } = ed.musicSpan();
+        const parts = [];
+        if (ms >= 3) parts.push(`開頭 ${fmtSec(ms)}`);
+        if (me != null) parts.push(`${fmtSec(me)} 之後`);
+        return parts.length ? h('p', { class: 'muted small' }, `音檔${parts.join('、')}沒有音樂（例如 MV 的對白、音效），已略過；小節從音樂開始的地方算起。`) : null;
+      })(),
       h('div', { class: 'legend' }, h('span', null, h('span', { class: 'chip' }), ' AI 沒把握的和弦'),
         h('span', null, state.mode === 'edit'
           ? (currentView() === 'chords' ? '點小節可以修改和弦' : currentView() === 'jianpu' ? '點音符改旋律與歌詞，點上方和弦改和弦' : currentView() === 'piano' ? '鋼琴譜依和弦與旋律自動編寫；改和弦或旋律後會跟著更新' : '五線譜只供檢視；修改請切到簡譜或和弦')

@@ -14,7 +14,7 @@
 import { decodeChords, beatFeatures, suppressMelody } from '../analysis/chords.js';
 import { makeBars } from '../analysis/meter.js';
 import { detectSections, sectionId } from '../analysis/segments.js';
-import { unpackFeatures } from '../analysis/analyze.js';
+import { unpackFeatures, musicFromRanges } from '../analysis/analyze.js';
 import { bpmOf } from '../analysis/beats.js';
 import { remapMelody } from '../analysis/melody.js';
 import { sameChord, transposeChord } from '../theory/chord.js';
@@ -114,13 +114,25 @@ export class Editor {
     const out = [];
     if (bars[0] > 0) out.push({ index: -1, num: 0, start: 0, end: bars[0], pickup: true });
     bars.forEach((s, i) => out.push({ index: i, num: i + 1, start: s, end: i + 1 < bars.length ? bars[i + 1] : this.nBeats }));
-    // 音樂開始前（MV 開頭的對話、音效）整個小節都不顯示，小節從第一個有音樂的小節開始編號
-    const ms = this.doc.musicStart;
-    if (!(ms >= 3)) return out; // 只差一兩秒不用略過
+    // 音樂開始前、結束後（MV 開頭／結尾的對話、音效）整個小節都不顯示，小節從第一個有音樂的小節開始編號
+    const { musicStart: ms, musicEnd: me } = this.musicSpan();
+    if (!(ms >= 3) && !(me != null)) return out; // 只差一兩秒不用略過
     const beats = this.doc.beats;
-    const shown = out.filter(b => (b.end < beats.length ? beats[b.end] : Infinity) > ms + 0.05);
-    const off = shown.length ? shown[0].num - (shown[0].pickup ? 0 : 1) : 0;
+    const tEnd = b => (b.end < beats.length ? beats[b.end] : Infinity);
+    const shown = out.filter(b => (!(ms >= 3) || tEnd(b) > ms + 0.05) && (me == null || beats[b.start] < me - 0.05));
+    if (!shown.length) return out;
+    const off = shown[0].num - (shown[0].pickup ? 0 : 1);
     return shown.map(b => ({ ...b, num: b.num - off }));
+  }
+  /** 有音樂的範圍：{ musicStart（秒，開頭略過的長度）, musicEnd（秒，結尾略過時才有）} */
+  musicSpan() {
+    const doc = this.doc;
+    const r = doc.noMusic || (doc.musicStart ? [[0, doc.musicStart]] : []);
+    const beats = doc.beats, last = beats.length ? beats[beats.length - 1] : 0;
+    const head = r.find(([a]) => a <= (beats[0] ?? 0) + 0.05);
+    const tail = r.find(([a, b]) => b >= last && a > (beats[0] ?? 0) + 0.05);
+    // 結尾至少 3 秒才略過
+    return { musicStart: head ? head[1] : 0, musicEnd: tail && last - tail[0] >= 3 ? tail[0] : null };
   }
   barRange(i) {
     const { bars } = this.doc;
@@ -226,8 +238,10 @@ export class Editor {
     // 調性偏好（跟第一次分析一樣）：和弦是用原調辨識的，所以把顯示用的調移回原調
     const keyPc = k => ({ tonic: mod12(keyTonicPc(k) - (doc.transpose || 0)), mode: k.mode });
     const keyAt = i => { const sec = this.sectionOfBeatIn(doc, i); return keyPc((sec && sec.key) || doc.key); };
-    const ncBefore = doc.musicStart ? doc.beats.findIndex(t => t >= doc.musicStart - 0.05) : 0;
-    doc.chords = decodeChords(bf, { bars: doc.bars, beatsPerBar: doc.beatsPerBar, fixedEvents: fixed, keyAt, ncBefore: Math.max(0, ncBefore) })
+    // 不是音樂的地方（MV 的對白、音效）：舊資料只有 musicStart
+    const ranges = doc.noMusic || (doc.musicStart ? [[0, doc.musicStart]] : []);
+    const music = musicFromRanges(ranges, doc.beats);
+    doc.chords = decodeChords(bf, { bars: doc.bars, beatsPerBar: doc.beatsPerBar, fixedEvents: fixed, keyAt, music })
       .map(e => (doc.transpose && !e.edited ? { ...transposeChord(e, doc.transpose), alts: e.alts?.map(x => transposeChord(x, doc.transpose)) } : e));
     mergeSame(doc);
     normalizeDoc(doc);

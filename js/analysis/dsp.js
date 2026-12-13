@@ -1,6 +1,6 @@
 // 基本訊號處理：FFT、短時傅立葉轉換、拍點強度、半音（chroma）特徵
 // 全部自己實作，不使用任何第三方套件。
-import { SalienceAccumulator, trackPitch, voiceLike } from './melody.js';
+import { SalienceAccumulator, trackPitch, voiceLike, NOTCH_CENTER } from './melody.js';
 
 export function makeFFT(n) {
   const bits = Math.log2(n);
@@ -117,8 +117,11 @@ export function computeFeatures(signal, sr, onProgress = () => {}, { melody = fa
   }, p => onProgress(0.4 * p));
 
   // ---- 1b. 人聲音高（逐格），之後從和弦頻譜中扣掉人聲的泛音 ----
-  const track = sal ? trackPitch(sal.data, framesA) : null;
-  const vox = track && vocalNotch ? voiceLike(track) : null;
+  // 兩條音高線：旋律用（音域中心 D4，男聲低音也抓得到）；扣人聲用（中心 A4，和弦辨識是用這個設定驗證的。
+  // 中心放低時，沒有人聲的歌會把吉他的中音域當成人聲扣掉，和弦變不準）
+  const track = sal && melody ? trackPitch(sal.data, framesA) : null;
+  const notchTrack = sal && vocalNotch ? trackPitch(sal.data, framesA, { center: NOTCH_CENTER }) : null;
+  const vox = notchTrack ? voiceLike(notchTrack) : null;
 
   // ---- 2. 調音 ----
   const tuning = estimateTuning(signal, sr);
