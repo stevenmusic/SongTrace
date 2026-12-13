@@ -93,7 +93,7 @@ export async function renderSheet(project, packedFeatures) {
       h('h2', { class: 'print-only' }, project.name),
       h('div', { class: 'info' },
         h('span', null, '調：', h('button', { onclick: () => sheetHooks.openKeyPicker?.(ctx) }, keyLabelZh(d.key))),
-        h('span', null, `♩ = ${Math.round(d.bpm)}`),
+        h('span', null, h('button', { 'aria-label': '調整速度', onclick: () => openTempo() }, `♩ = ${Math.round(d.bpm)}`)),
         h('span', null, `${d.beatsPerBar}/4 拍`),
         d.transpose ? h('span', null, `已轉調 ${d.transpose > 0 ? '+' : ''}${d.transpose}`) : null,
       ),
@@ -168,6 +168,19 @@ export async function renderSheet(project, packedFeatures) {
   ctx.renderToolbar = renderToolbar;
 
   // ---------- 更多選單 ----------
+  // 速度判錯（慢歌常被算成兩倍）時，一鍵減半或加倍；和弦會依新的拍子重新辨識（改過的和弦保留）
+  function openTempo() {
+    const bpm = Math.round(ed.doc.bpm);
+    openPanel(close => h('div', null,
+      h('h3', null, `速度：♩ = ${bpm}`),
+      h('p', { class: 'muted' }, '跟著歌打拍子：如果你一拍時 App 算了兩拍，請按「減半」。慢歌常被算成兩倍（例如晴天應該是 70 左右，不是 140）。'),
+      h('div', { class: 'row' },
+        h('button', { class: 'btn primary', onclick: () => { close(); ed.changeBeatGrid('half'); toast(`速度改為 ${Math.round(ed.doc.bpm)}，和弦已重新辨識`); } }, `太快了：減半（${Math.round(bpm / 2)}）`),
+        h('button', { class: 'btn', onclick: () => { close(); ed.changeBeatGrid('double'); toast(`速度改為 ${Math.round(ed.doc.bpm)}，和弦已重新辨識`); } }, `太慢了：加倍（${bpm * 2}）`)),
+      h('p', { class: 'muted' }, '小節線位置不對，請用「⋯ → 調整第一拍與小節線」。'),
+    ));
+  }
+
   function openMenu() {
     const items = [
       ['🔠', '和弦字級大小', () => openPanel(close => h('div', null, h('h3', null, '和弦字級'), chordSizeControl(),

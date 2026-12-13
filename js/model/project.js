@@ -217,10 +217,17 @@ export class Editor {
       const end = i + 1 < doc.chords.length ? doc.chords[i + 1].b : doc.beats.length;
       fixed.push({ ...e, end });
     });
-    doc.chords = decodeChords(bf, { bars: doc.bars, beatsPerBar: doc.beatsPerBar, fixedEvents: fixed })
+    // 調性偏好（跟第一次分析一樣）：和弦是用原調辨識的，所以把顯示用的調移回原調
+    const keyPc = k => ({ tonic: mod12(keyTonicPc(k) - (doc.transpose || 0)), mode: k.mode });
+    const keyAt = i => { const sec = this.sectionOfBeatIn(doc, i); return keyPc((sec && sec.key) || doc.key); };
+    doc.chords = decodeChords(bf, { bars: doc.bars, beatsPerBar: doc.beatsPerBar, fixedEvents: fixed, keyAt })
       .map(e => (doc.transpose && !e.edited ? { ...transposeChord(e, doc.transpose), alts: e.alts?.map(x => transposeChord(x, doc.transpose)) } : e));
     mergeSame(doc);
     normalizeDoc(doc);
+  }
+  sectionOfBeatIn(doc, b) {
+    const { bars } = doc;
+    return doc.sections.find(s => { const x = s.startBar === 0 ? 0 : bars[s.startBar]; const y = s.endBar < bars.length ? bars[s.endBar] : doc.beats.length; return b >= x && b < y; });
   }
   /** 設定第一拍：beat 成為某小節的第一拍，前後依拍號重新畫小節線 */
   setFirstDownbeat(beat) {
