@@ -2,7 +2,7 @@
 // 純運算、不碰 DOM，可在 Web Worker 和 Node（測試）中執行。
 import { computeFeatures } from './dsp.js';
 import { detectBeats } from './beats.js';
-import { beatFeatures, decodeChords, suppressMelody, KEY_PRIOR } from './chords.js';
+import { beatFeatures, decodeChords, suppressMelody, KEY_PRIOR, musicStartBeat } from './chords.js';
 import { detectMeter, makeBars } from './meter.js';
 import { detectKey, keyScores, withLengths } from './key.js';
 import { pcOf } from '../theory/notes.js';
@@ -30,8 +30,9 @@ export function analyzeFeatures(feat, onProgress = () => {}, { melody = false } 
     mel = extractMelody(feat, times);
   }
   const bf = suppressMelody(rawBf, mel);
+  const ncBefore = musicStartBeat(rawBf);
   onProgress({ stage: '辨識和弦', progress: 0.88 });
-  const chords = decodeChords(bf, { bars, beatsPerBar });
+  const chords = decodeChords(bf, { bars, beatsPerBar, ncBefore });
   onProgress({ stage: '判斷調性與段落', progress: 0.93 });
   // 調性用含人聲的半音特徵
   const keyBf = feat.trebleRaw ? beatFeatures({ ...feat, treble: feat.trebleRaw }, times) : bf;
@@ -40,7 +41,7 @@ export function analyzeFeatures(feat, onProgress = () => {}, { melody = false } 
   // 重複的段落（例如每次副歌）互相參考：一次聽不清楚的拍子，用其他次的聲音補足
   if (REPEAT.a) {
     const mixed = shareRepeats(bf, bars, sections);
-    if (mixed) chords.splice(0, chords.length, ...decodeChords(mixed, { bars, beatsPerBar }));
+    if (mixed) chords.splice(0, chords.length, ...decodeChords(mixed, { bars, beatsPerBar, ncBefore }));
   }
   detectModulations(sections, bars, withLengths(chords, bf.length), keyBf, key);
   // 知道調性（含各段轉調）之後，用調性的偏好再解一次：調外的怪和弦（多半是人聲或雜音）變少
@@ -51,11 +52,11 @@ export function analyzeFeatures(feat, onProgress = () => {}, { melody = false } 
       for (let i = sec.startBar === 0 ? 0 : a; i < b && i < bf.length; i++) beatKey[i] = { tonic: pcOf(k.tonic), mode: k.mode };
     }
     const src = (REPEAT.a && shareRepeats(bf, bars, sections)) || bf;
-    chords.splice(0, chords.length, ...decodeChords(src, { bars, beatsPerBar, keyAt: i => beatKey[i] || { tonic: pcOf(key.tonic), mode: key.mode } }));
+    chords.splice(0, chords.length, ...decodeChords(src, { bars, beatsPerBar, ncBefore, keyAt: i => beatKey[i] || { tonic: pcOf(key.tonic), mode: key.mode } }));
   }
   onProgress({ stage: '完成', progress: 1 });
   return {
-    doc: { beats: times, bpm, beatsPerBar, bars, chords, key, sections, melody: mel },
+    doc: { beats: times, bpm, beatsPerBar, bars, chords, key, sections, melody: mel, musicStart: ncBefore > 0 ? times[ncBefore] : 0 },
     features: packFeatures(feat),
   };
 }

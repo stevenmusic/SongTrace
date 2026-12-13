@@ -2,8 +2,8 @@
 import { QUALITIES } from '../theory/chord.js';
 
 // 辨識用的和弦種類（太多種會互相混淆，其他種類由使用者手動選）
-const STATE_Q = ['maj', 'min', '7', 'm7', 'maj7', 'sus4', 'dim'];
-export const PRIOR = { maj: 0, min: 0, '7': -0.035, m7: -0.04, maj7: -0.05, sus4: -0.11, dim: -0.09, bassW: 0.22, inv3: 0.75, inv5: 0.6 };
+const STATE_Q = ['maj', 'min', '7', 'm7', 'maj7', 'sus4', 'dim', 'add9'];
+export const PRIOR = { maj: 0, min: 0, '7': -0.035, m7: -0.04, maj7: -0.05, sus4: -0.11, dim: -0.09, add9: -0.11, rootW: 0.8, rootMin: 0.25, bassW: 0.22, inv3: 0.75, inv5: 0.6 };
 export const STATES = [];
 for (const q of STATE_Q) for (let r = 0; r < 12; r++) STATES.push({ root: r, q });
 const N_STATE = STATES.length; // 最後一個是 N.C.
@@ -97,7 +97,15 @@ function compress(v) {
 export const NC_TONAL = { flat: 1.45, weak: 1.7 };
 export function emissionScores(bf) {
   const S = [];
-  for (const b of bf) {
+  // 每拍每個音的強度（高音區或低音區，相對於這拍最強的音）
+  const lvl = bf.map(b => {
+    let tm = 0, bm = 0;
+    for (const x of b.treble) if (x > tm) tm = x;
+    for (const x of b.bass) if (x > bm) bm = x;
+    return b.treble.map((x, p) => Math.max(tm ? x / tm : 0, bm ? b.bass[p] / bm : 0));
+  });
+  for (let bi = 0; bi < bf.length; bi++) {
+    const b = bf[bi];
     const t = center(b.treble);
     let bmax = 0;
     for (const x of b.bass) if (x > bmax) bmax = x;
@@ -110,7 +118,9 @@ export function emissionScores(bf) {
       // 低音落在根音最好；落在三音或五音（轉位）也算部分符合
       const iv = QUALITIES[st.q].iv;
       const bassFit = bmax ? Math.max(b.bass[st.root], PRIOR.inv3 * b.bass[(st.root + iv[1]) % 12], PRIOR.inv5 * b.bass[(st.root + iv[2]) % 12]) / bmax : 0;
-      row[s] = c + PRIOR.bassW * bassFit + PRIOR[st.q];
+      // 根音要聽得到：根音（高音區或低音）幾乎聽不到（不到這拍最強音的 1/4）就扣分（只扣不加，轉位和弦不受影響；避免 Cadd9 在完全沒有 C 的拍子勝過 Em7）
+      const rootLvl = lvl[bi][st.root];
+      row[s] = c + PRIOR.bassW * bassFit + PRIOR[st.q] + PRIOR.rootW * Math.min(0, rootLvl - PRIOR.rootMin);
     }
     // N.C.：幾乎沒有聲音時才會勝出
     row[N_STATE] = b.energy < 0.06 ? 1.2 : b.energy < 0.12 ? 0.2 : -1;
@@ -206,7 +216,10 @@ function makeEvent(i, j, state, S, bf) {
   let top = 0;
   for (let p = 1; p < 12; p++) if (bs[p] > bs[top]) top = p;
   const iv = (top - root + 12) % 12;
-  if (top !== root && QUALITIES[q].iv.includes(iv) && iv !== 0 && bs[top] > 1.35 * bs[root] && conf > 0.45) bass = top;
+  // 和弦第一拍的低音就是根音 → 原位（分解和弦第二拍才彈到三音／五音不算轉位）
+  let fm = 0; for (const x of bf[i].bass) if (x > fm) fm = x;
+  const rootFirst = fm > 0 && bf[i].bass[root] >= 0.8 * fm;
+  if (!rootFirst && top !== root && QUALITIES[q].iv.includes(iv) && iv !== 0 && bs[top] > 1.35 * bs[root] && conf > 0.45) bass = top;
   return { b: i, root, q, bass, conf: Math.round(conf * 100) / 100, alts };
 }
 
@@ -242,8 +255,29 @@ export function keyPrior(tonic, mode) {
   return out;
 }
 
-export function decodeChords(bf, { bars = null, beatsPerBar = 4, fixedEvents = [], keyAt = null } = {}) {
+/**
+ * 音樂從哪一拍開始：之後連續 win 拍的「有音高程度」（12 半音能量 最大／平均）中位數夠高的第一拍。
+ * MV 開頭的對話、環境音、音效沒有穩定的音高，會被略過。只看開頭，歌曲中間不受影響。
+ */
+export const MUSIC_START = { win: 8, thr: 2.2 };
+export function musicStartBeat(bf) {
+  const { win, thr } = MUSIC_START;
+  const t = bf.map(b => { let s = 0, m = 0; for (const x of b.treble) { s += x; if (x > m) m = x; } return s ? m / (s / 12) : 0; });
+  for (let i = 0; i + win <= t.length; i++) {
+    const w = t.slice(i, i + win).sort((a, b) => a - b);
+    if ((w[win / 2 - 1] + w[win / 2]) / 2 >= thr) {
+      while (i > 0 && t[i - 1] >= thr) i--;          // 往前：緊接著的有音高的拍子也算
+      while (i < t.length - 1 && t[i] < thr) i++;    // 往後：開始的那一拍本身要有音高
+      return i;
+    }
+  }
+  return 0;
+}
+
+export function decodeChords(bf, { bars = null, beatsPerBar = 4, fixedEvents = [], keyAt = null, ncBefore = 0 } = {}) {
   const S = emissionScores(bf);
+  // 音樂開始之前一律 N.C.
+  for (let i = 0; i < ncBefore && i < S.length; i++) S[i][N_STATE] = 9;
   // keyAt(拍) → { tonic(0–11), mode }：依當時的調加上偏好
   if (keyAt) for (let i = 0; i < S.length; i++) { const k = keyAt(i); if (!k) continue; const kp = keyPrior(k.tonic, k.mode); for (let s = 0; s < N_STATE; s++) S[i][s] += kp[s]; }
   let barPos = () => null;

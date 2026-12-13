@@ -44,12 +44,15 @@ export function renderJianpu(ed, settings, { width, onNote, onBar, onChord, onSe
       h('p', { class: 'muted small' }, '付費版分析時會一起辨識人聲旋律；舊的作品請在「更多」選「重新分析」。也可以在編輯模式點小節，手動加入音符。')));
   }
 
+  let shownBefore = false;
   doc.sections.forEach((sec, si) => {
+    if (!all.some(b => (b.index < 0 ? si === 0 : b.index >= sec.startBar && b.index < sec.endBar))) return; // 整段在音樂開始之前（已略過）
+    const firstShown = !shownBefore; shownBefore = true;
     const key = ed.keyOfSection(sec);
     const ref = refKeyOf(key, settings);
     const tonic = tonicFor(ref);
     const prevKey = si ? ed.keyOfSection(doc.sections[si - 1]) : null;
-    const keyChanged = !prevKey || prevKey.tonic !== key.tonic || prevKey.mode !== key.mode;
+    const keyChanged = firstShown || !prevKey || prevKey.tonic !== key.tonic || prevKey.mode !== key.mode;
     const color = groupColor(sec.group);
     const head = h('button', { class: 'sec-head', onclick: () => onSection && onSection(sec) },
       h('span', { class: 'sec-label', style: { color } }, sec.label),

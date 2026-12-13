@@ -64,7 +64,11 @@ export function renderLeadSheet(ed, settings, { width, onBar, onSection, loop })
   const all = ed.displayBars();
   const root = h('div', { class: 'sheet' });
 
+  let shownBefore = false;
   doc.sections.forEach((sec, si) => {
+    const bars = all.filter(b => (b.index < 0 ? si === 0 : b.index >= sec.startBar && b.index < sec.endBar));
+    if (!bars.length) return; // 整段都在音樂開始之前（已略過）
+    const firstShown = !shownBefore; shownBefore = true;
     const key = ed.keyOfSection(sec);
     const prevKey = si ? ed.keyOfSection(doc.sections[si - 1]) : null;
     const keyChanged = prevKey && (prevKey.tonic !== key.tonic || prevKey.mode !== key.mode);
@@ -72,11 +76,10 @@ export function renderLeadSheet(ed, settings, { width, onBar, onSection, loop })
     const color = groupColor(sec.group);
     const head = h('button', { class: 'sec-head', onclick: () => onSection && onSection(sec) },
       h('span', { class: 'sec-label', style: { color } }, sec.label),
-      si === 0 || keyChanged || sec.key ? h('span', { class: 'sec-key' }, (keyChanged ? '轉調 → ' : 'Key ') + keyLabel(key)) : null,
+      firstShown || keyChanged || sec.key ? h('span', { class: 'sec-key' }, (keyChanged ? '轉調 → ' : 'Key ') + keyLabel(key)) : null,
       links ? h('span', { class: 'sec-link' }, `🔗 連動 ${links + 1} 段`) : null,
     );
     const grid = h('div', { class: 'bars', style: { '--cols': cols } });
-    const bars = all.filter(b => (b.index < 0 ? si === 0 : b.index >= sec.startBar && b.index < sec.endBar));
     bars.forEach((bar, i) => {
       const el = renderBar(ed, bar, key, settings, loop);
       // 每一行最後一小節畫結束線（行不滿時線不會跑到最右邊）

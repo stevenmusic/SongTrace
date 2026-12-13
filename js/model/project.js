@@ -114,7 +114,13 @@ export class Editor {
     const out = [];
     if (bars[0] > 0) out.push({ index: -1, num: 0, start: 0, end: bars[0], pickup: true });
     bars.forEach((s, i) => out.push({ index: i, num: i + 1, start: s, end: i + 1 < bars.length ? bars[i + 1] : this.nBeats }));
-    return out;
+    // 音樂開始前（MV 開頭的對話、音效）整個小節都不顯示，小節從第一個有音樂的小節開始編號
+    const ms = this.doc.musicStart;
+    if (!(ms >= 3)) return out; // 只差一兩秒不用略過
+    const beats = this.doc.beats;
+    const shown = out.filter(b => (b.end < beats.length ? beats[b.end] : Infinity) > ms + 0.05);
+    const off = shown.length ? shown[0].num - (shown[0].pickup ? 0 : 1) : 0;
+    return shown.map(b => ({ ...b, num: b.num - off }));
   }
   barRange(i) {
     const { bars } = this.doc;
@@ -220,7 +226,8 @@ export class Editor {
     // 調性偏好（跟第一次分析一樣）：和弦是用原調辨識的，所以把顯示用的調移回原調
     const keyPc = k => ({ tonic: mod12(keyTonicPc(k) - (doc.transpose || 0)), mode: k.mode });
     const keyAt = i => { const sec = this.sectionOfBeatIn(doc, i); return keyPc((sec && sec.key) || doc.key); };
-    doc.chords = decodeChords(bf, { bars: doc.bars, beatsPerBar: doc.beatsPerBar, fixedEvents: fixed, keyAt })
+    const ncBefore = doc.musicStart ? doc.beats.findIndex(t => t >= doc.musicStart - 0.05) : 0;
+    doc.chords = decodeChords(bf, { bars: doc.bars, beatsPerBar: doc.beatsPerBar, fixedEvents: fixed, keyAt, ncBefore: Math.max(0, ncBefore) })
       .map(e => (doc.transpose && !e.edited ? { ...transposeChord(e, doc.transpose), alts: e.alts?.map(x => transposeChord(x, doc.transpose)) } : e));
     mergeSame(doc);
     normalizeDoc(doc);
