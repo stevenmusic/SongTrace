@@ -106,7 +106,7 @@ async function analyzeProject(project, blob) {
       };
       worker.onerror = e => { toast('分析失敗：' + (e.message || '未知錯誤'), 4000); done(false); };
       // 傳遞所有權，不複製記憶體
-      worker.postMessage({ signal, sampleRate }, [signal.buffer]);
+      worker.postMessage({ signal, sampleRate, options: { melody: entitlement.paid } }, [signal.buffer]);
     } catch (e) {
       toast(e.message || '分析失敗', 4000);
       done(false);

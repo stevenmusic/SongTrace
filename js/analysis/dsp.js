@@ -1,5 +1,6 @@
 // 基本訊號處理：FFT、短時傅立葉轉換、拍點強度、半音（chroma）特徵
 // 全部自己實作，不使用任何第三方套件。
+import { SalienceAccumulator } from './melody.js';
 
 export function makeFFT(n) {
   const bits = Math.log2(n);
@@ -92,7 +93,7 @@ export function estimateTuning(signal, sr) {
  * 計算分析需要的所有特徵。
  * onset：拍點強度（約 43 格/秒）；treble / bass：每格 12 個半音能量（約 10.8 格/秒）
  */
-export function computeFeatures(signal, sr, onProgress = () => {}) {
+export function computeFeatures(signal, sr, onProgress = () => {}, { melody = false } = {}) {
   // ---- 1. 拍點強度（spectral flux）----
   const nA = 2048, hopA = 512;
   const framesA = Math.ceil(signal.length / hopA);
@@ -100,7 +101,9 @@ export function computeFeatures(signal, sr, onProgress = () => {}) {
   const lowOnset = new Float32Array(framesA);
   const kMax = Math.floor(8000 * nA / sr), kLow = Math.floor(160 * nA / sr);
   let prev = new Float32Array(nA / 2 + 1), cur = new Float32Array(nA / 2 + 1);
+  const sal = melody ? new SalienceAccumulator(sr, nA, framesA) : null;
   stft(signal, nA, hopA, (f, mag) => {
+    if (sal) sal.frame(f, mag);
     let flux = 0, low = 0;
     for (let k = 1; k <= kMax; k++) {
       const v = Math.log1p(100 * mag[k]);
@@ -154,7 +157,7 @@ export function computeFeatures(signal, sr, onProgress = () => {}) {
   }, p => onProgress(0.45 + 0.55 * p));
 
   return {
-    onset, lowOnset, onsetRate: sr / hopA,
+    onset, lowOnset, onsetRate: sr / hopA, salience: sal ? sal.data : null,
     treble, bass, rms, chromaRate: sr / hopB,
     tuning, duration: signal.length / sr,
   };

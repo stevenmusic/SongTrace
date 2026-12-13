@@ -6,6 +6,7 @@ import { analyzeSignal } from '../js/analysis/analyze.js';
 import { readLeadSheet } from './lib/musicxml-read.js';
 import { predictedBeats, scoreBeats } from './lib/score.js';
 import { referenceXML } from './synth-ref.mjs';
+import { scoreMelodyTimed } from './lib/melody-score.js';
 
 let fail = 0;
 for (const r of runUnitTests()) {
@@ -17,10 +18,15 @@ let sum = 0;
 for (const spec of SONGS) {
   const song = makeSong(spec);
   const ref = readLeadSheet(referenceXML(spec, song));
-  const { doc } = analyzeSignal(song.signal, song.sr);
+  const { doc } = analyzeSignal(song.signal, song.sr, () => {}, { melody: true });
   const s = scoreBeats(ref.beats, predictedBeats(doc));
   sum += s.majmin;
-  console.log(`${spec.name.padEnd(20)} 和弦命中率 ${(s.majmin * 100).toFixed(1)}%  根音 ${(s.root * 100).toFixed(1)}%  BPM ${doc.bpm}（正確 ${spec.bpm}）`);
+  let mel = '';
+  if (song.notes.length) {
+    const m = scoreMelodyTimed(song.notes, doc.melody, doc.beats);
+    mel = `  旋律音高 ${(m.pitch * 100).toFixed(1)}%（不計八度 ${(m.chroma * 100).toFixed(1)}%，休止誤判 ${(m.falseAlarm * 100).toFixed(1)}%）`;
+  }
+  console.log(`${spec.name.padEnd(20)} 和弦命中率 ${(s.majmin * 100).toFixed(1)}%  根音 ${(s.root * 100).toFixed(1)}%  BPM ${doc.bpm}（正確 ${spec.bpm}）${mel}`);
 }
 console.log(`\n平均和弦命中率 ${(sum / SONGS.length * 100).toFixed(1)}%`);
 process.exit(fail ? 1 : 0);

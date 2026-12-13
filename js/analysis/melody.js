@@ -1,0 +1,225 @@
+// 旋律辨識（自己寫的訊號處理，不用任何第三方模型）
+//   1. 每格頻譜找峰值 → 諧波加總，算出每個音高的「顯著度」（salience）
+//   2. Viterbi 追蹤最可能的一條旋律線（含「這裡沒有旋律」的狀態）
+//   3. 依拍點切成十六分音符格 → 合併成音符 → 修正八度錯誤
+// 輸出：[{ s: 開始格, d: 長度（格）, p: MIDI 音高 }]，一格 = 十六分音符 = 1/4 拍
+
+export const MIDI_LO = 48;          // C3
+export const MIDI_HI = 86;          // D6
+const PER_SEMI = 5;                  // 每半音 5 格（20 cents）
+export const N_BINS = (MIDI_HI - MIDI_LO) * PER_SEMI + 1;
+const HARMONICS = 8, ALPHA = 0.8, MAX_PEAKS = 40;
+export const TICKS_PER_BEAT = 4;
+// 追蹤參數：跳音成本、有／無旋律切換成本、無旋律門檻（相對強度）、音域偏好（中心與寬度）
+export const P = { jump: -1, sw: -1.5, unv: 0.25, c: 69, sd: 15 };
+
+/** 一格一格累加顯著度（在算拍點的 STFT 迴圈裡順便做，不用再跑一次 FFT） */
+export class SalienceAccumulator {
+  constructor(sr, n, frames) {
+    this.sr = sr; this.n = n;
+    this.data = new Float32Array(frames * N_BINS);
+    this.kLo = Math.max(2, Math.floor(80 * n / sr));
+    this.kHi = Math.min(n / 2 - 2, Math.floor(5000 * n / sr));
+    this.peaks = [];
+  }
+  frame(f, mag) {
+    const { kLo, kHi, n, sr } = this;
+    let max = 0;
+    for (let k = kLo; k <= kHi; k++) if (mag[k] > max) max = mag[k];
+    if (max <= 1e-6) return;
+    const thr = max * 0.01;
+    const peaks = this.peaks; peaks.length = 0;
+    for (let k = kLo; k <= kHi; k++) {
+      const b = mag[k];
+      if (b < thr || b <= mag[k - 1] || b < mag[k + 1]) continue;
+      const a = mag[k - 1], c = mag[k + 1];
+      const p = 0.5 * (a - c) / (a - 2 * b + c || -1e-9);
+      peaks.push([(k + p) * sr / n, b - 0.25 * (a - c) * p]);
+    }
+    if (peaks.length > MAX_PEAKS) { peaks.sort((x, y) => y[1] - x[1]); peaks.length = MAX_PEAKS; }
+    const row = f * N_BINS;
+    const S = this.tmpS || (this.tmpS = new Float32Array(N_BINS));
+    const F = this.tmpF || (this.tmpF = new Float32Array(N_BINS));
+    S.fill(0); F.fill(0);
+    for (const [freq, amp] of peaks) {
+      const m0 = 69 + 12 * Math.log2(freq / 440);
+      let w = amp;
+      for (let h = 1; h <= HARMONICS; h++, w *= ALPHA) {
+        const pos = (m0 - 12 * Math.log2(h) - MIDI_LO) * PER_SEMI;
+        if (pos < -PER_SEMI) break;
+        if (pos > N_BINS - 1 + PER_SEMI) continue;
+        const lo = Math.max(0, Math.ceil(pos - PER_SEMI)), hi = Math.min(N_BINS - 1, Math.floor(pos + PER_SEMI));
+        for (let j = lo; j <= hi; j++) {
+          const d = (j - pos) / PER_SEMI;
+          const c = Math.cos(d * Math.PI / 2);
+          S[j] += w * c * c;
+          if (h === 1) F[j] += w * c * c;
+        }
+      }
+    }
+    // 沒有基音峰值的候選（通常是低八度的假音高）打折
+    for (let j = 0; j < N_BINS; j++) {
+      if (!S[j]) continue;
+      const r = F[j] / S[j];
+      this.data[row + j] = S[j] * (0.25 + 0.75 * Math.min(1, r / 0.25));
+    }
+  }
+}
+
+const binMidi = j => MIDI_LO + j / PER_SEMI;
+
+/**
+ * 追蹤旋律線。回傳每格的 { pitch（MIDI，小數；0 = 沒有旋律）, strength（相對強度） }
+ */
+export function trackPitch(sal, frames) {
+  const B = N_BINS;
+  // 全曲參考強度：每格最大值的第 80 百分位
+  const maxes = new Float32Array(frames);
+  for (let t = 0; t < frames; t++) { let m = 0; for (let j = 0; j < B; j++) if (sal[t * B + j] > m) m = sal[t * B + j]; maxes[t] = m; }
+  const sorted = Array.from(maxes).filter(x => x > 0).sort((a, b) => a - b);
+  const G = sorted.length ? sorted[Math.floor(sorted.length * 0.8)] : 1;
+  const prior = new Float32Array(B);
+  for (let j = 0; j < B; j++) { const z = (binMidi(j) - P.c) / P.sd; prior[j] = -0.5 * z * z; }
+  const EPS = 0.02, UNV = Math.log(P.unv + EPS);
+  const R = 2 * PER_SEMI, STEP = 0.3 / PER_SEMI, JUMP = P.jump, SWITCH = P.sw;
+
+  let prev = new Float32Array(B + 1), cur = new Float32Array(B + 1);
+  const back = new Int16Array(frames * (B + 1));
+  for (let t = 0; t < frames; t++) {
+    const row = t * B;
+    let bestV = -Infinity, bestJ = 0;
+    if (t) for (let j = 0; j < B; j++) if (prev[j] > bestV) { bestV = prev[j]; bestJ = j; }
+    const pu = t ? prev[B] : 0;
+    for (let j = 0; j < B; j++) {
+      const e = Math.log(sal[row + j] / G + EPS) + prior[j];
+      if (!t) { cur[j] = e; back[j] = j; continue; }
+      let best = pu + SWITCH, arg = B;
+      if (bestV + JUMP > best) { best = bestV + JUMP; arg = bestJ; }
+      const lo = Math.max(0, j - R), hi = Math.min(B - 1, j + R);
+      for (let k = lo; k <= hi; k++) {
+        const v = prev[k] - STEP * Math.abs(k - j);
+        if (v > best) { best = v; arg = k; }
+      }
+      cur[j] = best + e; back[t * (B + 1) + j] = arg;
+    }
+    // 沒有旋律
+    if (!t) { cur[B] = UNV; back[B] = B; }
+    else {
+      let best = pu, arg = B;
+      if (bestV + SWITCH > best) { best = bestV + SWITCH; arg = bestJ; }
+      cur[B] = best + UNV; back[t * (B + 1) + B] = arg;
+    }
+    [prev, cur] = [cur, prev];
+  }
+  const pitch = new Float32Array(frames), strength = new Float32Array(frames);
+  let s = 0;
+  for (let j = 1; j <= B; j++) if (prev[j] > prev[s]) s = j;
+  for (let t = frames - 1; t >= 0; t--) {
+    if (s < B) { pitch[t] = binMidi(s); strength[t] = sal[t * B + s] / G; }
+    s = back[t * (B + 1) + s];
+  }
+  return { pitch, strength };
+}
+
+/** 第 k 個十六分音符格的開始時間（秒） */
+export function tickTime(beats, k) {
+  const n = beats.length;
+  const b = Math.floor(k / TICKS_PER_BEAT), f = (k % TICKS_PER_BEAT) / TICKS_PER_BEAT;
+  const ibi = n > 1 ? beats[n - 1] - beats[n - 2] : 0.5;
+  if (b < 0) return beats[0] + k / TICKS_PER_BEAT * ibi;
+  if (b + 1 < n) return beats[b] + f * (beats[b + 1] - beats[b]);
+  return beats[n - 1] + (k / TICKS_PER_BEAT - (n - 1)) * ibi;
+}
+
+/** 秒 → 格（小數） */
+export function timeToTick(beats, t) {
+  const n = beats.length;
+  if (n < 2) return 0;
+  if (t <= beats[0]) return (t - beats[0]) / (beats[1] - beats[0]) * TICKS_PER_BEAT;
+  let lo = 0, hi = n - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (beats[m] <= t) lo = m; else hi = m; }
+  if (t >= beats[n - 1]) return ((n - 1) + (t - beats[n - 1]) / (beats[n - 1] - beats[n - 2])) * TICKS_PER_BEAT;
+  return (lo + (t - beats[lo]) / (beats[hi] - beats[lo])) * TICKS_PER_BEAT;
+}
+
+const median = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
+
+/** 旋律線 → 依拍點量化的音符 */
+export function notesFromTrack({ pitch, strength }, rate, beats, tuning = 0) {
+  const frames = pitch.length;
+  const nTicks = beats.length * TICKS_PER_BEAT;
+  const ticks = [];
+  for (let k = 0; k < nTicks; k++) {
+    const a = Math.round(tickTime(beats, k) * rate), b = Math.max(a + 1, Math.round(tickTime(beats, k + 1) * rate));
+    const ps = [], st = [];
+    for (let f = Math.max(0, a); f < Math.min(frames, b); f++) if (pitch[f]) { ps.push(pitch[f]); st.push(strength[f]); }
+    const len = b - a;
+    if (ps.length < len * 0.5) { ticks.push(null); continue; }
+    const head = [], tail = [];
+    for (let f = Math.max(0, a); f < Math.min(frames, b); f++) {
+      if (f < a + Math.max(1, len / 3)) head.push(strength[f]);
+      if (f >= b - Math.max(1, len / 3)) tail.push(strength[f]);
+    }
+    ticks.push({ p: Math.round(median(ps) - tuning), head: Math.max(...head, 0), tail: Math.max(...tail, 0), str: median(st) });
+  }
+  // 合併成音符：同音高且連續就延長，除非出現明顯的新起音（同音反覆）
+  let notes = [];
+  let cur = null;
+  ticks.forEach((t, k) => {
+    if (!t) { cur = null; return; }
+    const prevT = ticks[k - 1];
+    const reattack = prevT && t.head > 1.35 * prevT.tail && t.head > 0.25;
+    if (cur && cur.p === t.p && cur.s + cur.d === k && !reattack) { cur.d++; cur.str = Math.max(cur.str, t.str); return; }
+    cur = { s: k, d: 1, p: t.p, str: t.str };
+    notes.push(cur);
+  });
+  // 一格的滑音：和相鄰音只差 1～2 半音且緊貼，併入前一個音
+  const tickSec = (beats.length > 1 ? (beats[beats.length - 1] - beats[0]) / (beats.length - 1) : 0.5) / TICKS_PER_BEAT;
+  if (tickSec < 0.16) {
+    notes = notes.filter((n, i) => {
+      const p = notes[i - 1], q = notes[i + 1];
+      if (n.d !== 1 || !p || p.s + p.d !== n.s) return true;
+      const glide = Math.abs(n.p - p.p) <= 2 && (!q || n.s + 1 !== q.s || Math.abs(q.p - n.p) <= 2);
+      if (glide) { p.d += 1; return false; }
+      return true;
+    });
+    // 併完之後相鄰同音高再合併一次
+    notes = notes.filter((n, i, a) => {
+      const p = i ? a[i - 1] : null;
+      if (p && !p.dead && p.s + p.d === n.s && p.p === n.p && n.d === 1) { p.d += n.d; n.dead = true; return false; }
+      return true;
+    });
+  }
+  // 八度錯誤：和附近音符的中位數差超過 9 個半音就移八度
+  const ps = notes.map(n => n.p);
+  notes.forEach((n, i) => {
+    const m = median(ps.slice(Math.max(0, i - 8), i + 9));
+    while (n.p - m > 9) n.p -= 12;
+    while (m - n.p > 9) n.p += 12;
+  });
+  // 太弱的單格音當成雜訊
+  notes = notes.filter(n => !(n.d === 1 && n.str < 0.2));
+  return notes.map(({ s, d, p }) => ({ s, d, p }));
+}
+
+/** 從特徵抽出旋律（feat.salience 由 computeFeatures({ melody: true }) 產生） */
+export function extractMelody(feat, beats) {
+  if (!feat.salience) return [];
+  const frames = feat.salience.length / N_BINS;
+  const track = trackPitch(feat.salience, frames);
+  return notesFromTrack(track, feat.onsetRate, beats, feat.tuning);
+}
+
+/** 拍點改變後，依時間把音符搬到新的格子上 */
+export function remapMelody(melody, oldBeats, newBeats) {
+  const out = [];
+  for (const n of melody) {
+    const s = Math.round(timeToTick(newBeats, tickTime(oldBeats, n.s)));
+    const e = Math.round(timeToTick(newBeats, tickTime(oldBeats, n.s + n.d)));
+    if (s < 0 || e <= s) continue;
+    const prev = out[out.length - 1];
+    if (prev && prev.s + prev.d > s) { prev.d = s - prev.s; if (prev.d <= 0) out.pop(); }
+    out.push({ ...n, s, d: e - s });
+  }
+  return out;
+}

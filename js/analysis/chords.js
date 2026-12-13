@@ -58,6 +58,33 @@ export function beatFeatures(feat, beats) {
   }));
 }
 
+/**
+ * 人聲旋律會讓和弦被誤判（例如旋律唱 4 音，C 變成 Csus4）。
+ * 已知旋律時，把每拍中旋律音（與它的泛音）的半音能量打折。直接修改 bf。
+ */
+export const MELODY_SUPPRESS = { k: 0.5, fifth: 0.15 };
+export function suppressMelody(bf, melody) {
+  if (!melody || !melody.length) return bf;
+  const cover = bf.map(() => new Float64Array(12));
+  for (const n of melody) {
+    for (let k = n.s; k < n.s + n.d; k++) {
+      const b = k >> 2;
+      if (b >= 0 && b < bf.length) cover[b][((n.p % 12) + 12) % 12] += 0.25;
+    }
+  }
+  return bf.map((x, b) => {
+    const c = cover[b];
+    if (!c.some(Boolean)) return x;
+    const tr = x.treble.slice();
+    for (let p = 0; p < 12; p++) {
+      if (!c[p]) continue;
+      tr[p] *= 1 - MELODY_SUPPRESS.k * Math.min(1, c[p]);
+      tr[(p + 7) % 12] *= 1 - MELODY_SUPPRESS.fifth * Math.min(1, c[p]);
+    }
+    return { ...x, treble: tr };
+  });
+}
+
 function compress(v) {
   let m = 0;
   for (const x of v) if (x > m) m = x;

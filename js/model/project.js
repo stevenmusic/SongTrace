@@ -8,13 +8,15 @@
 //   key:     全曲的調 { tonic, mode }
 //   sections:[{ id, label, group, startBar, endBar, key: null | {tonic, mode} }]
 //   transpose: 相對原曲轉了幾個半音
-//   melody:  []（v2 人聲旋律）
+//   melody:  [{ s: 開始格, d: 長度（格）, p: MIDI 音高, l?: 歌詞 }]，一格 = 十六分音符（拍索引 × 4）
+//   lyrics:  使用者貼上的歌詞原文（自動分配到音符上）
 //   arrangements: {}（v3 鋼琴伴奏、吉他和弦圖）
-import { decodeChords, beatFeatures } from '../analysis/chords.js';
+import { decodeChords, beatFeatures, suppressMelody } from '../analysis/chords.js';
 import { makeBars } from '../analysis/meter.js';
 import { detectSections, sectionId } from '../analysis/segments.js';
 import { unpackFeatures } from '../analysis/analyze.js';
 import { bpmOf } from '../analysis/beats.js';
+import { remapMelody } from '../analysis/melody.js';
 import { sameChord, transposeChord } from '../theory/chord.js';
 import { transposeKey, keyTonicPc, mod12 } from '../theory/notes.js';
 
@@ -183,7 +185,7 @@ export class Editor {
     return this._feat;
   }
   beatFeats() {
-    if (!this._bf && this.features) this._bf = beatFeatures(this.features, this.doc.beats);
+    if (!this._bf && this.features) this._bf = suppressMelody(beatFeatures(this.features, this.doc.beats), this.doc.melody);
     return this._bf;
   }
   /** 小節線改變後：沒被手動改過的和弦依新的小節重新辨識（改過的保留） */
@@ -255,6 +257,7 @@ export class Editor {
       const firstBeat = near(old[doc.bars[0] ?? 0]);
       const barTimes = doc.bars.map(b => old[b]);
       doc.chords = doc.chords.map(e => ({ ...e, b: near(old[e.b]) })).filter((e, i, a) => !i || e.b !== a[i - 1].b);
+      doc.melody = remapMelody(doc.melody || [], old, nb);
       doc.beats = nb;
       doc.bpm = bpmOf(nb);
       const oldBars = doc.bars.length;
@@ -290,7 +293,11 @@ export class Editor {
       doc.chords = doc.chords.map(e => ({ ...transposeChord(e, semis), alts: e.alts?.map(a => transposeChord(a, semis)) }));
       doc.key = transposeKey(doc.key, semis);
       doc.sections.forEach(s => { if (s.key) s.key = transposeKey(s.key, semis); });
-      doc.transpose = (((doc.transpose || 0) + semis + 6) % 12 + 12) % 12 - 6;
+      const before = doc.transpose || 0;
+      doc.transpose = ((before + semis + 6) % 12 + 12) % 12 - 6;
+      // 旋律移動的半音數用「轉調前後的差」，繞一圈時不會越移越高
+      const shift = doc.transpose - before;
+      doc.melody = (doc.melody || []).map(n => ({ ...n, p: n.p + shift }));
     }, { kind: 'transpose' });
   }
   setSongKey(key) { this.commit(doc => { doc.key = key; }); }

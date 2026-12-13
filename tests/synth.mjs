@@ -19,7 +19,7 @@ function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 10139
  * 回傳 { signal, beats（秒）, perBeat（每拍正確和弦）, barStarts（拍索引）, sections }
  */
 export function makeSong(spec) {
-  const { bpm = 100, beatsPerBar = 4, pickup = 0, seed = 1, transpose = 0, noise = 0.02, tempoDrift = 0, melody = 0, detune = 0, drums = 1 } = spec;
+  const { bpm = 100, beatsPerBar = 4, pickup = 0, seed = 1, transpose = 0, noise = 0.02, tempoDrift = 0, melody = 0, detune = 0, drums = 1, vocal = 0 } = spec;
   const rand = rng(seed);
   const perBeat = [];
   const sectionsOut = [];
@@ -67,6 +67,7 @@ export function makeSong(spec) {
   const kick = (() => { const n = Math.round(0.25 * SR), o = new Float32Array(n); let ph = 0; for (let i = 0; i < n; i++) { const f = 50 + 100 * Math.exp(-i / 600); ph += 2 * Math.PI * f / SR; o[i] = Math.sin(ph) * Math.exp(-i / 2500); } return o; })();
   const noiseBurst = (dur, dec) => { const n = Math.round(dur * SR), o = new Float32Array(n); for (let i = 0; i < n; i++) o[i] = (rand() * 2 - 1) * Math.exp(-i / dec); return o; };
   const snare = noiseBurst(0.2, 1500), hat = noiseBurst(0.05, 250);
+  const notes = []; // 旋律的正確答案：{ s: 格（十六分音符，拍索引×4）, d, p: MIDI, t0, t1（秒） }
 
   for (let i = 0; i < perBeat.length; i++) {
     const c = perBeat[i];
@@ -95,17 +96,80 @@ export function makeSong(spec) {
         const pool = half === 0 && rand() < 0.75 ? c.iv.map(x => (c.root + x) % 12) : scale;
         const pc = pool[Math.floor(rand() * pool.length)];
         add(t0 + half * dur / 2, tone(midiF(72 + pc), dur * 0.5, [1, 0.4, 0.2, 0.1], 4), 0.22 * melody * g);
+        notes.push({ s: i * 4 + half * 2, d: 2, p: 72 + pc, t0: t0 + half * dur / 2, t1: t0 + dur });
       }
     }
     // 貝斯：根音（或指定低音），每拍
     const bassPc = c.bass ?? c.root;
     add(t0, tone(midiF(36 + bassPc), dur * 0.95, [1, 0.5, 0.25], 3), 0.35 * g);
   }
+  if (vocal) {
+    for (const n of vocalLine(spec, perBeat, pickup, beatsPerBar)) {
+      const t0 = beatAt(beats, n.s / 4), t1 = beatAt(beats, (n.s + n.d) / 4);
+      notes.push({ ...n, t0, t1 });
+      add(t0, vocalTone(midiF(n.p), t1 - t0, seed + n.s), 0.3 * vocal * (gainAt[Math.floor(n.s / 4) - pickup] ?? 1));
+    }
+  }
   for (let i = 0; i < total; i++) x[i] += noise * (rand() * 2 - 1);
   let m = 0;
   for (const v of x) m = Math.max(m, Math.abs(v));
   for (let i = 0; i < total; i++) x[i] *= 0.9 / m;
-  return { signal: x, sr: SR, beats: beats.slice(0, perBeat.length), perBeat, barStarts, sections: sectionsOut, beatsPerBar, pickup };
+  return { signal: x, sr: SR, beats: beats.slice(0, perBeat.length), perBeat, barStarts, sections: sectionsOut, beatsPerBar, pickup, notes };
+}
+
+const beatAt = (beats, b) => { const i = Math.min(Math.floor(b), beats.length - 2); return beats[i] + (b - i) * (beats[i + 1] - beats[i]); };
+
+/** 像人聲的旋律：四分、八分、長音、休止，音階內一步一步走，強拍多用和弦音 */
+function vocalLine(spec, perBeat, pickup, bpb) {
+  const r = rng(spec.seed * 7919 + 13);
+  const key = spec.melodyKey || 0;
+  const scale = [];
+  for (let m = 55; m <= 81; m++) if ([0, 2, 4, 5, 7, 9, 11].includes(((m - key) % 12 + 12) % 12)) scale.push(m);
+  let idx = scale.findIndex(m => m >= 67);
+  const out = [];
+  for (let i = pickup; i < perBeat.length; i++) {
+    const c = perBeat[i];
+    if (!c) continue;
+    const pos = (i - pickup) % bpb;
+    if (r() < (pos === 0 ? 0.08 : 0.18)) continue;
+    const last = out[out.length - 1];
+    if (last && last.s + last.d === i * 4 && r() < 0.25) { last.d += 4; continue; }
+    const pieces = r() < 0.45 ? [4] : [2, 2];
+    let s = i * 4;
+    for (const d of pieces) {
+      idx = Math.max(0, Math.min(scale.length - 1, idx + [-2, -1, -1, 0, 1, 1, 2][Math.floor(r() * 7)]));
+      if (s === i * 4 && r() < 0.7) {
+        const tones = c.iv.map(x => (c.root + x) % 12);
+        let best = idx;
+        for (let k = Math.max(0, idx - 2); k <= Math.min(scale.length - 1, idx + 2); k++) if (tones.includes(scale[k] % 12) && Math.abs(k - idx) < Math.abs(best - idx) + (tones.includes(scale[best] % 12) ? 0 : 99)) best = k;
+        idx = best;
+      }
+      if (idx < 3) idx += 3; if (idx > scale.length - 4) idx -= 3;
+      out.push({ s, d, p: scale[idx] });
+      s += d;
+    }
+  }
+  return out;
+}
+
+function vocalTone(freq, dur, seed) {
+  const n = Math.round(dur * SR), out = new Float32Array(n);
+  const H = [1, 0.6, 0.45, 0.3, 0.2, 0.15, 0.1, 0.07];
+  const vib = 5.3 + (seed % 7) * 0.1;
+  const ph = new Float64Array(H.length);
+  for (let i = 0; i < n; i++) {
+    const t = i / SR;
+    const depth = Math.min(1, Math.max(0, (t - 0.12) / 0.2)) * 0.25;
+    const f = freq * Math.pow(2, depth * Math.sin(2 * Math.PI * vib * t) / 12);
+    let v = 0;
+    for (let h = 0; h < H.length; h++) {
+      if (f * (h + 1) > SR / 2 - 300) break;
+      ph[h] += 2 * Math.PI * f * (h + 1) / SR;
+      v += H[h] * Math.sin(ph[h]);
+    }
+    out[i] = v * Math.min(1, i / (0.03 * SR)) * Math.min(1, (n - i) / (0.05 * SR)) * (0.85 + 0.15 * Math.exp(-t * 4));
+  }
+  return out;
 }
 
 /** 寫成 16-bit WAV */
@@ -165,6 +229,15 @@ export const SONGS = [
       { label: 'Verse', bars: ['D', 'A', 'Bm', 'F#m', 'G', 'D/F#', 'Em7', 'A7'] },
       { label: 'Chorus', bars: ['G', 'A', 'F#m', 'Bm', 'Em7', 'A', 'D', 'D'] },
       { label: 'Outro', bars: ['G', 'A', 'D', 'D'] },
+    ],
+  },
+  {
+    name: 'vocal-F', bpm: 92, pickup: 0, seed: 31, vocal: 1, melodyKey: 5, noise: 0.03, sections: [
+      { label: 'Intro', bars: ['F', 'C', 'Dm', 'Bb'] },
+      { label: 'Verse', bars: ['F', 'C/E', 'Dm', 'Am', 'Bb', 'F/A', 'Gm7', 'C'] },
+      { label: 'Chorus', bars: ['Bb', 'C', 'Am', 'Dm', 'Gm7', 'C', 'F', 'F'] },
+      { label: 'Verse', bars: ['F', 'C/E', 'Dm', 'Am', 'Bb', 'F/A', 'Gm7', 'C'] },
+      { label: 'Chorus', bars: ['Bb', 'C', 'Am', 'Dm', 'Gm7', 'C', 'F', 'F'] },
     ],
   },
 ];

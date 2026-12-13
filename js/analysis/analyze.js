@@ -2,22 +2,29 @@
 // 純運算、不碰 DOM，可在 Web Worker 和 Node（測試）中執行。
 import { computeFeatures } from './dsp.js';
 import { detectBeats } from './beats.js';
-import { beatFeatures, decodeChords } from './chords.js';
+import { beatFeatures, decodeChords, suppressMelody } from './chords.js';
 import { detectMeter, makeBars } from './meter.js';
 import { detectKey, keyScores, withLengths } from './key.js';
 import { pcOf } from '../theory/notes.js';
 import { detectSections } from './segments.js';
+import { extractMelody } from './melody.js';
 
-export function analyzeSignal(signal, sr, onProgress = () => {}) {
+export function analyzeSignal(signal, sr, onProgress = () => {}, { melody = false } = {}) {
   const stage = (name, a, b) => p => onProgress({ stage: name, progress: a + (b - a) * p });
-  const feat = computeFeatures(signal, sr, stage('計算頻譜', 0, 0.75));
+  const feat = computeFeatures(signal, sr, stage(melody ? '計算頻譜與音高' : '計算頻譜', 0, 0.75), { melody });
   onProgress({ stage: '偵測拍點與速度', progress: 0.77 });
   const { times, bpm } = detectBeats(feat);
   onProgress({ stage: '找小節線', progress: 0.82 });
-  const bf = beatFeatures(feat, times);
-  const { beatsPerBar, first } = detectMeter(bf, times, feat);
+  const rawBf = beatFeatures(feat, times);
+  const { beatsPerBar, first } = detectMeter(rawBf, times, feat);
   const bars = makeBars(first, times.length, beatsPerBar);
-  onProgress({ stage: '辨識和弦', progress: 0.86 });
+  let mel = [];
+  if (melody) {
+    onProgress({ stage: '辨識人聲旋律', progress: 0.84 });
+    mel = extractMelody(feat, times);
+  }
+  const bf = suppressMelody(rawBf, mel);
+  onProgress({ stage: '辨識和弦', progress: 0.88 });
   const chords = decodeChords(bf, { bars, beatsPerBar });
   onProgress({ stage: '判斷調性與段落', progress: 0.93 });
   const { key } = detectKey(withLengths(chords, bf.length), bf);
@@ -25,7 +32,7 @@ export function analyzeSignal(signal, sr, onProgress = () => {}) {
   detectModulations(sections, bars, withLengths(chords, bf.length), bf, key);
   onProgress({ stage: '完成', progress: 1 });
   return {
-    doc: { beats: times, bpm, beatsPerBar, bars, chords, key, sections },
+    doc: { beats: times, bpm, beatsPerBar, bars, chords, key, sections, melody: mel },
     features: packFeatures(feat),
   };
 }
