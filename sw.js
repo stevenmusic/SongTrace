@@ -1,11 +1,12 @@
 // 離線快取：網路優先（確保拿到最新版），沒網路時用快取
-const CACHE = 'songtrace-v4';
+const CACHE = 'songtrace-v5';
 const CDN = 'cdn.jsdelivr.net'; // 固定版本的套件（五線譜元件）：快取優先
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
-    for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k);
+    // 只清掉舊版 App 的快取；鋼琴取樣（songtrace-piano-*）要留著，不然每次更新都要重新下載
+    for (const k of await caches.keys()) if (k !== CACHE && !k.startsWith('songtrace-piano-')) await caches.delete(k);
     await self.clients.claim();
   })());
 });

@@ -5,7 +5,7 @@ import { store } from '../model/store.js';
 import { Player } from '../audio/player.js';
 import { openAlign } from './align.js';
 import { renderStaff } from './staff.js';
-import { renderPianoView, pianoEvents } from './piano-view.js';
+import { renderPianoView, pianoEvents, pianoStatusText } from './piano-view.js';
 import { PianoSynth } from '../audio/piano-synth.js';
 import { openNoteEditor, openLyricsPanel } from './note-editor.js';
 import { openSectionMenu, openKeyPicker } from './section-menu.js';
@@ -72,6 +72,12 @@ sheetHooks.mount = (ctx, { bottom }) => {
   // ---- 鋼琴伴奏試聽：跟著原曲播放器的時間走 ----
   const synth = new PianoSynth();
   ctx.synthUnlock = () => { if (pianoOn()) synth.unlock(); };
+  synth.onStatus = (state, p) => {
+    ctx.pianoStatus = { state, p };
+    if (ctx.pianoStatusEl) ctx.pianoStatusEl.textContent = pianoStatusText(ctx);
+  };
+  // 下載這首伴奏用得到的鋼琴取樣（建立聲音環境不需要點擊；播放仍要等使用者按）
+  ctx.preparePiano = () => { if (pianoOn()) synth.prepare(pianoEvents(ctx)); };
   const pianoOn = () => entitlement.paid && getSettings().view === 'piano' && getSettings().pianoSound;
   function syncPiano(force = false) {
     if (!player) return;

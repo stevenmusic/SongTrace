@@ -24,11 +24,12 @@
 
 - 人聲旋律辨識（自製演算法：諧波加總 + Viterbi 音高追蹤），也用旋律改善和弦辨識
 - 簡譜：1=調、高低音點、底線、附點、延長線、連結線、和弦在上、歌詞在下、每行時間；播放時跟著亮
-- 五線譜（OpenSheetMusicDisplay 繪製）
+- 五線譜（OpenSheetMusicDisplay 繪製，套用 ScrollScore 的記譜規則：Bravura 符頭與記號、延音線、符尾、段落框、力度對齊等）
 - 點音符修改音高、長度、歌詞；貼上整首歌詞自動一字一音
 - 吉他／烏克麗麗／曼陀林和弦圖（自製指法產生器）、曲首和弦總表、移調夾建議
 - MusicXML 匯出含旋律、歌詞；PDF 可印簡譜、五線譜或和弦譜
 - 鋼琴伴奏（初級／中級／高級）：依和弦與旋律自動編寫大譜表；可跟原曲一起播放（或只聽鋼琴）、匯出鋼琴譜 MusicXML 與 MIDI（速度跟原曲對齊，可放進 GarageBand）
+- 鋼琴音色：ScrollScore 調整過的 Salamander 三角鋼琴（16 層力度、漸層混合、半踏板、制音器、音樂廳殘響）；第一次播放時只下載這首用得到的音，之後存在手機上
 
 ## 檔案結構
 
@@ -49,8 +50,19 @@ tests/           和弦命中率測試（tests/run.html 可在 iPad 執行）
 
 分析、簡譜、和弦圖全部是自己寫的程式或瀏覽器內建功能（Web Audio、IndexedDB、WebCrypto）。
 
-唯一的第三方套件：
-- OpenSheetMusicDisplay 3.0.0（BSD-3-Clause，可商用）：五線譜繪製，切到「五線」時才從 jsDelivr CDN 載入，之後離線快取
+第三方套件與素材：
+- OpenSheetMusicDisplay 2.0.0（BSD-3-Clause，可商用）：五線譜繪製，放在 `vendor/`（讀不到才用 jsDelivr CDN）。用 2.0.0 是因為 ScrollScore 的記譜規則是針對這一版寫的
+- 鋼琴取樣（從 ScrollScore 的 `piano/` 讀取，不放進本專案）：
+  - Salamander Grand Piano V3，Alexander Holm，CC BY 3.0（可商用，需標示出處）
+  - Accurate-Salamander Grand Piano V6.2，Chisato Yamauchi（同 CC BY 3.0）
+  - 音樂廳殘響：Detmold SRIR，CC BY 4.0
+  - App 內「設定」最下面有同樣的出處說明
+
+## 記譜規則（與 ScrollScore 同步）
+
+`js/ui/engrave.js` 是 ScrollScore `index.html` 第 3428–5873 行原封不動的複製（檔頭寫著來源 commit），外面加上幾個接口（engraveXML、engraveSetup、engraveAfterLoad、engraveRender、engraveSVG）。
+ScrollScore 改了記譜規則時：把同一段重新複製進來、保留檔頭和檔尾接口即可。行號如果移動了，找 `function osmdCrashGuardMusicXML` 前面到 `function engraveLineWeights` 結束那一段。
+除錯：在瀏覽器主控台輸入 `ENGRAVE_SKIP = ['reshapeTies']` 可以關掉某條規則（`'all'` 全關）。
 
 刻意避免：Essentia.js（AGPL）、SoundTouchJS（LGPL）、Rubber Band（GPL）、madmom 的模型（CC BY-NC-SA）。
 之後若要更準的旋律辨識，可考慮 Spotify Basic Pitch（Apache-2.0）。

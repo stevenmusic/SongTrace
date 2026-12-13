@@ -38,6 +38,8 @@ export function openSettings({ extra } = {}) {
     seg([['vi', 'vi 系統（Am = vi）'], ['i', 'i 系統（Am = i）']], s.minorSystem, v => setSetting('minorSystem', v)),
     h('p', { class: 'muted small' }, 'vi 系統：小調歌曲用關係大調來算級數（A 小調的 Am 寫 vi）。i 系統：以小調主音為 i（Am 寫 i，C 寫 III）。'),
     extra ? extra(close) : null,
+    h('p', { class: 'muted small credits' },
+      '鋼琴音色：Salamander Grand Piano V3（Alexander Holm，CC BY 3.0）、Accurate-Salamander V6.2（Chisato Yamauchi，CC BY 3.0），ScrollScore 調整版；殘響：Detmold SRIR（CC BY 4.0）。五線譜：OpenSheetMusicDisplay（BSD-3）、Bravura 字型（SIL OFL）。'),
     h('div', { class: 'row end' }, h('button', { class: 'btn primary', onclick: close }, '完成')),
   ));
 }
