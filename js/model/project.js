@@ -28,7 +28,21 @@ export function normalizeDoc(doc) {
   doc.arrangements ??= {};
   doc.transpose ??= 0;
   if (!doc.chords.length || doc.chords[0].b !== 0) doc.chords.unshift({ b: 0, root: null, q: null, bass: null, conf: 1 });
+  // 歌曲結尾多出來的拍子不併進最後一小節（不然會變成 5/4 之類的小節），另外切成小節
+  const bpb = doc.beatsPerBar, nB = doc.beats?.length || 0, bars = doc.bars;
+  if (bars?.length && bpb > 0) {
+    const oldLen = bars.length;
+    while (nB - bars[bars.length - 1] > bpb) bars.push(bars[bars.length - 1] + bpb);
+    if (bars.length !== oldLen) for (const sec of doc.sections || []) if (sec.endBar >= oldLen) sec.endBar = bars.length;
+  }
   return doc;
+}
+
+/** 匯出用的小節：最後一小節不滿一小節時補休止符到整小節 */
+export function exportBars(ed) {
+  const bars = ed.displayBars(), bpb = ed.doc.beatsPerBar, last = bars[bars.length - 1];
+  if (last && !last.pickup && last.end - last.start < bpb) bars[bars.length - 1] = { ...last, end: last.start + bpb };
+  return bars;
 }
 
 export class Editor {

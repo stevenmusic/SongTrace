@@ -14,8 +14,10 @@ applySettings();
 
 // 沒預料到的錯誤也顯示出來，不要讓畫面「沒有任何反應」
 const showError = msg => { try { if (document.getElementById('toast')) toast('發生錯誤：' + msg, 6000); } catch {} };
-window.addEventListener('error', e => { if (e.message) showError(e.message); });
-window.addEventListener('unhandledrejection', e => showError(errMsg(e.reason)));
+// 瀏覽器自己的無害訊息（版面調整時的 ResizeObserver、跨網域腳本的 "Script error."）不顯示
+const harmless = m => /ResizeObserver loop|^Script error\.?$/i.test(m || '');
+window.addEventListener('error', e => { if (e.message && !harmless(e.message)) showError(e.message); });
+window.addEventListener('unhandledrejection', e => { const m = errMsg(e.reason); if (!harmless(m) && e.reason?.name !== 'AbortError') showError(m); });
 
 const app = document.getElementById('app');
 let cleanup = null;

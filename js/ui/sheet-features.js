@@ -74,8 +74,10 @@ sheetHooks.mount = (ctx, { bottom }) => {
     if (/^(Arrow(Up|Down)|Page(Up|Down)|Home|End)$/.test(e.key)) onScroll();
     // 電腦：空白鍵播放／暫停（打字中或開著面板時不攔）
     if (e.key === ' ' && !e.metaKey && !e.ctrlKey && !e.altKey && !document.querySelector('.panel')
-      && !/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target?.tagName || '') && !e.target?.isContentEditable) {
+      && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '') && !e.target?.isContentEditable) {
+      // 剛點過的按鈕還有焦點時，空白鍵原本會再按一次那個按鈕；這裡一律當成播放／暫停
       e.preventDefault();
+      if (e.target?.tagName === 'BUTTON' && e.target !== playBtn) e.target.blur();
       playBtn.click();
     }
   };

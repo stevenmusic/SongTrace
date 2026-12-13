@@ -29,13 +29,28 @@ function chordPieces(p) {
 export function chordEl(c, key, settings, { unsure = false } = {}) {
   if (isNC(c)) return h('span', { class: 'chord nc' }, 'N.C.');
   const cls = 'chord' + (unsure ? ' unsure' : '');
+  let el;
   if (settings.notation === 'both') {
-    return h('span', { class: cls + ' both' },
+    el = h('span', { class: cls + ' both' },
       h('span', { class: 'num-line' }, ...chordPieces(numeralParts(c, key, settings))),
       h('span', { class: 'let-line' }, ...chordPieces(chordParts(c, key))));
+  } else {
+    const p = settings.notation === 'roman' ? numeralParts(c, key, settings) : chordParts(c, key);
+    el = h('span', { class: cls }, ...chordPieces(p));
   }
-  const p = settings.notation === 'roman' ? numeralParts(c, key, settings) : chordParts(c, key);
-  return h('span', { class: cls }, ...chordPieces(p));
+  // 和弦名稱的寬度（以字數估計）：格子太窄時 CSS 依這個值自動縮小字，不會被切掉
+  const lines = el.classList.contains('both') ? [...el.children] : [el];
+  el.style.setProperty('--len', Math.max(...lines.map((l, i) => textWeight(l) * (i ? 0.58 : 1))).toFixed(2));
+  return el;
+}
+/** 估計字寬：上標小一點 */
+function textWeight(node) {
+  let w = 0;
+  for (const n of node.childNodes) {
+    if (n.nodeType === 3) w += [...n.textContent].length;
+    else w += textWeight(n) * (n.tagName === 'SUP' ? 0.6 : 1);
+  }
+  return w;
 }
 
 /**
@@ -62,15 +77,17 @@ export function renderLeadSheet(ed, settings, { width, onBar, onSection, loop })
     );
     const grid = h('div', { class: 'bars', style: { '--cols': cols } });
     const bars = all.filter(b => (b.index < 0 ? si === 0 : b.index >= sec.startBar && b.index < sec.endBar));
-    for (const bar of bars) {
+    bars.forEach((bar, i) => {
       const el = renderBar(ed, bar, key, settings, loop);
+      // 每一行最後一小節畫結束線（行不滿時線不會跑到最右邊）
+      if ((i + 1) % cols === 0 || i === bars.length - 1) el.classList.add('row-end');
       el.addEventListener('click', ev => {
         const slot = ev.target.closest('.slot');
         onBar && onBar(bar.index, slot ? +slot.dataset.beat : bar.start);
       });
       barEls.set(bar.index, el);
       grid.append(el);
-    }
+    });
     root.append(h('div', { class: 'section', dataset: { id: sec.id } }, head, grid));
   });
   return { el: root, barEls };

@@ -52,6 +52,10 @@ export async function renderSheet(project, packedFeatures) {
     h('span', { class: 'spacer' }),
     modeSeg,
   );
+  // 滑到最右邊就拿掉淡出提示
+  const edgeCheck = () => toolbar.classList.toggle('at-end', toolbar.scrollLeft + toolbar.clientWidth >= toolbar.scrollWidth - 4);
+  toolbar.addEventListener('scroll', edgeCheck, { passive: true });
+  new ResizeObserver(edgeCheck).observe(toolbar); // 換方向、視窗大小改變時重算（畫面拿掉後跟著回收）
 
   const head = h('div', { class: 'song-head' });
   const sheetWrap = h('div', { class: 'sheet-main' });

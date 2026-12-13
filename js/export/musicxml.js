@@ -1,5 +1,6 @@
 // 匯出 MusicXML 4.0（partwise）。和弦用 <harmony>，旋律（含歌詞）用 <note>，沒有旋律的地方放休止符。MuseScore 可直接開啟。
 import { QUALITIES, EXTENSIONS, chordParts, normExt, isNC } from '../theory/chord.js';
+import { exportBars } from '../model/project.js';
 import { parseName, keyFifths, spellPc, mod12 } from '../theory/notes.js';
 
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -9,7 +10,7 @@ const STEPS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
 export function toMusicXML(ed, title) {
   const doc = ed.doc;
   const bpb = doc.beatsPerBar;
-  const bars = ed.displayBars();
+  const bars = exportBars(ed);
   const out = [];
   out.push('<?xml version="1.0" encoding="UTF-8" standalone="no"?>');
   out.push('<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">');

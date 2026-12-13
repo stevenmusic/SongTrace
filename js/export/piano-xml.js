@@ -1,5 +1,6 @@
 // 鋼琴譜 MusicXML：大譜表（右手高音譜號、左手低音譜號），和弦記號放在右手上方。
 import { harmonyXML, splitTicks, pitchXML, typeXML } from './musicxml.js';
+import { exportBars } from '../model/project.js';
 import { keyFifths } from '../theory/notes.js';
 
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -8,7 +9,7 @@ const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(
 export function toPianoXML(ed, title, arr, levelName = '') {
   const doc = ed.doc;
   const bpb = doc.beatsPerBar;
-  const bars = ed.displayBars();
+  const bars = exportBars(ed);
   const out = [];
   out.push('<?xml version="1.0" encoding="UTF-8" standalone="no"?>');
   out.push('<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">');
