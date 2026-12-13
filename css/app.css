@@ -338,6 +338,27 @@ input.text, textarea.text {
 .empty-note { background: var(--surface); border: 1px dashed var(--line); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 16px; }
 .view-seg button { min-width: 64px; }
 .row .spacer { flex: 1; }
+/* ---------- 和弦圖 ---------- */
+.summary-block { margin: 0 0 18px; }
+.summary-head { font-weight: 700; margin-bottom: 6px; }
+.summary-block .chord-summary { grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 6px; }
+.summary-block .dg-name { font-size: 15px; }
+.summary-block .diagram { width: 54px; }
+.summary-block .dg-card { padding: 4px 2px 2px; }
+.chord-summary { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; margin: 6px 0 10px; }
+.dg-card { position: relative; display: flex; flex-direction: column; align-items: center; padding: 6px 4px 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); }
+.dg-name { font-weight: 700; font-size: 18px; line-height: 1.2; }
+.dg-real { font-size: 11px; color: var(--text-2); }
+.dg-alt { position: absolute; top: 4px; right: 6px; font-size: 10px; color: var(--text-2); }
+.diagram { width: 76px; height: auto; margin-top: 2px; }
+.diagram .dg-fret, .diagram .dg-string { stroke: var(--text-2); stroke-width: 1; }
+.diagram .dg-nut { fill: var(--text); }
+.diagram .dg-dot { fill: var(--text); }
+.diagram .dg-open { fill: none; stroke: var(--text); stroke-width: 1.3; }
+.diagram .dg-mark { font-size: 11px; fill: var(--text-2); }
+.diagram .dg-base { font-size: 10px; fill: var(--text-2); }
+.diagram .dg-none { font-size: 9px; fill: var(--text-2); }
+.link-btn { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .note-nav { display: flex; align-items: stretch; gap: 8px; margin-bottom: 8px; }
 .note-nav > .btn { min-width: 56px; font-size: 26px; }
 .note-preview { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; border: 0; background: var(--surface-2); border-radius: 12px; padding: 4px; color: var(--text); }
@@ -369,4 +390,7 @@ input.text, textarea.text {
   .jp-chord { color: #000; }
   .jp-note.now, .jp-note.sel { background: none; outline: 0; }
   .empty-note, .view-seg { display: none !important; }
+  .summary-block { break-inside: avoid; }
+  .dg-card { border-color: #999; }
+  .dg-alt { display: none; }
 }

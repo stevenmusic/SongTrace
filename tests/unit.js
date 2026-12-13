@@ -4,6 +4,7 @@ import { chordParts, romanParts, numeralParts, chordText, sameChord, romanKey } 
 import { Editor, lyricTokens } from '../js/model/project.js';
 import { jianpuNote, chooseTonicMidi, barPieces } from '../js/theory/jianpu.js';
 import { remapMelody, notesFromTrack } from '../js/analysis/melody.js';
+import { voicings, capoSuggestions } from '../js/theory/fretboard.js';
 import { toMusicXML } from '../js/export/musicxml.js';
 import { readLeadSheet } from './lib/musicxml-read.js';
 import { scoreBeats } from './lib/score.js';
@@ -91,6 +92,17 @@ export const unitTests = [
     ed.transpose(2); eq(ed.doc.melody[0].p, 62);
     ed.transpose(4); ed.transpose(1); // +7 → 繞成 -5
     eq(ed.doc.melody[0].p, 55);
+  }],
+  ['和弦圖：吉他、烏克麗麗、曼陀林的常見按法排第一', () => {
+    const f = (c, i) => voicings(c, i)[0].frets.map(x => (x < 0 ? 'x' : x)).join('');
+    eq(f(C(0), 'guitar'), 'x32010'); eq(f(C(7), 'guitar'), '320003'); eq(f(C(2), 'guitar'), 'xx0232');
+    eq(f(C(9, 'min'), 'guitar'), 'x02210'); eq(f(C(2, 'maj', 6), 'guitar'), '200232'); eq(f(C(0, 'maj', 4), 'guitar'), '032010');
+    eq(f(C(0), 'ukulele'), '0003'); eq(f(C(9, 'min'), 'ukulele'), '2000'); eq(f(C(5), 'ukulele'), '2010');
+    eq(f(C(7), 'mandolin'), '0023'); eq(f(C(2), 'mandolin'), '2002');
+  }],
+  ['移調夾：Eb Bb Cm Ab 建議夾第 3 格（C 調指法）', () => {
+    const doc = { beats: new Array(64).fill(0), chords: [[3, 'maj'], [10, 'maj'], [0, 'min'], [8, 'maj']].map(([root, q], i) => ({ b: i * 16, root, q, bass: null })) };
+    eq(capoSuggestions(doc)[0].capo, 3);
   }],
   ['調號升降數', () => { eq(keyFifths(K('Eb')), -3); eq(keyFifths(K('C#', 'minor')), 4); eq(keyFifths(K('F#')), 6); }],
   ['Ebm 的關係大調是 Gb', () => eq(relativeMajor(K('Eb', 'minor')).tonic, 'Gb')],

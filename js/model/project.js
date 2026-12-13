@@ -339,6 +339,17 @@ export class Editor {
     }, { kind: 'melody' });
   }
 
+  // ---------- 和弦圖 ----------
+  setCapo(inst, capo) {
+    this.commit(doc => { doc.arrangements.capo = { ...(doc.arrangements.capo || {}), [inst]: capo }; }, { kind: 'arrangement' });
+  }
+  setVoicing(inst, chordKey, index) {
+    this.commit(doc => {
+      const v = doc.arrangements.voicing ||= {};
+      v[inst] = { ...(v[inst] || {}), [chordKey]: index };
+    }, { kind: 'arrangement', coalesceKey: 'voicing-' + inst + chordKey });
+  }
+
   // ---------- 段落 ----------
   updateSection(id, patch) {
     this.commit(doc => {

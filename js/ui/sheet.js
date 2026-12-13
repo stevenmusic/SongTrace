@@ -6,6 +6,7 @@ import { store } from '../model/store.js';
 import { getSettings, setSetting, onSettingsChange } from '../settings.js';
 import { renderLeadSheet } from './leadsheet.js';
 import { renderJianpu } from './jianpu.js';
+import { summaryBlock, openDiagrams } from './diagrams.js';
 import { openChordEditor } from './chord-editor.js';
 import { openSettings, chordSizeControl } from './settings-panel.js';
 import { keyLabel, keyLabelZh } from '../theory/notes.js';
@@ -139,7 +140,7 @@ export async function renderSheet(project, packedFeatures) {
     else r = renderLeadSheet(ed, getSettings(), opts);
     barEls = r.barEls;
     ctx.barEls = barEls;
-    sheetWrap.replaceChildren(r.el);
+    sheetWrap.replaceChildren(...[summaryBlock(ed), r.el].filter(Boolean));
     if (state.playingBar != null) barEls.get(state.playingBar)?.classList.add('playing');
   }
   ctx.render = render;
@@ -151,6 +152,7 @@ export async function renderSheet(project, packedFeatures) {
       ['🔠', '和弦字級大小', () => openPanel(close => h('div', null, h('h3', null, '和弦字級'), chordSizeControl(),
         h('div', { class: 'row end' }, h('button', { class: 'btn primary', onclick: close }, '完成'))))],
       ['📏', '調整第一拍與小節線', () => sheetHooks.openAlign?.(ctx)],
+      ['🎸', '和弦圖與移調夾', () => openDiagrams(ctx)],
       ['🎤', '貼上歌詞', () => sheetHooks.openLyrics?.(ctx)],
       entitlement.paid ? ['🎵', '重新辨識旋律', async () => {
         if (await confirmDialog('重新辨識旋律？目前的旋律修改會被取代（和弦不受影響，之後可以按「復原」找回）。', { ok: '重新辨識' })) sheetHooks.redoMelody?.(ctx);
