@@ -259,6 +259,10 @@ export function detectSections({ bf, bars, chords, key = null, melody = null }) 
   for (let i = 0; i < firstSung; i++) labels[i] = 'Intro';
   // 中間沒人唱的段落 → Interlude（間奏）
   spans.forEach(([a, b], i) => { const v = sungOf(a, b); if (v != null && v < 0.25 && i >= firstSung && i < spans.length - 1) labels[i] = 'Interlude'; });
+  // 最後一次副歌之後的段落 → Outro（尾奏）：Bridge 是夾在副歌之間、接回副歌的段落，最後一次副歌之後就不是了
+  // （晴天最後副歌後面 G Cadd9 Am7 C D 的尾奏原本叫 Bridge）
+  const lastChorus = labels.lastIndexOf('Chorus');
+  if (lastChorus >= 0) for (let i = lastChorus + 1; i < labels.length; i++) labels[i] = 'Outro';
   const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
   return merged.map((s, i) => ({
     id: sectionId(), label: labels[i], group: letters[linkGroup[i] % 26] + (linkGroup[i] >= 26 ? linkGroup[i] : ''),

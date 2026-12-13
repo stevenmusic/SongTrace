@@ -211,6 +211,7 @@ export function computeFeatures(signal, sr, onProgress = () => {}, { melody = fa
     map.push({ k, pc, w, isBass, isTreble, bw: freq < 55 ? 0.5 : 1 });
   }
   const notchBuf = new Uint8Array(nB / 2 + 1);
+  const accFill = NOTCH.fill && useVocals && vox;
   stft(signal, nB, hopB, (f, mag) => {
     const t = f * 12;
     let e = 0;
@@ -225,11 +226,42 @@ export function computeFeatures(signal, sr, onProgress = () => {}, { melody = fa
       if (m.isTreble) { trebleRaw[t + m.pc] += p; if (!(notch && notch[k])) treble[t + m.pc] += p; }
       if (m.isBass) bass[t + m.pc] += p * m.bw;
     }
-  }, p => onProgress(0.45 + 0.55 * p));
+  }, p => onProgress(0.45 + (accFill ? 0.4 : 0.55) * p));
+  // 扣人聲時，伴奏剛好也在彈同一個音（人聲多半唱和弦音：晴天尾奏人聲唱 G、D，吉他的 G、D 也一起被扣掉，Cadd9 變成 Am），
+  // 那個音就整個不見了。有分離出來的人聲時：被扣掉的那些頻率格，改用「混音減人聲」（伴奏）在同一格的聲音補回來。
+  // 只補被扣掉的格子；沒有人聲的地方（前奏、間奏）完全不變。
+  // 判斷「是不是音樂」仍用補回之前的（門檻是用它調的；補回和弦音後每拍的音變多，看起來比較不像單一音高）
+  const trebleNotch = accFill ? treble.slice() : null;
+  if (accFill) {
+    // 只在真的有人唱的地方補：沒人唱時被扣掉的是樂器主旋律（晴天間奏），旋律音不是和弦音，本來就該扣掉，
+    // 但分離模型會把它算成伴奏，補回來反而把旋律放回和弦裡。每段 hopB 的人聲／混音能量，視窗內人聲夠大聲才補
+    const nBlk = framesB, ev = new Float64Array(nBlk), em = new Float64Array(nBlk);
+    const acc = new Float32Array(signal.length);
+    for (let i = 0; i < acc.length; i++) {
+      acc[i] = signal[i] - vocals[i];
+      const j = (i / hopB) | 0; ev[j] += vocals[i] * vocals[i]; em[j] += signal[i] * signal[i];
+    }
+    const sung = f => {
+      let a = 0, b = 0;
+      for (let j = Math.max(0, f - 2); j <= Math.min(nBlk - 1, f + 1); j++) { a += ev[j]; b += em[j]; }
+      return b > 0 && Math.sqrt(a / b) >= NOTCH.sung;
+    };
+    stft(acc, nB, hopB, (f, mag) => {
+      if (!sung(f)) return;
+      const notch = notchMask(vox, f * hopB / hopA, hopB / hopA, sr, nB, notchBuf);
+      if (!notch) return;
+      const t = f * 12;
+      for (const m of map) {
+        const k = m.k;
+        if (!m.isTreble || !notch[k] || mag[k] < mag[k - 1] || mag[k] < mag[k + 1]) continue;
+        treble[t + m.pc] += mag[k] * mag[k] * m.w;
+      }
+    }, p => onProgress(0.85 + 0.15 * p));
+  }
 
   return {
     onset, lowOnset, onsetRate: sr / hopA, salience: melody && melSal ? melSal.data : null, pitchTrack: melody ? track : null, fromVocals: useVocals, syllables, instTrack,
-    treble, trebleRaw, bass, rms, chromaRate: sr / hopB,
+    treble, trebleRaw, trebleNotch, bass, rms, chromaRate: sr / hopB,
     tuning, duration: signal.length / sr,
   };
 }
@@ -238,7 +270,7 @@ export function computeFeatures(signal, sr, onProgress = () => {}, { melody = fa
  * 人聲的基音與泛音所在的頻率格（標 1）。center：對應的拍點格位置，half：前後要看幾格。
  * 人聲有抖音、滑音，所以把視窗中央那段時間出現過的音高都算進去。
  */
-export const NOTCH = { harmonics: 12, cents: 70, minStrength: 0.15 };
+export const NOTCH = { harmonics: 12, cents: 70, minStrength: 0.15, fill: 1, sung: 0.15 };
 function notchMask(vox, center, half, sr, n, buf) {
   buf.fill(0);
   const { pitch, strength } = vox;

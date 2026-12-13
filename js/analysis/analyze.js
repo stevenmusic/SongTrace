@@ -44,7 +44,7 @@ export function analyzeFeatures(feat, onProgress = () => {}, { melody = false } 
   }
   const bf = suppressMelody(rawBf, mel);
   // 哪些拍子是音樂（MV 的對白、音效不是）：和弦一律 N.C.、不算旋律
-  const music = musicMask(rawBf);
+  const music = musicMask(feat.trebleNotch ? beatFeatures({ ...feat, treble: feat.trebleNotch }, times) : rawBf);
   mel = mel.filter(n => music[Math.min(music.length - 1, n.s >> 2)]);
   if (feat.instTrack) mel = [...mel, ...instrumentFill(feat, times, bars, mel, music)].sort((a, b) => a.s - b.s);
   const noMusic = maskRanges(music, times);
@@ -72,6 +72,13 @@ export function analyzeFeatures(feat, onProgress = () => {}, { melody = false } 
     chords.splice(0, chords.length, ...decodeChords(src, { bars, beatsPerBar, music, keyAt: i => beatKey[i] || { tonic: pcOf(key.tonic), mode: key.mode } }));
   }
   if (REPEAT.a && REPEAT.mode === 'bars' && REPEAT.names) unifyNames(chords, bf, bars, beatsPerBar);
+  // 段落用最後確定的和弦再分一次：第一次分段時的和弦還沒經過「相似小節互相參考」和調性偏好，
+  // 個別小節可能還是錯的（晴天第 49 小節少了 Cadd9，整段主歌就被叫成 Bridge）
+  if (SECTIONS_AGAIN) {
+    const again = detectSections({ bf, bars, chords, key, beatsPerBar, melody: mel });
+    detectModulations(again, bars, withLengths(chords, bf.length), keyBf, key);
+    sections.splice(0, sections.length, ...again);
+  }
   onProgress({ stage: '完成', progress: 1 });
   return {
     doc: { beats: times, bpm, beatsPerBar, bars, chords, key, sections, melody: mel, noMusic, musicStart: noMusic.length && noMusic[0][0] <= times[0] ? noMusic[0][1] : 0 },
@@ -159,7 +166,8 @@ function outsideShare(events, from, to, tonic, mode) {
  *   同類小節彼此相似度 85～96%，不同類 50～70%。
  * mode 'sections'：舊做法，只有段落名稱相同、長度也一樣才互相參考。
  */
-export const REPEAT = { a: 0.5, mode: 'bars', sim: 0.85, max: 16, bass: 1, names: 1, ext: 0.03 };
+export const SECTIONS_AGAIN = 1;
+export const REPEAT = { a: 0.5, mode: 'bars', sim: 0.85, max: 16, bass: 1, tie: 0.98, names: 1, ext: 0.03 };
 export function shareRepeats(bf, bars, sections, beatsPerBar = 4) {
   return REPEAT.mode === 'bars' ? shareSimilarBars(bf, bars, beatsPerBar) : shareSections(bf, bars, sections);
 }
@@ -175,15 +183,16 @@ export function similarBars(bf, bars, bpb) {
     const n = Math.hypot(...v) || 1;
     return v.map(x => x / n);
   });
-  // 每拍最強的低音：高音很像但低音不同的小節（例如 Abm 和 B、A 和 C#m）不能互相參考
-  const top = a => a.indexOf(Math.max(...a));
-  const low = full.map(b => Array.from({ length: bpb }, (_, i) => top(bf[b + i].bass)));
+  // 每拍最強的低音：高音很像但低音不同的小節（例如 Abm 和 B、A 和 C#m）不能互相參考。
+  // 兩個低音差不多一樣強（前一個和弦的低音還在響、新的剛進來）時兩個都算，有一個對上就好
+  const tops = a => { const m = Math.max(...a); let x = 0; if (m > 0) a.forEach((v, p) => { if (v >= REPEAT.tie * m) x |= 1 << p; }); return x; };
+  const low = full.map(b => Array.from({ length: bpb }, (_, i) => tops(bf[b + i].bass)));
   const need = Math.ceil(REPEAT.bass * bpb - 1e-9);
   full.forEach((b, k) => {
     const nb = [];
     full.forEach((c, j) => {
       if (j === k) return;
-      if (low[k].filter((x, i) => x === low[j][i]).length < need) return;
+      if (low[k].filter((x, i) => x & low[j][i]).length < need) return;
       let d = 0; for (let x = 0; x < vec[k].length; x++) d += vec[k][x] * vec[j][x];
       if (d >= REPEAT.sim) nb.push([c, d]);
     });
