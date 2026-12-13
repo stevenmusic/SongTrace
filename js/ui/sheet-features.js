@@ -4,6 +4,7 @@ import { sheetHooks } from './sheet-hooks.js';
 import { store } from '../model/store.js';
 import { Player } from '../audio/player.js';
 import { openAlign } from './align.js';
+import { renderStaff } from './staff.js';
 import { openSectionMenu, openKeyPicker } from './section-menu.js';
 import { toMusicXML } from '../export/musicxml.js';
 import { shareFile, safeName } from '../export/share.js';
@@ -14,6 +15,7 @@ import { timeToTick, tickTime } from '../analysis/melody.js';
 const RATES = [1, 0.85, 0.75, 0.6, 0.5];
 
 sheetHooks.openAlign = ctx => openAlign(ctx);
+sheetHooks.renderStaff = (ctx, opts) => renderStaff(ctx, opts);
 sheetHooks.openSectionMenu = (ctx, sec) => openSectionMenu(ctx, sec);
 sheetHooks.openKeyPicker = ctx => openKeyPicker({
   title: '全曲的調', current: ctx.ed.doc.key,

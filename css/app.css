@@ -334,6 +334,8 @@ input.text {
 .jp-note.sel { outline: 3px solid var(--accent); outline-offset: -1px; }
 .empty-note { background: var(--surface); border: 1px dashed var(--line); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 16px; }
 .view-seg button { min-width: 64px; }
+.staff-view { background: #fff; color: #000; border-radius: var(--radius); padding: 8px 4px; overflow-x: auto; }
+.staff-view svg { max-width: 100%; height: auto; }
 
 @media print {
   :root, [data-theme="dark"] {
