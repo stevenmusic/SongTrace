@@ -8,7 +8,7 @@ import { detectKey, keyScores, withLengths } from './key.js';
 import { pcOf } from '../theory/notes.js';
 import { chordTones, isNC } from '../theory/chord.js';
 import { detectSections } from './segments.js';
-import { extractMelody } from './melody.js';
+import { extractMelody, instrumentFill } from './melody.js';
 import { resample, ANALYSIS_SR } from './resample.js';
 
 /** vocals：分離出來的人聲（和 signal 同取樣率），有的話旋律只從人聲抓 */
@@ -45,6 +45,7 @@ export function analyzeFeatures(feat, onProgress = () => {}, { melody = false } 
   // 哪些拍子是音樂（MV 的對白、音效不是）：和弦一律 N.C.、不算旋律
   const music = musicMask(rawBf);
   mel = mel.filter(n => music[Math.min(music.length - 1, n.s >> 2)]);
+  if (feat.instTrack) mel = [...mel, ...instrumentFill(feat, times, bars, mel, music)].sort((a, b) => a.s - b.s);
   const noMusic = maskRanges(music, times);
   onProgress({ stage: '辨識和弦', progress: 0.88 });
   const chords = decodeChords(bf, { bars, beatsPerBar, music });

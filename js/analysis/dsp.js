@@ -1,6 +1,7 @@
 // 基本訊號處理：FFT、短時傅立葉轉換、拍點強度、半音（chroma）特徵
 // 全部自己實作，不使用任何第三方套件。
-import { SalienceAccumulator, trackPitch, voiceLike, NOTCH_CENTER } from './melody.js';
+import { SalienceAccumulator, trackPitch, voiceLike, NOTCH_CENTER, N_BINS, MIDI_LO } from './melody.js';
+const PER_SEMI_BINS = 5;
 
 export function makeFFT(n) {
   const bits = Math.log2(n);
@@ -63,6 +64,45 @@ export function stft(signal, n, hop, onFrame, onProgress) {
     if (onProgress && f % 64 === 0) onProgress(f / frames);
   }
   return frames;
+}
+
+/**
+ * 分離出的人聲 → 字（音節）的開頭時間（秒）。
+ * 中文字的開頭多半是子音：送氣、摩擦音（sh、ch、s、f…）會讓 2.5kHz 以下的音量掉 10～25dB。
+ * 某一格的音量比前後 120 毫秒內的最大值低 SYL.dip dB 以上、而且是附近最低點 → 新的字從這裡開始。
+ * （m、n、l 開頭的字音量只掉 5dB 左右，抓不到；這種字靠音高變化或歌詞對齊時再補。）
+ */
+export const SYL = { dip: 8, win: 0.12, floor: 30 };
+export function syllableOnsets(v, sr) {
+  const n = 1024, hop = 256, kHi = Math.floor(2500 * n / sr);
+  const lo = [];
+  stft(v, n, hop, (f, mag) => { let a = 0; for (let k = 2; k <= kHi; k++) a += mag[k] * mag[k]; lo.push(10 * Math.log10(a + 1e-9)); });
+  const sorted = [...lo].sort((a, b) => a - b), top = sorted[Math.floor(sorted.length * 0.95)];
+  const w = Math.round(SYL.win * sr / hop), out = [];
+  const maxIn = (a, b) => { let m = -Infinity; for (let i = Math.max(0, a); i < Math.min(lo.length, b); i++) if (lo[i] > m) m = lo[i]; return m; };
+  for (let f = 1; f < lo.length - 1; f++) {
+    if (lo[f] > lo[f - 1] || lo[f] > lo[f + 1]) continue;              // 只看谷底
+    const left = maxIn(f - w, f), right = maxIn(f + 1, f + w + 1);
+    if (right < top - SYL.floor) continue;                               // 後面要真的有唱
+    if (Math.min(left, right) - lo[f] < SYL.dip) continue;
+    const t = (f * hop) / sr;
+    if (out.length && t - out[out.length - 1] < SYL.win) continue;       // 同一個子音只算一次
+    out.push(t);
+  }
+  return out;
+}
+
+/** 每格旋律線所在音高的顯著度 ÷ 其他音高（離它一個半音以上）的最高顯著度：主旋律有多突出 */
+function withDominance(track, sal, frames) {
+  const dom = new Float32Array(frames);
+  for (let t = 0; t < frames; t++) {
+    if (!track.pitch[t]) continue;
+    const row = t * N_BINS, j0 = Math.round((track.pitch[t] - MIDI_LO) * PER_SEMI_BINS);
+    let other = 0;
+    for (let j = 0; j < N_BINS; j++) if (Math.abs(j - j0) > PER_SEMI_BINS && sal[row + j] > other) other = sal[row + j];
+    dom[t] = sal[row + j0] / (other || 1e-9);
+  }
+  return { ...track, dom };
 }
 
 /** 人聲和混音的音量比（整首） */
@@ -138,6 +178,9 @@ export function computeFeatures(signal, sr, onProgress = () => {}, { melody = fa
     stft(vocals, nA, hopA, (f, mag) => melSal.frame(f, mag));
   }
   const track = melSal && melody ? trackPitch(melSal.data, framesA) : null;
+  const syllables = useVocals ? syllableOnsets(vocals, sr) : null;
+  // 沒人唱的地方（前奏、間奏）：從混音抓樂器的主旋律，附上「有多突出」，之後只留下夠清楚的小節
+  const instTrack = useVocals ? withDominance(trackPitch(sal.data, framesA), sal.data, framesA) : null;
   const notchTrack = sal && vocalNotch ? trackPitch(sal.data, framesA, { center: NOTCH_CENTER }) : null;
   const vox = notchTrack ? voiceLike(notchTrack) : null;
 
@@ -185,7 +228,7 @@ export function computeFeatures(signal, sr, onProgress = () => {}, { melody = fa
   }, p => onProgress(0.45 + 0.55 * p));
 
   return {
-    onset, lowOnset, onsetRate: sr / hopA, salience: melody && melSal ? melSal.data : null, pitchTrack: melody ? track : null, fromVocals: useVocals,
+    onset, lowOnset, onsetRate: sr / hopA, salience: melody && melSal ? melSal.data : null, pitchTrack: melody ? track : null, fromVocals: useVocals, syllables, instTrack,
     treble, trebleRaw, bass, rms, chromaRate: sr / hopB,
     tuning, duration: signal.length / sr,
   };

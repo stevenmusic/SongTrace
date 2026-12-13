@@ -11,7 +11,7 @@ export const N_BINS = (MIDI_HI - MIDI_LO) * PER_SEMI + 1;
 const HARMONICS = 8, ALPHA = 0.8, MAX_PEAKS = 40;
 export const TICKS_PER_BEAT = 4;
 // 追蹤參數：跳音成本、有／無旋律切換成本、無旋律門檻（相對強度）、音域偏好（中心與寬度）
-export const P = { jump: -2, sw: -1.5, unv: 0.3, c: 62, sd: 15, glideSec: 0.16, glideSpread: 2.5 };
+export const P = { jump: -2, sw: -1.5, unv: 0.3, c: 62, sd: 15, glideSec: 0.16, glideSpread: 2.5, scoop: 0.6 };
 // 沒有基音峰值的候選打折：基音占總顯著度不到 fr 時，乘上 floor～1
 export const FUND = { floor: 0.25, fr: 0.25 };
 
@@ -176,12 +176,13 @@ export function timeToTick(beats, t) {
   return (lo + (t - beats[lo]) / (beats[hi] - beats[lo])) * TICKS_PER_BEAT;
 }
 
+const SYLL_LAG = 0.03; // 子音的谷底之後，母音（音高）大約 30 毫秒才出來
 const median = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
 
 /** 寫成音符的規則：一格內有音高的比例至少 voiced 才算有音；和附近音符中位數差超過 octFix 半音就移八度；強度低於 weak 的單格音當雜訊 */
 export const NOTE = { voiced: 0.5, octFix: 9, weak: 0.2, wobble: 0 };
 /** 旋律線 → 依拍點量化的音符 */
-export function notesFromTrack({ pitch, strength }, rate, beats, tuning = 0) {
+export function notesFromTrack({ pitch, strength }, rate, beats, tuning = 0, { syllables = null } = {}) {
   const frames = pitch.length;
   const nTicks = beats.length * TICKS_PER_BEAT;
   const ticks = [];
@@ -200,7 +201,8 @@ export function notesFromTrack({ pitch, strength }, rate, beats, tuning = 0) {
       if (f >= b - Math.max(1, len / 3)) tail.push(strength[f]);
     }
     let wob = 0; for (let f = Math.max(0, a); f < Math.min(frames, b); f++) wob += small[f];
-    ticks.push({ p: Math.round(median(ps) - tuning), head: Math.max(...head, 0), tail: Math.max(...tail, 0), str: median(st), spread: Math.max(...ps) - Math.min(...ps), wob, nf: ps.length });
+    const endP = median(ps.slice(-2)) - tuning;
+    ticks.push({ p: Math.round(median(ps) - tuning), endP, head: Math.max(...head, 0), tail: Math.max(...tail, 0), str: median(st), spread: Math.max(...ps) - Math.min(...ps), wob, nf: ps.length });
   }
   // 合併成音符：同音高且連續就延長，除非出現明顯的新起音（同音反覆）
   let notes = [];
@@ -209,10 +211,22 @@ export function notesFromTrack({ pitch, strength }, rate, beats, tuning = 0) {
     if (!t) { cur = null; return; }
     const prevT = ticks[k - 1];
     const reattack = prevT && t.head > 1.35 * prevT.tail && t.head > 0.25;
-    if (cur && cur.p === t.p && cur.s + cur.d === k && !reattack) { cur.d++; cur.str = Math.max(cur.str, t.str); cur.wob += t.wob; cur.nf += t.nf; return; }
-    cur = { s: k, d: 1, p: t.p, str: t.str, spread: t.spread, wob: t.wob, nf: t.nf };
+    if (cur && cur.p === t.p && cur.s + cur.d === k && !reattack) { cur.d++; cur.str = Math.max(cur.str, t.str); cur.wob += t.wob; cur.nf += t.nf; cur.endP = t.endP; return; }
+    cur = { s: k, d: 1, p: t.p, str: t.str, spread: t.spread, wob: t.wob, nf: t.nf, endP: t.endP };
     notes.push(cur);
   });
+  // 進音的滑音（不分快慢歌）：休止後的第一個音只有一格、緊接著差 1～2 半音的音，而且這一格的尾巴已經到了下一個音的音高
+  // → 歌手從下面（或上面）滑進下一個音，不是另一個音（晴天「故事的」：C D D → D D）。
+  // 只看休止後的第一個音：一字一音的級進十六分音符前面通常緊接著別的音，不會被誤併。
+  if (P.scoop) {
+    notes = notes.filter((n, i) => {
+      const q = notes[i + 1], prev = notes[i - 1];
+      if (n.d !== 1 || !q || q.s !== n.s + 1 || (prev && prev.s + prev.d >= n.s)) return true;
+      const step = Math.abs(q.p - n.p);
+      if (step < 1 || step > 2 || Math.abs(n.endP - q.p) > P.scoop) return true;
+      q.s = n.s; q.d += 1; return false;
+    });
+  }
   // 一格的滑音：和相鄰音只差 1～2 半音且緊貼，併入前一個音
   const tickSec = (beats.length > 1 ? (beats[beats.length - 1] - beats[0]) / (beats.length - 1) : 0.5) / TICKS_PER_BEAT;
   if (tickSec < P.glideSec) {
@@ -230,6 +244,17 @@ export function notesFromTrack({ pitch, strength }, rate, beats, tuning = 0) {
       if (p && !p.dead && p.s + p.d === n.s && p.p === n.p && n.d === 1) { p.d += n.d; n.dead = true; return false; }
       return true;
     });
+  }
+  // 同一個音高唱了兩個字（例如「童年」都唱 D）：在字的開頭切開
+  if (syllables) {
+    for (const t of syllables) {
+      const k = Math.round(timeToTick(beats, t + SYLL_LAG));
+      const i = notes.findIndex(n => n.s < k && n.s + n.d > k);
+      if (i < 0) continue;
+      const n = notes[i];
+      notes.splice(i + 1, 0, { ...n, s: k, d: n.s + n.d - k });
+      n.d = k - n.s;
+    }
   }
   // 八度錯誤：和附近音符的中位數差超過 9 個半音就移八度
   const ps = notes.map(n => n.p);
@@ -277,7 +302,32 @@ export function extractMelody(feat, beats) {
   if (!feat.salience) return [];
   const frames = feat.salience.length / N_BINS;
   const track = feat.pitchTrack || trackPitch(feat.salience, frames);
-  return notesFromTrack(track, feat.onsetRate, beats, feat.tuning);
+  return notesFromTrack(track, feat.onsetRate, beats, feat.tuning, { syllables: feat.syllables });
+}
+
+/**
+ * 前奏、間奏的樂器旋律：整小節沒有人聲、而且混音裡的主旋律夠突出（中位數 ≥ INST.dom）的小節，
+ * 從混音抓旋律補進去（標 i: 1，貼歌詞時跳過）。不夠突出的小節留空（譜上畫斜線，只看和弦）：
+ * 晴天的前奏分解和弦與間奏只有 0.56～1.27（抓出來的多半是貝斯和和弦音），清楚的旋律約 1.5。
+ */
+export const INST = { dom: 1.4 };
+export function instrumentFill(feat, beats, bars, vocalNotes, music) {
+  const tr = feat.instTrack;
+  if (!tr || !INST.dom) return [];
+  const rate = feat.onsetRate, bpb = bars.length > 1 ? bars[1] - bars[0] : 4;
+  const inst = notesFromTrack(tr, rate, beats, feat.tuning);
+  const out = [];
+  bars.forEach((b0, i) => {
+    const b1 = i + 1 < bars.length ? bars[i + 1] : Math.min(beats.length, b0 + bpb);
+    if (b1 <= b0 || (music && !music[Math.min(music.length - 1, b0)])) return;
+    const s0 = b0 * TICKS_PER_BEAT, s1 = b1 * TICKS_PER_BEAT;
+    if (vocalNotes.some(n => n.s < s1 && n.s + n.d > s0)) return;
+    const a = Math.max(0, Math.round(beats[b0] * rate)), e = Math.min(tr.pitch.length, Math.round((beats[b1] ?? beats[beats.length - 1]) * rate));
+    const ds = []; for (let t = a; t < e; t++) if (tr.pitch[t]) ds.push(tr.dom[t]);
+    if (ds.length < (e - a) * 0.5 || median(ds) < INST.dom) return;
+    for (const n of inst) if (n.s >= s0 && n.s < s1) out.push({ ...n, d: Math.min(n.d, s1 - n.s), i: 1 });
+  });
+  return out;
 }
 
 /** 拍點改變後，依時間把音符搬到新的格子上 */
