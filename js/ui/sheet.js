@@ -13,6 +13,9 @@ import { keyLabel, keyLabelZh } from '../theory/notes.js';
 import { entitlement } from '../entitlement.js';
 import { sheetHooks } from './sheet-hooks.js';
 
+// 電腦或平板橫放、畫面夠寬：用寬版排版
+const wideMQ = window.matchMedia('(min-width: 1100px) and (orientation: landscape)');
+
 export async function renderSheet(project, packedFeatures) {
   const ed = new Editor(project, packedFeatures);
   const state = { mode: 'edit', playingBar: null, loop: null, abStep: 0 };
@@ -51,9 +54,13 @@ export async function renderSheet(project, packedFeatures) {
   );
 
   const head = h('div', { class: 'song-head' });
-  const sheetWrap = h('div');
+  const sheetWrap = h('div', { class: 'sheet-main' });
+  // 電腦橫式：和弦圖放在右側欄，譜面在左邊用更寬的空間
+  // 側欄放在前面：列印與窄螢幕時和弦圖仍排在譜的上方
+  const side = h('aside', { class: 'sheet-side' });
+  const layout = h('div', { class: 'sheet-layout' }, side, sheetWrap);
   const banner = h('div');
-  const content = h('div', { class: 'content' }, banner, head, sheetWrap);
+  const content = h('div', { class: 'content' }, banner, head, layout);
   const bottom = h('div');
   const el = h('div', { class: 'screen' }, topbar, toolbar, content, bottom);
   let barEls = new Map();
@@ -116,8 +123,12 @@ export async function renderSheet(project, packedFeatures) {
   function render() {
     renderToolbar();
     renderHead();
-    const width = content.clientWidth ? content.clientWidth - 32 : Math.min(window.innerWidth, 980) - 32;
     const view = currentView();
+    const summary = entitlement.paid && view !== 'piano' ? summaryBlock(ed) : null;
+    const useSide = !!summary && wideMQ.matches;
+    layout.classList.toggle('has-side', useSide);
+    const width = sheetWrap.clientWidth
+      || (content.clientWidth ? content.clientWidth - 32 : Math.min(window.innerWidth, wideMQ.matches ? 1440 : 980) - 32) - (useSide ? 316 : 0);
     const opts = {
       width,
       loop: state.loop,
@@ -145,7 +156,8 @@ export async function renderSheet(project, packedFeatures) {
     else r = renderLeadSheet(ed, getSettings(), opts);
     barEls = r.barEls;
     ctx.barEls = barEls;
-    sheetWrap.replaceChildren(...[entitlement.paid && view !== 'piano' ? summaryBlock(ed) : null, r.el].filter(Boolean));
+    sheetWrap.replaceChildren(...[useSide ? null : summary, r.el].filter(Boolean));
+    side.replaceChildren(...[useSide ? summary : null].filter(Boolean));
     if (state.playingBar != null) barEls.get(state.playingBar)?.classList.add('playing');
   }
   ctx.render = render;
@@ -207,6 +219,17 @@ export async function renderSheet(project, packedFeatures) {
   let lastW = window.innerWidth;
   const onResize = () => { if (Math.abs(window.innerWidth - lastW) > 20) { lastW = window.innerWidth; render(); } };
   window.addEventListener('resize', onResize);
+  // 轉向或視窗跨過寬版門檻時重新排版
+  const onWide = () => { lastW = window.innerWidth; render(); };
+  wideMQ.addEventListener?.('change', onWide);
+  // 工具列黏在上方列正下方：用實際高度，不用寫死的數字（橫放手機、字級放大時高度會變）
+  const topRO = typeof ResizeObserver === 'function'
+    ? new ResizeObserver(() => {
+      el.style.setProperty('--topbar-h', topbar.offsetHeight + 'px');
+      el.style.setProperty('--toolbar-h', toolbar.offsetHeight + 'px');
+    }) : null;
+  topRO?.observe(topbar);
+  topRO?.observe(toolbar);
   const onHide = () => { if (document.visibilityState === 'hidden') flush(); };
   document.addEventListener('visibilitychange', onHide);
 
@@ -220,6 +243,8 @@ export async function renderSheet(project, packedFeatures) {
       flush();
       offSettings();
       window.removeEventListener('resize', onResize);
+      wideMQ.removeEventListener?.('change', onWide);
+      topRO?.disconnect();
       document.removeEventListener('visibilitychange', onHide);
       extra.destroy && extra.destroy();
     },

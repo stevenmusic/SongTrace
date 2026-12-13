@@ -22,6 +22,9 @@
   --g0: #1d4ed8; --g1: #b91c1c; --g2: #047857; --g3: #7c3aed; --g4: #b45309; --g5: #0e7490; --g6: #be185d; --g7: #4d7c0f;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  /* 手機橫放時瀏海在左或右，內容要避開 */
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
   color-scheme: light;
 }
 [data-theme="dark"] {
@@ -64,11 +67,11 @@ a { color: var(--accent); }
 .topbar {
   position: sticky; top: 0; z-index: 20;
   display: flex; align-items: center; gap: 6px;
-  padding: calc(var(--safe-top) + 6px) 10px 6px;
+  padding: calc(var(--safe-top) + 6px) calc(var(--safe-right) + 10px) 6px calc(var(--safe-left) + 10px);
   background: var(--bg); border-bottom: 1px solid var(--line);
 }
 .topbar h1 { flex: 1; margin: 0; font-size: 19px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.content { flex: 1; padding: 16px; max-width: 980px; width: 100%; margin: 0 auto; }
+.content { flex: 1; padding: 16px max(16px, calc(var(--safe-right) + 8px)) 16px max(16px, calc(var(--safe-left) + 8px)); max-width: 980px; width: 100%; margin: 0 auto; }
 .center-col { max-width: 560px; margin: 0 auto; }
 
 /* ---------- 按鈕 ---------- */
@@ -129,13 +132,13 @@ a { color: var(--accent); }
 /* ---------- 譜面 ---------- */
 .toolbar {
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
-  padding: 8px 10px; background: var(--bg); border-bottom: 1px solid var(--line);
-  position: sticky; top: calc(var(--safe-top) + 65px); z-index: 15;
+  padding: 8px calc(var(--safe-right) + 10px) 8px calc(var(--safe-left) + 10px); background: var(--bg); border-bottom: 1px solid var(--line);
+  position: sticky; top: var(--topbar-h, calc(var(--safe-top) + 65px)); z-index: 15;
 }
 .toolbar .spacer { flex: 1; }
 /* 手機：工具列一行、可左右滑，不要佔掉半個畫面 */
-@media (max-width: 700px) {
-  .toolbar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; gap: 6px; padding: 6px 8px; }
+@media (max-width: 700px), (orientation: landscape) and (max-height: 520px) {
+  .toolbar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; gap: 6px; padding: 6px calc(var(--safe-right) + 8px) 6px calc(var(--safe-left) + 8px); }
   .toolbar::-webkit-scrollbar { display: none; }
   .toolbar .seg { flex: 0 0 auto; }
   .toolbar .seg button { min-width: 44px; padding: 0 10px; min-height: 44px; }
@@ -192,7 +195,7 @@ a { color: var(--accent); }
 /* ---------- 播放列 ---------- */
 .player {
   position: sticky; bottom: 0; z-index: 25; background: var(--surface); border-top: 1px solid var(--line);
-  padding: 8px 10px calc(var(--safe-bottom) + 8px);
+  padding: 8px calc(var(--safe-right) + 10px) calc(var(--safe-bottom) + 8px) calc(var(--safe-left) + 10px);
   display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center;
 }
 .player .time { font-variant-numeric: tabular-nums; min-width: 92px; text-align: center; color: var(--text-2); font-size: 15px; }
@@ -411,3 +414,58 @@ input.text, textarea.text {
 .piano-controls .seg button { min-width: 72px; }
 .piano-controls p { margin: 0; }
 .piano-controls .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+/* ================= 各種裝置的版面 ================= */
+
+/* 手機橫放：高度很矮，上方列、工具列、播放列都縮小，工具列跟著譜一起捲走，留空間給譜 */
+@media (orientation: landscape) and (max-height: 520px) {
+  .topbar { padding-top: calc(var(--safe-top) + 2px); padding-bottom: 2px; }
+  .topbar h1 { font-size: 17px; }
+  .topbar .icon-btn { height: 42px; min-width: 42px; }
+  .toolbar { position: static; }
+  .toolbar .seg button { min-height: 38px; }
+  .content { padding-top: 8px; }
+  .song-head { margin: 0 0 8px; }
+  .song-head .info { font-size: 15px; gap: 10px; }
+  .legend { margin: 4px 0 8px; font-size: 13px; }
+  .player { flex-wrap: nowrap; padding-top: 4px; padding-bottom: calc(var(--safe-bottom) + 4px); gap: 8px; }
+  .play-btn { width: 44px; height: 44px; font-size: 22px; }
+  .chip-btn { min-height: 38px; }
+  .panel { max-height: 94vh; }
+  .panel.half { max-height: 66vh; }
+}
+
+/* 電腦、平板橫放：譜面用更寬的空間，和弦圖放右側欄，捲動時一直看得到 */
+@media (min-width: 1100px) and (orientation: landscape) {
+  .content { max-width: 1440px; padding-left: max(28px, calc(var(--safe-left) + 12px)); padding-right: max(28px, calc(var(--safe-right) + 12px)); }
+  .toolbar { flex-wrap: nowrap; padding-left: 28px; padding-right: 28px; }
+  .topbar { padding-left: 18px; padding-right: 18px; }
+  .sheet-layout.has-side { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+  .sheet-layout.has-side > .sheet-main { grid-column: 1; grid-row: 1; }
+  .sheet-layout.has-side > .sheet-side { grid-column: 2; grid-row: 1; }
+  .sheet-side:empty { display: none; }
+  .sheet-side {
+    position: sticky; top: calc(var(--topbar-h, 65px) + var(--toolbar-h, 62px) + 12px);
+    max-height: calc(100vh - var(--topbar-h, 65px) - var(--toolbar-h, 62px) - 110px); overflow-y: auto;
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px;
+  }
+  .sheet-side .summary-block { margin: 0; }
+  .player { gap: 10px; }
+}
+
+/* 寬螢幕（電腦、iPad）：面板改成畫面中間的對話框，不必從最底下拉上來 */
+@media (min-width: 900px) and (min-height: 600px) {
+  .panel:not(.half) {
+    top: 50%; bottom: auto; translate: 0 -50%;
+    max-width: 640px; max-height: 80vh; border-radius: 20px;
+    padding-bottom: 20px;
+  }
+  .panel:not(.half) .grip { display: none; }
+  .panel.half { max-width: 760px; border-radius: 20px 20px 0 0; }
+  .center-col { max-width: 720px; }
+}
+
+@media print {
+  .sheet-layout { display: block !important; }
+  .sheet-side { position: static !important; max-height: none !important; overflow: visible !important; border: 0 !important; padding: 0 !important; background: none !important; }
+}
