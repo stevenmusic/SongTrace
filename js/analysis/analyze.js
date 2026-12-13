@@ -6,6 +6,7 @@ import { beatFeatures, decodeChords, suppressMelody } from './chords.js';
 import { detectMeter, makeBars } from './meter.js';
 import { detectKey, keyScores, withLengths } from './key.js';
 import { pcOf } from '../theory/notes.js';
+import { chordTones, isNC } from '../theory/chord.js';
 import { detectSections } from './segments.js';
 import { extractMelody } from './melody.js';
 
@@ -27,9 +28,11 @@ export function analyzeSignal(signal, sr, onProgress = () => {}, { melody = fals
   onProgress({ stage: '辨識和弦', progress: 0.88 });
   const chords = decodeChords(bf, { bars, beatsPerBar });
   onProgress({ stage: '判斷調性與段落', progress: 0.93 });
-  const { key } = detectKey(withLengths(chords, bf.length), bf);
+  // 調性用含人聲的半音特徵
+  const keyBf = feat.trebleRaw ? beatFeatures({ ...feat, treble: feat.trebleRaw }, times) : bf;
+  const { key } = detectKey(withLengths(chords, bf.length), keyBf);
   const sections = detectSections({ bf, bars, chords, key, beatsPerBar });
-  detectModulations(sections, bars, withLengths(chords, bf.length), bf, key);
+  detectModulations(sections, bars, withLengths(chords, bf.length), keyBf, key);
   onProgress({ stage: '完成', progress: 1 });
   return {
     doc: { beats: times, bpm, beatsPerBar, bars, chords, key, sections, melody: mel },
@@ -66,6 +69,21 @@ export function detectModulations(sections, bars, events, bf, songKey) {
     const relative = (best.mode !== songKey.mode) && ((best.tonic - songPc + 12) % 12 === (best.mode === 'minor' ? 9 : 3));
     if (best.tonic === songPc && best.mode === songKey.mode) continue;
     if (relative || best.score - song.score < 0.12) continue;
+    // 真的轉調一定會出現原調以外的和弦（段落結尾停在屬和弦不算）
+    if (outsideShare(events, a, b, songPc, songKey.mode) < 0.15) continue;
     sec.key = detectKey(events, bf, a, b).key;
   }
+}
+
+/** 段落中「有原調音階以外的音」的和弦占幾成（以拍數計） */
+function outsideShare(events, from, to, tonic, mode) {
+  const scale = (mode === 'minor' ? [0, 2, 3, 5, 7, 8, 10, 11] : [0, 2, 4, 5, 7, 9, 11]).map(i => (tonic + i) % 12);
+  let all = 0, out = 0;
+  for (const e of events) {
+    const s = Math.max(e.b, from), t = Math.min(e.b + e.len, to);
+    if (t <= s || isNC(e)) continue;
+    all += t - s;
+    if (chordTones(e).some(pc => !scale.includes(pc))) out += t - s;
+  }
+  return all ? out / all : 0;
 }

@@ -128,6 +128,7 @@ export function computeFeatures(signal, sr, onProgress = () => {}, { melody = fa
   const nB = 8192, hopB = 2048;
   const framesB = Math.ceil(signal.length / hopB);
   const treble = new Float32Array(framesB * 12);
+  const trebleRaw = new Float32Array(framesB * 12); // 含人聲（判斷調性用：旋律是調性的重要線索）
   const bass = new Float32Array(framesB * 12);
   const rms = new Float32Array(framesB);
   // 預先算好每個頻率格對應的音高與權重
@@ -157,14 +158,14 @@ export function computeFeatures(signal, sr, onProgress = () => {}, { melody = fa
       // 只取頻譜峰值，減少雜訊與漏損
       if (mag[k] < mag[k - 1] || mag[k] < mag[k + 1]) continue;
       const p = mag[k] * mag[k] * m.w;
-      if (m.isTreble && !(notch && notch[k])) treble[t + m.pc] += p;
+      if (m.isTreble) { trebleRaw[t + m.pc] += p; if (!(notch && notch[k])) treble[t + m.pc] += p; }
       if (m.isBass) bass[t + m.pc] += p * m.bw;
     }
   }, p => onProgress(0.45 + 0.55 * p));
 
   return {
     onset, lowOnset, onsetRate: sr / hopA, salience: melody && sal ? sal.data : null, pitchTrack: melody ? track : null,
-    treble, bass, rms, chromaRate: sr / hopB,
+    treble, trebleRaw, bass, rms, chromaRate: sr / hopB,
     tuning, duration: signal.length / sr,
   };
 }
