@@ -46,3 +46,13 @@
 | `synth.mjs` / `synth-ref.mjs` | 產生合成歌曲與答案（沒有版權問題） |
 | `run-node.mjs` | 開發用，在電腦上執行：`node tests/run-node.mjs` |
 | `cases/` | 正確答案（MusicXML）與清單 |
+
+## 擬真基準測試（需要電腦）
+
+```
+node tests/bench.mjs          # 8 首擬真合成曲（鼓、吉他刷弦、人聲抖音、殘響）
+node tests/bench.mjs 103 105  # 只跑指定的曲子
+```
+
+改辨識演算法前後各跑一次，比較和弦、根音、旋律命中率與休止誤判。
+目前：和弦約 92%、根音約 94%、旋律約 93.5%、休止誤判約 3%。
