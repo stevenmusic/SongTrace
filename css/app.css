@@ -394,3 +394,5 @@ input.text, textarea.text {
   .dg-card { border-color: #999; }
   .dg-alt { display: none; }
 }
+/* 小節開頭的連結線（接前一小節）：短一點，不要伸進時間欄 */
+.jp-body > .jp-group:first-child > .jp-note.tie:first-child::before { left: -6px; width: 50%; }

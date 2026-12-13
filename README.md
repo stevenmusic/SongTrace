@@ -10,19 +10,29 @@
 - 點小節修改和弦（拍位、根音、種類、轉位、AI 候選）；AI 沒把握的和弦用黃色標示
 - 拖拉第一拍與小節線處理弱起，和弦自動重新對齊（手動改過的保留）
 - 段落自動辨識（Intro／Verse／Chorus…），改一段副歌，其他副歌一起更新
-- 英文和弦／級數一鍵切換（C/E → I/3）、一鍵轉調（依五度圈拼寫）、中途轉調、小調 vi／i 系統
+- 和弦三種顯示：英文（C/E）、級數（1/3，或羅馬數字 I/3）、兩者一起；延伸音 G7(b9,#11,13)
+- 一鍵轉調（依五度圈拼寫）、中途轉調、小調 vi／i 系統
 - 點小節從那裡播放原曲、A-B 循環、慢速播放（不變調）
 - 每個修改都能復原，也能回到 AI 最初的結果
 - 匯出 MusicXML（MuseScore 可開）與 PDF
 - 作品自動存在手機上（IndexedDB）
-- 免費版：前 60 秒、不能匯出；付費版（Gumroad 月費）：完整功能
+- 免費版：前 60 秒、只有和弦、不能匯出；付費版（Gumroad 月費）：完整功能
+
+## 付費版功能（原本規劃在 v2、v3，已提前完成）
+
+- 人聲旋律辨識（自製演算法：諧波加總 + Viterbi 音高追蹤），也用旋律改善和弦辨識
+- 簡譜：1=調、高低音點、底線、附點、延長線、連結線、和弦在上、歌詞在下、每行時間；播放時跟著亮
+- 五線譜（OpenSheetMusicDisplay 繪製）
+- 點音符修改音高、長度、歌詞；貼上整首歌詞自動一字一音
+- 吉他／烏克麗麗／曼陀林和弦圖（自製指法產生器）、曲首和弦總表、移調夾建議
+- MusicXML 匯出含旋律、歌詞；PDF 可印簡譜、五線譜或和弦譜
 
 ## 檔案結構
 
 ```
 index.html, css/, sw.js, manifest.webmanifest   PWA 外殼
 js/analysis/     分析演算法（全部自製，無第三方套件）
-js/theory/       樂理：拼寫、級數、轉調
+js/theory/       樂理：拼寫、級數、轉調、簡譜、和弦指法
 js/model/        作品資料、復原紀錄、本機存檔
 js/ui/           畫面
 js/export/       MusicXML、PDF
@@ -34,20 +44,23 @@ tests/           和弦命中率測試（tests/run.html 可在 iPad 執行）
 
 ## 套件與授權
 
-v1 沒有使用任何第三方套件，全部是自己寫的程式或瀏覽器內建功能（Web Audio、IndexedDB、WebCrypto），所以可以放心收費。
+分析、簡譜、和弦圖全部是自己寫的程式或瀏覽器內建功能（Web Audio、IndexedDB、WebCrypto）。
 
-之後版本預計使用：
-- v2：Spotify Basic Pitch（Apache-2.0）、TensorFlow.js（Apache-2.0）、VexFlow（MIT）
-- 避免使用：Essentia.js（AGPL）、SoundTouchJS（LGPL）、Rubber Band（GPL）、madmom 的模型（CC BY-NC-SA）
+唯一的第三方套件：
+- OpenSheetMusicDisplay 3.0.0（BSD-3-Clause，可商用）：五線譜繪製，切到「五線」時才從 jsDelivr CDN 載入，之後離線快取
 
-## 預留給之後的版本
+刻意避免：Essentia.js（AGPL）、SoundTouchJS（LGPL）、Rubber Band（GPL）、madmom 的模型（CC BY-NC-SA）。
+之後若要更準的旋律辨識，可考慮 Spotify Basic Pitch（Apache-2.0）。
 
-`doc.melody`（v2 人聲旋律）、`doc.arrangements`（v3 伴奏與和弦圖）已在資料結構中預留。
+## 資料結構
+
+`doc.melody`：`[{ s, d, p, l }]`（開始格、長度格、MIDI 音高、歌詞；一格 = 十六分音符）
+`doc.arrangements`：移調夾、和弦圖選的按法；之後的鋼琴伴奏也放這裡
 
 ## 開發者測試（需要電腦）
 
 ```
-node tests/run-node.mjs           # 樂理單元測試 + 合成歌曲命中率
+node tests/run-node.mjs           # 樂理單元測試 + 合成歌曲的和弦／旋律命中率
 node license/worker.test.mjs      # 授權 Worker
 node license/mtk-license.test.mjs # 前端授權模組 + Worker 整合
 ```

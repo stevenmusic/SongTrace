@@ -88,7 +88,7 @@ export async function renderSheet(project, packedFeatures) {
       ),
       h('div', { class: 'legend' }, h('span', null, h('span', { class: 'chip' }), ' AI 沒把握的和弦'),
         h('span', null, state.mode === 'edit'
-          ? (currentView() === 'chords' ? '點小節可以修改和弦' : '點音符可以修改旋律與歌詞')
+          ? (currentView() === 'chords' ? '點小節可以修改和弦' : currentView() === 'jianpu' ? '點音符改旋律與歌詞，點上方和弦改和弦' : '五線譜只供檢視；修改請切到簡譜或和弦')
           : (currentView() === 'chords' ? '點小節從那裡播放' : '點音符從那裡播放'))),
     );
     banner.replaceChildren(...[project.preview && h('div', { class: 'banner no-print' },
@@ -128,6 +128,10 @@ export async function renderSheet(project, packedFeatures) {
         } else sheetHooks.onPlayBar?.(ctx, bar, beat);
       },
       onSection: sec => sheetHooks.openSectionMenu?.(ctx, sec),
+      onChord: (bar, beat) => {
+        if (state.mode === 'edit' && !state.abStep) openChordEditor(ed, bar, beat);
+        else sheetHooks.onPlayBar?.(ctx, bar, beat);
+      },
       onNote: (note, piece) => {
         if (state.mode === 'edit' && !state.abStep) sheetHooks.openNoteEditor?.(ctx, note, piece);
         else sheetHooks.onPlayTick?.(ctx, piece.s);
@@ -140,7 +144,7 @@ export async function renderSheet(project, packedFeatures) {
     else r = renderLeadSheet(ed, getSettings(), opts);
     barEls = r.barEls;
     ctx.barEls = barEls;
-    sheetWrap.replaceChildren(...[summaryBlock(ed), r.el].filter(Boolean));
+    sheetWrap.replaceChildren(...[entitlement.paid ? summaryBlock(ed) : null, r.el].filter(Boolean));
     if (state.playingBar != null) barEls.get(state.playingBar)?.classList.add('playing');
   }
   ctx.render = render;
@@ -152,7 +156,10 @@ export async function renderSheet(project, packedFeatures) {
       ['🔠', '和弦字級大小', () => openPanel(close => h('div', null, h('h3', null, '和弦字級'), chordSizeControl(),
         h('div', { class: 'row end' }, h('button', { class: 'btn primary', onclick: close }, '完成'))))],
       ['📏', '調整第一拍與小節線', () => sheetHooks.openAlign?.(ctx)],
-      ['🎸', '和弦圖與移調夾', () => openDiagrams(ctx)],
+      ['🎸', '和弦圖與移調夾', () => {
+        if (!entitlement.paid) { toast('和弦圖是付費功能'); sheetHooks.openPaywall?.(); return; }
+        openDiagrams(ctx);
+      }],
       ['🎤', '貼上歌詞', () => sheetHooks.openLyrics?.(ctx)],
       entitlement.paid ? ['🎵', '重新辨識旋律', async () => {
         if (await confirmDialog('重新辨識旋律？目前的旋律修改會被取代（和弦不受影響，之後可以按「復原」找回）。', { ok: '重新辨識' })) sheetHooks.redoMelody?.(ctx);

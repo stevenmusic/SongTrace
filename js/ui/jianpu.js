@@ -22,7 +22,7 @@ export function jianpuBarsPerRow(width, bpb, size) {
  * 繪製簡譜。回傳 { el, barEls, noteEls: [{ s, e, el }] }
  * handlers: onNote(note, piece), onBar(barIndex, beat), onSection(sec)
  */
-export function renderJianpu(ed, settings, { width, onNote, onBar, onSection, loop }) {
+export function renderJianpu(ed, settings, { width, onNote, onBar, onChord, onSection, loop }) {
   const doc = ed.doc;
   const melody = (doc.melody || []).slice().sort((x, y) => x.s - y.s);
   const barEls = new Map();
@@ -64,10 +64,18 @@ export function renderJianpu(ed, settings, { width, onNote, onBar, onSection, lo
         h('span', { class: 'jp-time' }, fmtTime(ed.beatTime(rowBars[0].start))));
       for (const bar of rowBars) {
         const el = renderJpBar(ed, bar, key, ref, tonic, settings, melody, noteEls, onNote, loop, bar === rowBars[0]);
+        // 點上方的和弦列：改和弦（點的位置決定第幾拍）
+        const chordRow = el.querySelector('.jp-chords');
+        chordRow.addEventListener('click', ev => {
+          ev.stopPropagation();
+          const x = (ev.clientX - chordRow.getBoundingClientRect().left) / chordRow.clientWidth;
+          const beat = Math.min(bar.end - 1, bar.start + Math.max(0, Math.floor(x * (bar.end - bar.start))));
+          (onChord || onBar)?.(bar.index, beat);
+        });
         el.style.flexGrow = Math.max(1, bar.end - bar.start);
         el.addEventListener('click', ev => {
           if (ev.target.closest('.jp-note[data-s]')) return;
-          const x = ev.offsetX / el.clientWidth;
+          const x = (ev.clientX - el.getBoundingClientRect().left) / el.clientWidth;
           const beat = Math.min(bar.end - 1, bar.start + Math.floor(x * (bar.end - bar.start)));
           onBar && onBar(bar.index, beat);
         });
