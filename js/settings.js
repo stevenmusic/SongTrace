@@ -5,7 +5,8 @@ const DEFAULTS = {
   chordSize: 26,         // 和弦字級（px），最小 20
   notation: 'letter',    // letter（英文和弦）| roman（級數）| both（級數＋英文）
   numeralStyle: 'number', // number（1 2m7 b7）| roman（I ii7 bVII）
-  minorSystem: 'vi',     // vi：小調用關係大調的級數；i：小調主和弦記為 i
+  minorSystem: 'vi',
+  view: 'chords',        // chords（和弦譜）| jianpu（簡譜）| staff（五線譜）     // vi：小調用關係大調的級數；i：小調主和弦記為 i
 };
 
 let cache = null;

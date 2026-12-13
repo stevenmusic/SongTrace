@@ -5,6 +5,7 @@ import { Editor } from '../model/project.js';
 import { store } from '../model/store.js';
 import { getSettings, setSetting, onSettingsChange } from '../settings.js';
 import { renderLeadSheet } from './leadsheet.js';
+import { renderJianpu } from './jianpu.js';
 import { openChordEditor } from './chord-editor.js';
 import { openSettings, chordSizeControl } from './settings-panel.js';
 import { keyLabel, keyLabelZh } from '../theory/notes.js';
@@ -33,9 +34,11 @@ export async function renderSheet(project, packedFeatures) {
 
   // ---------- 工具列 ----------
   const notationSeg = h('div', { class: 'seg' });
+  const viewSeg = h('div', { class: 'seg view-seg' });
   const modeSeg = h('div', { class: 'seg' });
   const transLabel = h('span', { style: { fontWeight: 700, minWidth: '64px', textAlign: 'center' } });
   const toolbar = h('div', { class: 'toolbar' },
+    viewSeg,
     notationSeg,
     h('div', { class: 'seg' },
       h('button', { 'aria-label': '降半音', onclick: () => ed.transpose(-1) }, '♭ −'),
@@ -59,6 +62,9 @@ export async function renderSheet(project, packedFeatures) {
     const one = s.numeralStyle === 'roman' ? 'I' : '1';
     notationSeg.replaceChildren(...[['letter', 'C'], ['roman', one], ['both', one + '+C']].map(([v, t]) =>
       h('button', { class: s.notation === v ? 'on' : '', 'aria-label': { letter: '英文和弦', roman: '級數', both: '級數加英文' }[v], onclick: () => setSetting('notation', v) }, t)));
+    const view = currentView();
+    viewSeg.replaceChildren(...[['chords', '和弦'], ['jianpu', '簡譜'], ['staff', '五線']].map(([v, t]) =>
+      h('button', { class: view === v ? 'on' : '', onclick: () => pickView(v) }, t)));
     modeSeg.replaceChildren(
       h('button', { class: state.mode === 'play' ? 'on' : '', onclick: () => { state.mode = 'play'; renderToolbar(); } }, '▶ 聆聽'),
       h('button', { class: state.mode === 'edit' ? 'on' : '', onclick: () => { state.mode = 'edit'; renderToolbar(); } }, '✎ 編輯'),
@@ -80,7 +86,9 @@ export async function renderSheet(project, packedFeatures) {
         d.transpose ? h('span', null, `已轉調 ${d.transpose > 0 ? '+' : ''}${d.transpose}`) : null,
       ),
       h('div', { class: 'legend' }, h('span', null, h('span', { class: 'chip' }), ' AI 沒把握的和弦'),
-        h('span', null, state.mode === 'edit' ? '點小節可以修改和弦' : '點小節從那裡播放')),
+        h('span', null, state.mode === 'edit'
+          ? (currentView() === 'chords' ? '點小節可以修改和弦' : '點音符可以修改旋律與歌詞')
+          : (currentView() === 'chords' ? '點小節從那裡播放' : '點音符從那裡播放'))),
     );
     banner.replaceChildren(...[project.preview && h('div', { class: 'banner no-print' },
       h('div', { class: 'grow' }, '免費版只分析前 60 秒。', entitlement.paid ? '你已是付費會員，可以重新分析整首歌。' : '升級即可分析整首歌、匯出 MusicXML 與 PDF。'),
@@ -90,19 +98,45 @@ export async function renderSheet(project, packedFeatures) {
     )].filter(Boolean));
   }
 
+  // 簡譜與五線譜需要旋律，屬於付費功能
+  function currentView() {
+    const v = getSettings().view || 'chords';
+    return v !== 'chords' && !entitlement.paid ? 'chords' : v;
+  }
+  function pickView(v) {
+    if (v !== 'chords' && !entitlement.paid) {
+      toast('簡譜與五線譜是付費功能');
+      sheetHooks.openPaywall?.();
+      return;
+    }
+    setSetting('view', v);
+  }
+
   function render() {
     renderToolbar();
     renderHead();
     const width = content.clientWidth ? content.clientWidth - 32 : Math.min(window.innerWidth, 980) - 32;
-    const r = renderLeadSheet(ed, getSettings(), {
+    const view = currentView();
+    const opts = {
       width,
       loop: state.loop,
       onBar: (bar, beat) => {
-        if (state.mode === 'edit' && !state.abStep) openChordEditor(ed, bar, beat);
-        else sheetHooks.onPlayBar?.(ctx, bar, beat);
+        if (state.mode === 'edit' && !state.abStep) {
+          if (view === 'chords') openChordEditor(ed, bar, beat);
+          else sheetHooks.editMelodyAt?.(ctx, bar, beat);
+        } else sheetHooks.onPlayBar?.(ctx, bar, beat);
       },
       onSection: sec => sheetHooks.openSectionMenu?.(ctx, sec),
-    });
+      onNote: (note, piece) => {
+        if (state.mode === 'edit' && !state.abStep) sheetHooks.openNoteEditor?.(ctx, note, piece);
+        else sheetHooks.onPlayTick?.(ctx, piece.s);
+      },
+    };
+    ctx.noteEls = null;
+    let r;
+    if (view === 'jianpu') { r = renderJianpu(ed, getSettings(), opts); ctx.noteEls = r.noteEls; }
+    else if (view === 'staff' && sheetHooks.renderStaff) r = sheetHooks.renderStaff(ctx, opts);
+    else r = renderLeadSheet(ed, getSettings(), opts);
     barEls = r.barEls;
     ctx.barEls = barEls;
     sheetWrap.replaceChildren(r.el);

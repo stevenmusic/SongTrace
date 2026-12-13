@@ -9,6 +9,7 @@ import { toMusicXML } from '../export/musicxml.js';
 import { shareFile, safeName } from '../export/share.js';
 import { entitlement } from '../entitlement.js';
 import { getSettings } from '../settings.js';
+import { timeToTick, tickTime } from '../analysis/melody.js';
 
 const RATES = [1, 0.85, 0.75, 0.6, 0.5];
 
@@ -95,6 +96,7 @@ sheetHooks.mount = (ctx, { bottom }) => {
       let bar = -1;
       for (let k = 0; k < bars.length && bars[k] <= beat; k++) bar = k;
       if (t < ed.doc.beats[0]) bar = null;
+      highlightNote(t);
       if (bar !== lastBar) {
         ctx.barEls?.get(lastBar)?.classList.remove('playing');
         const el = ctx.barEls?.get(bar);
@@ -109,6 +111,24 @@ sheetHooks.mount = (ctx, { bottom }) => {
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
+  }
+
+  // 簡譜：目前唱到的音符
+  let nowEl = null;
+  function highlightNote(t) {
+    const list = ctx.noteEls;
+    let found = null;
+    if (list && list.length) {
+      const k = timeToTick(ed.doc.beats, t);
+      let lo = 0, hi = list.length - 1;
+      while (lo <= hi) { const m = (lo + hi) >> 1; if (list[m].s <= k) { found = list[m]; lo = m + 1; } else hi = m - 1; }
+      if (found && k >= found.e) found = null;
+    }
+    const el = found ? found.el : null;
+    if (el === nowEl) return;
+    nowEl?.classList.remove('now');
+    el?.classList.add('now');
+    nowEl = el;
   }
 
   function cycleRate() {
@@ -143,6 +163,7 @@ sheetHooks.mount = (ctx, { bottom }) => {
     }
     player.playFrom(barStartTime(bar));
   };
+  sheetHooks.onPlayTick = (c, tick) => { player?.playFrom(tickTime(ed.doc.beats, tick)); };
 
   return {
     destroy() {
