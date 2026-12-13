@@ -1,5 +1,5 @@
 // 首頁：上傳音檔、作品列表
-import { h, toast, confirmDialog, fmtDate, fmtTime } from './dom.js';
+import { h, toast, errMsg, confirmDialog, fmtDate, fmtTime } from './dom.js';
 import { store } from '../model/store.js';
 import { openSettings } from './settings-panel.js';
 import { flow } from '../flow.js';
@@ -31,7 +31,7 @@ export async function renderHome() {
 
   async function refresh() {
     let items = [];
-    try { items = await store.listProjects(); } catch (e) { toast('無法讀取作品：' + e.message); }
+    try { items = await store.listProjects(); } catch (e) { toast('無法讀取作品：' + errMsg(e)); }
     if (!items.length) {
       list.replaceChildren(h('li', { class: 'empty', style: { justifyContent: 'center' } }, '還沒有作品。上傳一首歌開始吧！'));
       return;

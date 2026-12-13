@@ -63,7 +63,7 @@ export function renderStaff(ctx, { width, xml = null }) {
   }).catch(err => {
     console.error(err);
     cache = { key: '', el: null };
-    status.textContent = err.message || '五線譜繪製失敗';
+    status.textContent = err?.message || '五線譜繪製失敗';
   });
   return { el, barEls };
 }

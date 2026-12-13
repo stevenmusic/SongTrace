@@ -1,6 +1,6 @@
 // 作品流程：新增（解碼 → 分析）、開啟、重新分析
 import { go, nav } from './app.js';
-import { h, toast } from './ui/dom.js';
+import { h, toast, errMsg } from './ui/dom.js';
 import { store, newId } from './model/store.js';
 import { decodeToMono, videoToAudio } from './audio/decode.js';
 import { isVideoFile } from './import/link.js';
@@ -46,7 +46,7 @@ export const flow = {
     } catch (e) {
       await store.deleteProject(id).catch(() => {});
       nav.home();
-      toast(e.message || '無法讀取這個檔案', 5000);
+      toast(errMsg(e, '無法讀取這個檔案'), 6000);
     }
   },
 
@@ -128,7 +128,7 @@ async function analyzeProject(project, blob, { melodyOnly = false } = {}) {
       worker.onmessage = async e => {
         const m = e.data;
         if (m.type === 'progress') set(0.05 + 0.95 * m.progress, m.stage + '…');
-        else if (m.type === 'error') { worker.terminate(); toast('分析失敗：' + m.message, 4000); done(false); }
+        else if (m.type === 'error') { worker.terminate(); toast('分析失敗：' + errMsg(m.message), 5000); done(false); }
         else if (m.type === 'done') {
           worker.terminate();
           const { doc, features } = m.result;
@@ -144,16 +144,21 @@ async function analyzeProject(project, blob, { melodyOnly = false } = {}) {
             original: JSON.parse(JSON.stringify(doc)),
             history: { undo: [], redo: [] },
           };
-          await store.putFeatures(project.id, features);
-          await store.putProject(full);
-          done(true);
+          try {
+            await store.putFeatures(project.id, features);
+            await store.putProject(full);
+            done(true);
+          } catch (err) {
+            toast(errMsg(err, '儲存失敗'), 6000);
+            done(false);
+          }
         }
       };
-      worker.onerror = e => { toast('分析失敗：' + (e.message || '未知錯誤'), 4000); done(false); };
+      worker.onerror = e => { e?.preventDefault?.(); toast('分析失敗：' + errMsg(e), 5000); done(false); };
       // 傳遞所有權，不複製記憶體
       worker.postMessage({ signal, sampleRate, options: { melody: entitlement.paid || melodyOnly } }, [signal.buffer]);
     } catch (e) {
-      toast(e.message || '分析失敗', 4000);
+      toast(errMsg(e, '分析失敗'), 5000);
       done(false);
     }
   })();

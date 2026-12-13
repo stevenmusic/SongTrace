@@ -31,6 +31,13 @@ function append(el, children) {
 }
 
 let toastTimer;
+/** 錯誤物件可能是 null 或不是 Error（Safari 常見），一律轉成看得懂的文字 */
+export function errMsg(e, fallback = '未知錯誤') {
+  if (e == null) return fallback;
+  if (typeof e === 'string') return e || fallback;
+  return e.message || e.name || String(e) || fallback;
+}
+
 export function toast(msg, ms = 2200) {
   const t = document.getElementById('toast');
   t.textContent = msg;

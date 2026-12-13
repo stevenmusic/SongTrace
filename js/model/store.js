@@ -14,7 +14,7 @@ function db() {
         if (!d.objectStoreNames.contains('features')) d.createObjectStore('features');
       };
       req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
+      req.onerror = () => reject(req.error || new Error('無法開啟手機的儲存空間'));
       // 另一個分頁還開著舊版時，資料庫會被擋住
       req.onblocked = () => reject(new Error('請關掉其他開著 SongTrace 的分頁，再重新整理'));
     });
@@ -27,14 +27,21 @@ function db() {
 // 手機儲存空間沒回應時不要永遠卡住
 const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('手機的儲存空間沒有回應。請關掉其他開著 SongTrace 的分頁，或重新整理後再試一次')), ms))]);
 
+function storeError(err) {
+  if (err?.name === 'QuotaExceededError') return new Error('手機的儲存空間不足，請刪掉一些舊作品或釋放空間');
+  return new Error('儲存失敗' + (err ? '（' + (err.message || err.name) + '）' : ''));
+}
+
 function tx(store, mode, fn) {
   return withTimeout(db(), 15000).then(d => withTimeout(new Promise((resolve, reject) => {
     const t = d.transaction(store, mode);
     const s = t.objectStore(store);
     const req = fn(s);
+    // Safari 寫入失敗時，錯誤先出現在「請求」上，交易本身的 error 還是 null，所以兩個都要看
+    const fail = () => reject(storeError(req?.error || t.error));
     t.oncomplete = () => resolve(req ? req.result : undefined);
-    t.onerror = () => reject(t.error);
-    t.onabort = () => reject(t.error || new Error('儲存失敗'));
+    t.onerror = fail;
+    t.onabort = fail;
   }), 30000));
 }
 
@@ -48,8 +55,17 @@ export const store = {
   },
   getProject: id => tx('projects', 'readonly', s => s.get(id)),
   putProject: p => tx('projects', 'readwrite', s => s.put(p)),
-  getAudio: id => tx('audio', 'readonly', s => s.get(id)),
-  putAudio: (id, blob) => tx('audio', 'readwrite', s => s.put(blob, id)),
+  /** 回傳 Blob。新版存成 { buf, type }（舊作品可能直接存 Blob） */
+  async getAudio(id) {
+    const v = await tx('audio', 'readonly', s => s.get(id));
+    if (!v || v instanceof Blob) return v;
+    return new Blob([v.buf], { type: v.type || '' });
+  },
+  /** iPhone 的 Safari 把 Blob 存進資料庫常會失敗，所以改存成原始資料 */
+  async putAudio(id, blob) {
+    const buf = await blob.arrayBuffer();
+    return tx('audio', 'readwrite', s => s.put({ buf, type: blob.type || '' }, id));
+  },
   getFeatures: id => tx('features', 'readonly', s => s.get(id)),
   putFeatures: (id, f) => tx('features', 'readwrite', s => s.put(f, id)),
   async deleteProject(id) {
