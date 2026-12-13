@@ -256,6 +256,10 @@ export function notesFromTrack({ pitch, strength }, rate, beats, tuning = 0, { s
       n.d = k - n.s;
     }
   }
+  // 字的開頭落在這個音的開頭（前後一格內）→ 標 y（貼歌詞時：這個音多半是新的字，不是拖腔）
+  if (syllables) for (const n of notes) {
+    if (syllables.some(t => Math.abs(timeToTick(beats, t + SYLL_LAG) - n.s) <= 1)) n.y = 1;
+  }
   // 八度錯誤：和附近音符的中位數差超過 9 個半音就移八度
   const ps = notes.map(n => n.p);
   notes.forEach((n, i) => {
@@ -268,7 +272,7 @@ export function notesFromTrack({ pitch, strength }, rate, beats, tuning = 0, { s
   // 整個音的音高完全沒有晃動 → 多半是伴奏樂器（人聲休息時抓到的鋼琴、吉他）。
   // 預設關閉：MIR-1K 整體 +2%，但抖音輕的歌手（合成測試）旋律 -9%，風險太大
   if (NOTE.wobble) notes = notes.filter(n => !n.nf || n.wob / n.nf >= NOTE.wobble);
-  return notes.map(({ s, d, p }) => ({ s, d, p }));
+  return notes.map(({ s, d, p, y }) => (y ? { s, d, p, y } : { s, d, p }));
 }
 
 /**

@@ -14,6 +14,8 @@
 import { decodeChords, beatFeatures, suppressMelody } from '../analysis/chords.js';
 import { makeBars } from '../analysis/meter.js';
 import { detectSections, sectionId } from '../analysis/segments.js';
+import { applyLyrics, lyricTokens } from './lyrics.js';
+export { lyricTokens };
 import { unpackFeatures, musicFromRanges } from '../analysis/analyze.js';
 import { bpmOf } from '../analysis/beats.js';
 import { remapMelody } from '../analysis/melody.js';
@@ -375,14 +377,11 @@ export class Editor {
     this.commit(doc => { doc.melody = doc.melody.filter(x => x.s !== s); }, { coalesceKey, kind: 'melody' });
     this._bf = null;
   }
-  /** 貼上歌詞：中日韓文一字一音，英文一個單字一音，依序分配到音符上 */
+  /** 貼上歌詞：一行對一句、拖腔不重複放字、前奏間奏的樂器音不放字（見 lyrics.js） */
   setLyrics(text) {
     this.commit(doc => {
       doc.lyrics = text;
-      const tokens = lyricTokens(text);
-      doc.melody.sort((a, b) => a.s - b.s).forEach((n, i) => {
-        if (i < tokens.length) n.l = tokens[i]; else delete n.l;
-      });
+      doc.melody = applyLyrics(text, doc.melody.sort((a, b) => a.s - b.s));
     }, { kind: 'melody' });
   }
 
@@ -438,9 +437,6 @@ export class Editor {
 }
 
 /** 歌詞切成「一個音一個字」 */
-export function lyricTokens(text) {
-  return String(text || '').match(/[\u3400-\u9fff\uf900-\ufaff\u3040-\u30ff\uac00-\ud7af]|[A-Za-z0-9\u00c0-\u024f'’]+(?:-(?=[A-Za-z]))?/g) || [];
-}
 
 /** 改過的音 n 若和其他音重疊，縮短或移除其他音；並限制在曲子範圍內 */
 function fitMelody(doc, n, maxTick) {

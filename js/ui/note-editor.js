@@ -133,7 +133,7 @@ export function openLyricsPanel(ctx) {
   area.value = ed.doc.lyrics || '';
   openPanel(close => h('div', null,
     h('h3', null, '貼上歌詞'),
-    h('p', { class: 'muted small' }, '中文、日文、韓文一個字對一個音；英文一個單字對一個音（rock-and-roll 這種用連字號分開的算多個音）。空白、換行和標點會略過。分配完可以在簡譜上點音符逐字修正。'),
+    h('p', { class: 'muted small' }, '請保留原本的分行：每一行歌詞會對到一句旋律（休止後開始的那一段）。一個字唱好幾個音（拖腔）時只放在第一個音；前奏、間奏的樂器旋律不放字；[副歌]、作詞作曲這類的行會略過。程式不會聽字，只決定每個字放在哪個音上，放錯的地方在簡譜上點音符修正。'),
     area,
     h('div', { class: 'row end' },
       h('button', { class: 'btn', onclick: close }, '取消'),

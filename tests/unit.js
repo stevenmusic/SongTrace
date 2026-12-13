@@ -2,6 +2,7 @@
 import { spellPc, keyFifths, defaultKey, relativeMajor, transposeKey } from '../js/theory/notes.js';
 import { chordParts, romanParts, numeralParts, chordText, sameChord, romanKey } from '../js/theory/chord.js';
 import { Editor, lyricTokens } from '../js/model/project.js';
+import { applyLyrics } from '../js/model/lyrics.js';
 import { jianpuNote, chooseTonicMidi, barPieces } from '../js/theory/jianpu.js';
 import { remapMelody, notesFromTrack } from '../js/analysis/melody.js';
 import { voicings, capoSuggestions } from '../js/theory/fretboard.js';
@@ -113,6 +114,19 @@ export const unitTests = [
     eq(notes.map(n => `${n.p}:${n.s}+${n.d}`).join(' '), '60:0+4 62:4+4');
   }],
   ['歌詞：中文一字一音、英文一字一音', () => eq(lyricTokens('我愛你, hello world！').join('|'), '我|愛|你|hello|world')],
+  ['歌詞對齊：一行對一句、拖腔不放字、樂器音不放字、略過段落標示', () => {
+    // 前奏樂器 2 音 | 第一句：天(拖腔 2 音) 空 | 休止 | 第二句：很 藍
+    const mel = [{ s: 0, d: 2, p: 72, i: 1 }, { s: 2, d: 2, p: 74, i: 1 },
+      { s: 8, d: 2, p: 60 }, { s: 10, d: 2, p: 62 }, { s: 12, d: 2, p: 64, y: 1 },
+      { s: 20, d: 2, p: 65 }, { s: 22, d: 2, p: 67, y: 1 }];
+    const out = applyLyrics('[主歌]\n天空\n很藍\n', mel);
+    eq(out.map(n => n.l || '·').join(''), '··天·空很藍');
+  }],
+  ['歌詞對齊：同音高的兩個字被當成一個長音時，切開放兩個字', () => {
+    const mel = [{ s: 0, d: 2, p: 60 }, { s: 2, d: 4, p: 62 }, { s: 6, d: 1, p: 64, y: 1 }, { s: 12, d: 2, p: 60 }];
+    const out = applyLyrics('一二三四\n五', mel);
+    eq(out.map(n => `${n.s}${n.l || '·'}`).join(' '), '0一 2二 4三 6四 12五');
+  }],
   ['旋律編輯：改長度會蓋掉後面的音、可復原；貼歌詞', () => {
     const ed = demoEditor();
     ed.doc.melody = [{ s: 0, d: 4, p: 60 }, { s: 4, d: 4, p: 62 }, { s: 8, d: 4, p: 64 }];
