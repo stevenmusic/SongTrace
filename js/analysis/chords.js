@@ -143,7 +143,28 @@ export function emissionScores(bf) {
  */
 /** 換和弦的代價：小節第一拍最便宜、第三拍其次、第二四拍（弱拍）最貴 */
 export const TRANS = { none: 2.2, bar: 1.4, strong: 2.4, weak: 4.5 };
-export function viterbi(S, { barPos = () => null, beatsPerBar = 4, fixed = null } = {}) {
+/**
+ * 低音換了 → 比較容易換和弦（一小節 3 拍 + 1 拍，例如 G 三拍接 D/F# 一拍）。
+ * 這拍最強的低音和上一拍不同、上一拍的低音已經不響，而且新低音不是目前和弦的音（G 和弦裡沒有 F#），
+ * 換到「含新低音、不含舊低音」的和弦，代價減 cut。低音在同一個和弦裡走（根音→三音→五音）不算。
+ */
+export const BASS_CUE = { cut: 3, drop: 0.75 };
+const TONE_MASK = STATES.map(({ root, q }) => QUALITIES[q].iv.reduce((m, iv) => m | (1 << ((root + iv) % 12)), 0));
+export function bassCues(bf) {
+  const top = bf.map(b => { let t = 0; for (let p = 1; p < 12; p++) if (b.bass[p] > b.bass[t]) t = p; return b.bass[t] > 0 ? t : -1; });
+  return bf.map((b, i) => {
+    if (!i || top[i] < 0 || top[i - 1] < 0 || top[i] === top[i - 1]) return null;
+    const now = top[i], prev = top[i - 1];
+    if (b.bass[prev] > BASS_CUE.drop * b.bass[now]) return null; // 上一拍的低音還在響（分解和弦、經過音）
+    const ok = new Uint8Array(N_STATE + 1);
+    STATES.forEach(({ root, q }, k) => {
+      const tones = QUALITIES[q].iv.slice(0, 3).map(iv => (root + iv) % 12);
+      if (tones.includes(now) && !(TONE_MASK[k] >> prev & 1)) ok[k] = 1;
+    });
+    return { now, ok };
+  });
+}
+export function viterbi(S, { barPos = () => null, beatsPerBar = 4, fixed = null, cues = null } = {}) {
   const n = S.length, K = N_STATE + 1;
   if (!n) return [];
   const beta = 9;
@@ -157,8 +178,10 @@ export function viterbi(S, { barPos = () => null, beatsPerBar = 4, fixed = null 
     let bestK = 0;
     for (let k = 1; k < K; k++) if (delta[k] > delta[bestK]) bestK = k;
     const bp = new Int16Array(K);
+    const c = cues && cues[i];
+    const cue = c && bestK < N_STATE && !(TONE_MASK[bestK] >> c.now & 1) ? c.ok : null; // 新低音不在目前的和弦裡
     for (let k = 0; k < K; k++) {
-      const stay = delta[k], move = delta[bestK] - pen;
+      const stay = delta[k], move = delta[bestK] - (cue && cue[k] && pos !== 0 ? Math.max(0, pen - BASS_CUE.cut) : pen);
       if (stay >= move || bestK === k) { next[k] = stay; bp[k] = k; }
       else { next[k] = move; bp[k] = bestK; }
       next[k] += beta * S[i][k];
@@ -291,7 +314,8 @@ export function decodeChords(bf, { bars = null, beatsPerBar = 4, fixedEvents = [
     for (let i = 0; i < (bars[0] || 0); i++) pos[i] = (beatsPerBar - (bars[0] - i) % beatsPerBar) % beatsPerBar;
     barPos = i => pos[i];
   }
-  if (!fixedEvents.length) return pathToEvents(viterbi(S, { barPos, beatsPerBar }), S, bf);
+  const cues = bassCues(bf);
+  if (!fixedEvents.length) return pathToEvents(viterbi(S, { barPos, beatsPerBar, cues }), S, bf);
 
   // 有固定的和弦：把被固定和弦覆蓋的拍子切開，其餘段落各自解碼
   const covered = new Array(bf.length).fill(false);
@@ -304,7 +328,7 @@ export function decodeChords(bf, { bars = null, beatsPerBar = 4, fixedEvents = [
     let j = i;
     while (j < bf.length && !covered[j]) j++;
     const subS = S.slice(i, j), subBf = bf.slice(i, j);
-    const path = viterbi(subS, { barPos: k => barPos(i + k), beatsPerBar });
+    const path = viterbi(subS, { barPos: k => barPos(i + k), beatsPerBar, cues: cues.slice(i, j) });
     for (const ev of pathToEvents(path, subS, subBf)) events.push({ ...ev, b: ev.b + i });
     i = j;
   }
