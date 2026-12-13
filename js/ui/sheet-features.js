@@ -5,6 +5,7 @@ import { store } from '../model/store.js';
 import { Player } from '../audio/player.js';
 import { openAlign } from './align.js';
 import { renderStaff } from './staff.js';
+import { openNoteEditor, openLyricsPanel } from './note-editor.js';
 import { openSectionMenu, openKeyPicker } from './section-menu.js';
 import { toMusicXML } from '../export/musicxml.js';
 import { shareFile, safeName } from '../export/share.js';
@@ -16,6 +17,16 @@ const RATES = [1, 0.85, 0.75, 0.6, 0.5];
 
 sheetHooks.openAlign = ctx => openAlign(ctx);
 sheetHooks.renderStaff = (ctx, opts) => renderStaff(ctx, opts);
+sheetHooks.openNoteEditor = (ctx, note, piece) => openNoteEditor(ctx, { s: note ? note.s : piece.s, len: piece.len });
+sheetHooks.editMelodyAt = (ctx, bar, beat) => {
+  const k = beat * 4;
+  const n = ctx.ed.doc.melody.find(x => k >= x.s && k < x.s + x.d);
+  openNoteEditor(ctx, n ? { s: n.s } : { s: k, len: 4 });
+};
+sheetHooks.openLyrics = ctx => {
+  if (!entitlement.paid) { toast('歌詞是付費功能'); sheetHooks.openPaywall?.(); return; }
+  openLyricsPanel(ctx);
+};
 sheetHooks.openSectionMenu = (ctx, sec) => openSectionMenu(ctx, sec);
 sheetHooks.openKeyPicker = ctx => openKeyPicker({
   title: '全曲的調', current: ctx.ed.doc.key,

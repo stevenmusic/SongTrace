@@ -32,6 +32,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 
 sheetHooks.openPaywall = openPaywall;
 sheetHooks.reanalyze = ctx => flow.reanalyze(ctx.project.id);
+sheetHooks.redoMelody = ctx => flow.redoMelody(ctx.ed.toProject());
 flow.settingsExtra = close => licenseSection(close);
 sheetHooks.settingsExtra = flow.settingsExtra;
 flow.licenseBanner = () => entitlement.paid ? null : h('div', { class: 'banner' },

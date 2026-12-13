@@ -302,6 +302,43 @@ export class Editor {
   }
   setSongKey(key) { this.commit(doc => { doc.key = key; }); }
 
+  // ---------- 旋律與歌詞 ----------
+  /** 修改第 s 格開始的音：patch 可含 p、d、l。變長時會蓋掉後面重疊的音 */
+  setNote(s, patch, { coalesceKey } = {}) {
+    this.commit(doc => {
+      const n = doc.melody.find(x => x.s === s);
+      if (!n) return;
+      Object.assign(n, patch);
+      if (n.l === '' || n.l == null) delete n.l;
+      fitMelody(doc, n, this.nBeats * 4);
+    }, { coalesceKey, kind: 'melody' });
+    this._bf = null;
+  }
+  /** 在第 s 格放一個新的音（例如原本是休止符的地方） */
+  insertNote(s, d, p, { coalesceKey } = {}) {
+    this.commit(doc => {
+      doc.melody = doc.melody.filter(x => x.s !== s);
+      const n = { s, d, p };
+      doc.melody.push(n);
+      fitMelody(doc, n, this.nBeats * 4);
+    }, { coalesceKey, kind: 'melody' });
+    this._bf = null;
+  }
+  deleteNote(s, { coalesceKey } = {}) {
+    this.commit(doc => { doc.melody = doc.melody.filter(x => x.s !== s); }, { coalesceKey, kind: 'melody' });
+    this._bf = null;
+  }
+  /** 貼上歌詞：中日韓文一字一音，英文一個單字一音，依序分配到音符上 */
+  setLyrics(text) {
+    this.commit(doc => {
+      doc.lyrics = text;
+      const tokens = lyricTokens(text);
+      doc.melody.sort((a, b) => a.s - b.s).forEach((n, i) => {
+        if (i < tokens.length) n.l = tokens[i]; else delete n.l;
+      });
+    }, { kind: 'melody' });
+  }
+
   // ---------- 段落 ----------
   updateSection(id, patch) {
     this.commit(doc => {
@@ -340,6 +377,22 @@ export class Editor {
       updatedAt: Date.now(),
     };
   }
+}
+
+/** 歌詞切成「一個音一個字」 */
+export function lyricTokens(text) {
+  return String(text || '').match(/[\u3400-\u9fff\uf900-\ufaff\u3040-\u30ff\uac00-\ud7af]|[A-Za-z0-9\u00c0-\u024f'’]+(?:-(?=[A-Za-z]))?/g) || [];
+}
+
+/** 改過的音 n 若和其他音重疊，縮短或移除其他音；並限制在曲子範圍內 */
+function fitMelody(doc, n, maxTick) {
+  n.d = Math.max(1, Math.min(n.d, maxTick - n.s));
+  doc.melody = doc.melody.filter(x => {
+    if (x === n) return true;
+    if (x.s >= n.s && x.s < n.s + n.d) return false;      // 被蓋掉
+    if (x.s < n.s && x.s + x.d > n.s) x.d = n.s - x.s;     // 前一個音縮短
+    return true;
+  }).sort((a, b) => a.s - b.s);
 }
 
 /** 把和弦放在第 b 拍 */

@@ -1,7 +1,9 @@
 // 樂理與編輯功能的單元測試（瀏覽器的 tests/run.html 與 Node 都會跑）
 import { spellPc, keyFifths, defaultKey, relativeMajor, transposeKey } from '../js/theory/notes.js';
-import { chordParts, romanParts, numeralParts, chordText, sameChord } from '../js/theory/chord.js';
-import { Editor } from '../js/model/project.js';
+import { chordParts, romanParts, numeralParts, chordText, sameChord, romanKey } from '../js/theory/chord.js';
+import { Editor, lyricTokens } from '../js/model/project.js';
+import { jianpuNote, chooseTonicMidi, barPieces } from '../js/theory/jianpu.js';
+import { remapMelody, notesFromTrack } from '../js/analysis/melody.js';
 import { toMusicXML } from '../js/export/musicxml.js';
 import { readLeadSheet } from './lib/musicxml-read.js';
 import { scoreBeats } from './lib/score.js';
@@ -45,6 +47,50 @@ export const unitTests = [
     ed.setChord(4, { root: 7, q: '7', bass: null, ext: ['b9'] });
     const xml = toMusicXML(ed, 't');
     if (!xml.includes('<degree-value>9</degree-value><degree-alter>-1</degree-alter>')) throw new Error('沒有 degree');
+  }],
+  ['簡譜：F 調的 A4 是 3、Bb 調的 E4 是 #4、低音加點', () => {
+    const n = jianpuNote(69, K('F'), 65); eq(n.digit + n.acc + n.oct, '3' + '' + 0);
+    const m = jianpuNote(64, K('Bb'), 58); eq(m.acc + m.digit, '#4');
+    eq(jianpuNote(60, K('F'), 65).oct, -1);
+    eq(jianpuNote(77, K('F'), 65).oct, 1);
+    eq(jianpuNote(62, romanKey(K('A', 'minor'), 'vi'), 60).digit, '2'); // A 小調以關係大調 C 為 1
+  }],
+  ['簡譜：主音八度選在最少加點的位置', () => {
+    const mel = [62, 64, 65, 67, 69, 71, 72].map((p, i) => ({ s: i * 2, d: 2, p }));
+    eq(chooseTonicMidi(mel, K('C')), 60);
+  }],
+  ['簡譜：切成拍內底線分組、附點、延長線、連結線', () => {
+    // 小節 0–16 格：附點四分(6) + 八分(2) + 二分(8)
+    const p = barPieces([{ s: 0, d: 6, p: 60 }, { s: 6, d: 2, p: 62 }, { s: 8, d: 8, p: 64 }], 0, 16);
+    eq(p.map(x => `${x.len}${x.dot ? '.' : ''}u${x.u}${x.dashes ? '-' + x.dashes : ''}`).join(' '), '6.u0 2u1 8u0-1');
+    // 跨拍的音拆開並加連結線；休止補齊
+    const q = barPieces([{ s: 2, d: 4, p: 60 }], 0, 8);
+    eq(q.map(x => `${x.p ?? 0}:${x.len}${x.tie ? 't' : ''}`).join(' '), '0:2 60:2 60:2t 0:2');
+  }],
+  ['旋律：拍點加倍後依時間搬到新格子', () => {
+    const old = [0, 1, 2, 3], nb = [0, 0.5, 1, 1.5, 2, 2.5, 3];
+    const m = remapMelody([{ s: 4, d: 4, p: 60 }], old, nb);
+    eq(m[0].s + ',' + m[0].d, '8,8');
+  }],
+  ['旋律：音高軌跡量化成音符，同音反覆可分開', () => {
+    const rate = 40, beats = [0, 0.5, 1, 1.5, 2];
+    const pitch = new Float32Array(80), strength = new Float32Array(80);
+    for (let f = 0; f < 80; f++) { pitch[f] = f < 20 ? 60 : f < 40 ? 62 : 0; strength[f] = 1; }
+    const notes = notesFromTrack({ pitch, strength }, rate, beats, 0);
+    eq(notes.map(n => `${n.p}:${n.s}+${n.d}`).join(' '), '60:0+4 62:4+4');
+  }],
+  ['歌詞：中文一字一音、英文一字一音', () => eq(lyricTokens('我愛你, hello world！').join('|'), '我|愛|你|hello|world')],
+  ['旋律編輯：改長度會蓋掉後面的音、可復原；貼歌詞', () => {
+    const ed = demoEditor();
+    ed.doc.melody = [{ s: 0, d: 4, p: 60 }, { s: 4, d: 4, p: 62 }, { s: 8, d: 4, p: 64 }];
+    ed.setNote(0, { d: 6 });
+    eq(ed.doc.melody.map(n => n.s).join(','), '0,8');
+    ed.undo(); eq(ed.doc.melody.length, 3);
+    ed.setLyrics('一二三四');
+    eq(ed.doc.melody.map(n => n.l).join(''), '一二三');
+    ed.transpose(2); eq(ed.doc.melody[0].p, 62);
+    ed.transpose(4); ed.transpose(1); // +7 → 繞成 -5
+    eq(ed.doc.melody[0].p, 55);
   }],
   ['調號升降數', () => { eq(keyFifths(K('Eb')), -3); eq(keyFifths(K('C#', 'minor')), 4); eq(keyFifths(K('F#')), 6); }],
   ['Ebm 的關係大調是 Gb', () => eq(relativeMajor(K('Eb', 'minor')).tonic, 'Gb')],

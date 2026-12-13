@@ -5,6 +5,8 @@ import { store, newId } from './model/store.js';
 import { decodeToMono } from './audio/decode.js';
 import { entitlement } from './entitlement.js';
 import { renderSheet } from './ui/sheet.js';
+import { remapMelody } from './analysis/melody.js';
+import { lyricTokens } from './model/project.js';
 
 export const flow = {
   settingsExtra: null,
@@ -37,6 +39,27 @@ export const flow = {
     flow.openProject(id);
   },
 
+  /** 只重新辨識旋律（和弦、小節線等修改都保留；可以復原） */
+  async redoMelody(project) {
+    await store.putProject(project);
+    const blob = await store.getAudio(project.id);
+    if (!blob) return toast('找不到原始音檔');
+    const result = await analyzeProject(project, blob, { melodyOnly: true });
+    if (result) {
+      const p = await store.getProject(project.id);
+      const undo = p.history?.undo || [];
+      undo.push(JSON.stringify(p.doc));
+      p.history = { undo: undo.slice(-30), redo: [] };
+      p.doc.melody = remapMelody(result.melody || [], result.beats, p.doc.beats);
+      const tokens = lyricTokens(p.doc.lyrics);
+      p.doc.melody.forEach((n, i) => { if (i < tokens.length) n.l = tokens[i]; });
+      p.updatedAt = Date.now();
+      await store.putProject(p);
+      toast(`已重新辨識旋律（${p.doc.melody.length} 個音）`);
+    }
+    flow.openProject(project.id);
+  },
+
   async openProject(id) {
     const [p, feat] = await Promise.all([store.getProject(id), store.getFeatures(id)]);
     if (!p || !p.doc) return toast('找不到這個作品');
@@ -45,7 +68,7 @@ export const flow = {
 };
 
 /** 顯示進度畫面並分析；成功回傳 true */
-async function analyzeProject(project, blob) {
+async function analyzeProject(project, blob, { melodyOnly = false } = {}) {
   let cancelled = false, worker = null;
   const bar = h('div');
   const pct = h('div', { class: 'pct' }, '0%');
@@ -54,7 +77,7 @@ async function analyzeProject(project, blob) {
     el: h('div', { class: 'screen' },
       h('div', { class: 'topbar' }, h('h1', null, project.name)),
       h('div', { class: 'content' }, h('div', { class: 'center-col progress-wrap' },
-        h('h2', null, '分析中'),
+        h('h2', null, melodyOnly ? '辨識旋律中' : '分析中'),
         stage,
         h('div', { class: 'bar' }, bar),
         pct,
@@ -88,6 +111,7 @@ async function analyzeProject(project, blob) {
         else if (m.type === 'done') {
           worker.terminate();
           const { doc, features } = m.result;
+          if (melodyOnly) { done(doc); return; }
           const now = Date.now();
           const full = {
             ...project,
@@ -106,7 +130,7 @@ async function analyzeProject(project, blob) {
       };
       worker.onerror = e => { toast('分析失敗：' + (e.message || '未知錯誤'), 4000); done(false); };
       // 傳遞所有權，不複製記憶體
-      worker.postMessage({ signal, sampleRate, options: { melody: entitlement.paid } }, [signal.buffer]);
+      worker.postMessage({ signal, sampleRate, options: { melody: entitlement.paid || melodyOnly } }, [signal.buffer]);
     } catch (e) {
       toast(e.message || '分析失敗', 4000);
       done(false);

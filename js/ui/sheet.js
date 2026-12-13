@@ -151,6 +151,10 @@ export async function renderSheet(project, packedFeatures) {
       ['🔠', '和弦字級大小', () => openPanel(close => h('div', null, h('h3', null, '和弦字級'), chordSizeControl(),
         h('div', { class: 'row end' }, h('button', { class: 'btn primary', onclick: close }, '完成'))))],
       ['📏', '調整第一拍與小節線', () => sheetHooks.openAlign?.(ctx)],
+      ['🎤', '貼上歌詞', () => sheetHooks.openLyrics?.(ctx)],
+      entitlement.paid ? ['🎵', '重新辨識旋律', async () => {
+        if (await confirmDialog('重新辨識旋律？目前的旋律修改會被取代（和弦不受影響，之後可以按「復原」找回）。', { ok: '重新辨識' })) sheetHooks.redoMelody?.(ctx);
+      }] : null,
       ['🎼', '匯出 MusicXML', () => sheetHooks.exportMusicXML?.(ctx)],
       ['📄', '匯出 PDF（列印）', () => sheetHooks.exportPDF?.(ctx)],
       ['✏️', '重新命名', () => rename()],
@@ -161,7 +165,7 @@ export async function renderSheet(project, packedFeatures) {
     ];
     openPanel(close => h('div', null,
       h('h3', null, '更多'),
-      h('ul', { class: 'menu-list' }, items.map(([ic, label, fn]) => h('li', null,
+      h('ul', { class: 'menu-list' }, items.filter(Boolean).map(([ic, label, fn]) => h('li', null,
         h('button', { onclick: () => { close(); fn(); } }, h('span', { class: 'ic' }, ic), label)))),
     ));
   }

@@ -40,10 +40,10 @@ export function toast(msg, ms = 2200) {
 }
 
 /** 從底部滑出的面板。回傳 close() */
-export function openPanel(build, { onClose } = {}) {
+export function openPanel(build, { onClose, cls = '' } = {}) {
   const layer = document.getElementById('sheet-layer');
-  const backdrop = h('div', { class: 'backdrop' });
-  const panel = h('div', { class: 'panel', role: 'dialog', 'aria-modal': 'true' }, h('div', { class: 'grip' }));
+  const backdrop = h('div', { class: 'backdrop' + (cls ? ' ' + cls : '') });
+  const panel = h('div', { class: 'panel' + (cls ? ' ' + cls : ''), role: 'dialog', 'aria-modal': 'true' }, h('div', { class: 'grip' }));
   let closed = false;
   const close = () => {
     if (closed) return;
