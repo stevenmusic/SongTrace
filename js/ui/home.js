@@ -12,13 +12,14 @@ export async function renderHome() {
   const fileInput = h('input', { type: 'file', accept: ACCEPT, class: 'hidden' });
   fileInput.addEventListener('change', () => {
     const f = fileInput.files[0];
-    fileInput.value = '';
     if (!f) return;
     if (!/\.(mp3|m4a|wav|aac)$/i.test(f.name) && !/^audio\//.test(f.type) && !isVideoFile(f)) {
-      toast('只支援 mp3、m4a、wav 音檔，或 mov、mp4 影片');
+      fileInput.value = '';
+      toast('只支援 mp3、m4a、wav 音檔，或 mov、mp4 影片', 4000);
       return;
     }
-    flow.newProject(f);
+    // 讀完檔案才清掉選取：iPhone 先清掉的話，有時候檔案就讀不到了
+    flow.newProject(f).finally(() => { fileInput.value = ''; });
   });
 
   const list = h('ul', { class: 'list' });

@@ -18,9 +18,17 @@ export const flow = {
     const id = newId();
     const name = givenName || file.name.replace(/\.[^.]+$/, '') || '未命名';
     try {
-      // 影片（螢幕錄影）先轉成只有聲音的檔案，只存聲音
-      let audioBlob = file;
-      if (isVideoFile(file)) {
+      // 選好檔案後馬上換畫面，讓使用者知道有在處理（從 iCloud 下載大檔案可能要幾秒）
+      await go(() => ({ el: h('div', { class: 'screen' },
+        h('div', { class: 'topbar' }, h('h1', null, name)),
+        h('div', { class: 'content' }, h('div', { class: 'center-col progress-wrap' },
+          h('h2', null, '讀取檔案…'),
+          h('div', { class: 'bar' }, h('div', { class: 'indeterminate' }))))) }));
+      let audioBlob;
+      if (!isVideoFile(file)) {
+        // iPhone 的 Safari 直接把「選取的檔案」存進資料庫有時會失敗或卡住，先複製成記憶體裡的資料再存
+        audioBlob = new Blob([await file.arrayBuffer()], { type: file.type || guessType(file.name) });
+      } else {
         await go(() => ({ el: h('div', { class: 'screen' },
           h('div', { class: 'topbar' }, h('h1', null, name)),
           h('div', { class: 'content' }, h('div', { class: 'center-col progress-wrap' },
@@ -37,8 +45,8 @@ export const flow = {
       flow.openProject(id);
     } catch (e) {
       await store.deleteProject(id).catch(() => {});
-      toast(e.message || '無法讀取這個檔案', 3500);
       nav.home();
+      toast(e.message || '無法讀取這個檔案', 5000);
     }
   },
 
@@ -150,4 +158,9 @@ async function analyzeProject(project, blob, { melodyOnly = false } = {}) {
     }
   })();
   return finished;
+}
+
+function guessType(name) {
+  const ext = (name.split('.').pop() || '').toLowerCase();
+  return { mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', mp4: 'video/mp4', mov: 'video/quicktime', m4v: 'video/mp4' }[ext] || '';
 }

@@ -15,6 +15,8 @@ function db() {
       };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
+      // 另一個分頁還開著舊版時，資料庫會被擋住
+      req.onblocked = () => reject(new Error('請關掉其他開著 SongTrace 的分頁，再重新整理'));
     });
     // 要求「持久保存」，降低 iOS 自動清除的機會
     navigator.storage?.persist?.().catch(() => {});
@@ -22,15 +24,18 @@ function db() {
   return dbPromise;
 }
 
+// 手機儲存空間沒回應時不要永遠卡住
+const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('手機的儲存空間沒有回應。請關掉其他開著 SongTrace 的分頁，或重新整理後再試一次')), ms))]);
+
 function tx(store, mode, fn) {
-  return db().then(d => new Promise((resolve, reject) => {
+  return withTimeout(db(), 15000).then(d => withTimeout(new Promise((resolve, reject) => {
     const t = d.transaction(store, mode);
     const s = t.objectStore(store);
     const req = fn(s);
     t.oncomplete = () => resolve(req ? req.result : undefined);
     t.onerror = () => reject(t.error);
     t.onabort = () => reject(t.error || new Error('儲存失敗'));
-  }));
+  }), 30000));
 }
 
 export const store = {

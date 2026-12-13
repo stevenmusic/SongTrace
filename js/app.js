@@ -8,9 +8,14 @@ import { sheetHooks } from './ui/sheet-hooks.js';
 import { flow } from './flow.js';
 import { openLinkImport } from './ui/link-import.js';
 import { entitlement, FREE_SECONDS } from './entitlement.js';
-import { h } from './ui/dom.js';
+import { h, toast } from './ui/dom.js';
 
 applySettings();
+
+// 沒預料到的錯誤也顯示出來，不要讓畫面「沒有任何反應」
+const showError = msg => { try { if (document.getElementById('toast')) toast('發生錯誤：' + msg, 6000); } catch {} };
+window.addEventListener('error', e => { if (e.message) showError(e.message); });
+window.addEventListener('unhandledrejection', e => showError(e.reason?.message || String(e.reason)));
 
 const app = document.getElementById('app');
 let cleanup = null;
