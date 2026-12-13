@@ -151,9 +151,9 @@ export const TRANS = { none: 2.2, bar: 1.4, strong: 2.4, weak: 4.5 };
  *   新低音是它的根音（Em7 → Cadd9，低音 E → C）；
  *   新低音是它的三音或五音（轉位，例如 D/F#），而且它不含上一拍的低音（低音在同一個和弦裡走動不算）。
  *   sus4 的四度不算轉位低音（Gsus4 底下彈 C 多半其實是 C 和弦）。
- * 上一拍最強的兩個低音差不多大（差不到 amb）時，分不出舊低音是哪個，不用這個訊號。
+ * 上一拍最強的兩個低音差不多大（差不到 amb）時，分不出舊低音是哪個：兩個都已經不響才用這個訊號（晴天：第 3 拍 B、G 一樣大，第 4 拍換 F#）。
  */
-export const BASS_CUE = { cut: 3, drop: 0.75, amb: 0.85 };
+export const BASS_CUE = { cut: 3, drop: 0.75, amb: 0.85, both: 1 };
 const TONE_MASK = STATES.map(({ root, q }) => QUALITIES[q].iv.reduce((m, iv) => m | (1 << ((root + iv) % 12)), 0));
 const top2 = v => { let a = 0; for (let p = 1; p < 12; p++) if (v[p] > v[a]) a = p; let b = a ? 0 : 1; for (let p = 0; p < 12; p++) if (p !== a && v[p] > v[b]) b = p; return [a, b]; };
 export function bassCues(bf) {
@@ -162,14 +162,16 @@ export function bassCues(bf) {
     const [now] = top2(b.bass), [prev, prev2] = top2(bf[i - 1].bass);
     const pv = bf[i - 1].bass;
     if (!b.bass[now] || !pv[prev] || now === prev) return null;
-    if (pv[prev2] > BASS_CUE.amb * pv[prev]) return null;             // 上一拍的低音不明確
+    // 上一拍最強的兩個低音差不多大：分不出舊低音是哪個 → 兩個都要已經不響、新低音也不是其中之一，才算換了低音
+    const amb = pv[prev2] > BASS_CUE.amb * pv[prev];
+    if (amb && (!BASS_CUE.both || now === prev2 || b.bass[prev2] > BASS_CUE.drop * b.bass[now])) return null;
     if (b.bass[prev] > BASS_CUE.drop * b.bass[now]) return null;      // 上一拍的低音還在響（分解和弦、經過音）
     const ok = new Uint8Array(N_STATE + 1);
     STATES.forEach(({ root, q }, k) => {
       if (root === now) { ok[k] = 1; return; }
       const iv = QUALITIES[q].iv;
       const inv = [iv[1], iv[2]].filter(x => x === 3 || x === 4 || x === 7).map(x => (root + x) % 12); // 三音、五音（sus 的四度不算）
-      if (inv.includes(now) && !(TONE_MASK[k] >> prev & 1)) ok[k] = 1;
+      if (inv.includes(now) && !(TONE_MASK[k] >> prev & 1) && !(amb && TONE_MASK[k] >> prev2 & 1)) ok[k] = 1;
     });
     return { now, ok };
   });

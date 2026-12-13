@@ -2,7 +2,7 @@
 // 純運算、不碰 DOM，可在 Web Worker 和 Node（測試）中執行。
 import { computeFeatures } from './dsp.js';
 import { detectBeats } from './beats.js';
-import { beatFeatures, decodeChords, suppressMelody, KEY_PRIOR, musicMask } from './chords.js';
+import { beatFeatures, decodeChords, suppressMelody, KEY_PRIOR, musicMask, emissionScores, STATES } from './chords.js';
 import { detectMeter, makeBars } from './meter.js';
 import { detectKey, keyScores, withLengths } from './key.js';
 import { pcOf } from '../theory/notes.js';
@@ -70,6 +70,7 @@ export function analyzeFeatures(feat, onProgress = () => {}, { melody = false } 
     const src = (REPEAT.a && shareRepeats(bf, bars, sections, beatsPerBar)) || bf;
     chords.splice(0, chords.length, ...decodeChords(src, { bars, beatsPerBar, music, keyAt: i => beatKey[i] || { tonic: pcOf(key.tonic), mode: key.mode } }));
   }
+  if (REPEAT.a && REPEAT.mode === 'bars' && REPEAT.names) unifyNames(chords, bf, bars, beatsPerBar);
   onProgress({ stage: '完成', progress: 1 });
   return {
     doc: { beats: times, bpm, beatsPerBar, bars, chords, key, sections, melody: mel, noMusic, musicStart: noMusic.length && noMusic[0][0] <= times[0] ? noMusic[0][1] : 0 },
@@ -157,14 +158,16 @@ function outsideShare(events, from, to, tonic, mode) {
  *   同類小節彼此相似度 85～96%，不同類 50～70%。
  * mode 'sections'：舊做法，只有段落名稱相同、長度也一樣才互相參考。
  */
-export const REPEAT = { a: 0.5, mode: 'bars', sim: 0.85, max: 16, bass: 1 };
+export const REPEAT = { a: 0.5, mode: 'bars', sim: 0.85, max: 16, bass: 1, names: 1, ext: 0.03 };
 export function shareRepeats(bf, bars, sections, beatsPerBar = 4) {
   return REPEAT.mode === 'bars' ? shareSimilarBars(bf, bars, beatsPerBar) : shareSections(bf, bars, sections);
 }
 
-function shareSimilarBars(bf, bars, bpb) {
+/** 每個完整小節（第一拍）→ 相似的其他小節 [[第一拍, 相似度], …]（由高到低，最多 max 個） */
+export function similarBars(bf, bars, bpb) {
   const full = bars.filter((b, k) => b + bpb <= bf.length && (k + 1 >= bars.length || bars[k + 1] - b === bpb));
-  if (full.length < 2) return null;
+  const map = new Map();
+  if (full.length < 2) return map;
   const vec = full.map(b => {
     const v = [];
     for (let i = 0; i < bpb; i++) v.push(...bf[b + i].treble, ...bf[b + i].bass);
@@ -175,8 +178,6 @@ function shareSimilarBars(bf, bars, bpb) {
   const top = a => a.indexOf(Math.max(...a));
   const low = full.map(b => Array.from({ length: bpb }, (_, i) => top(bf[b + i].bass)));
   const need = Math.ceil(REPEAT.bass * bpb - 1e-9);
-  const out = bf.map(x => ({ ...x }));
-  let any = false;
   full.forEach((b, k) => {
     const nb = [];
     full.forEach((c, j) => {
@@ -186,17 +187,104 @@ function shareSimilarBars(bf, bars, bpb) {
       if (d >= REPEAT.sim) nb.push([c, d]);
     });
     if (!nb.length) return;
-    any = true;
     nb.sort((x, y) => y[1] - x[1]); nb.length = Math.min(nb.length, REPEAT.max);
-    const W = nb.reduce((s, x) => s + x[1], 0), w = REPEAT.a;
+    map.set(b, nb);
+  });
+  return map;
+}
+
+function shareSimilarBars(bf, bars, bpb) {
+  const map = similarBars(bf, bars, bpb);
+  if (!map.size) return null;
+  const out = bf.map(x => ({ ...x }));
+  const w = REPEAT.a;
+  for (const [b, nb] of map) {
+    const W = nb.reduce((s, x) => s + x[1], 0);
     for (let i = 0; i < bpb; i++) {
       const tr = new Array(12).fill(0), bs = new Array(12).fill(0);
       for (const [c, d] of nb) for (let p = 0; p < 12; p++) { tr[p] += d / W * bf[c + i].treble[p]; bs[p] += d / W * bf[c + i].bass[p]; }
       const o = bf[b + i];
       out[b + i] = { ...o, treble: o.treble.map((v, p) => (1 - w) * v + w * tr[p]), bass: o.bass.map((v, p) => (1 - w) * v + w * bs[p]) };
     }
-  });
-  return any ? out : null;
+  }
+  return out;
+}
+
+/**
+ * 同一種和弦進行用同一個和弦名稱：Em 和 Em7、C 和 Cadd9／Cmaj7 只差一個延伸音，一小節一小節各自判斷時常常跳來跳去
+ * （晴天前奏沒有人聲，清楚聽得到 Em7、Cadd9；主歌同樣的進行，吉他的 D 比較小聲，各自判斷就變成 Em、C）。
+ * 做法：
+ *   1. 和弦骨架（每個和弦的拍位、根音、大小調）完全一樣的小節算同一組。
+ *      低音：組裡多數寫成轉位（D/F#），而這一小節那幾拍最強的低音也是它，就一起寫成轉位。
+ *   2. 組裡再依「聲音相似」分成幾群；每群把同一個和弦的分數加總、除以拍數。
+ *   3. 只要有一群清楚聽到延伸音（比三和弦平均每拍多 REPEAT.ext 分），整組都用那個名稱；都不清楚就用三和弦。
+ * 不改根音、大小調、拍子；屬七（B7）、掛留、減和弦的名稱不動。
+ */
+const FAMILY = { maj: 'M', maj7: 'M', add9: 'M', min: 'm', m7: 'm' };
+const BASE = { M: 'maj', m: 'min' };
+export function unifyNames(chords, bf, bars, bpb) {
+  const map = similarBars(bf, bars, bpb);
+  if (!map.size) return;
+  const S = emissionScores(bf);
+  const idx = new Map(STATES.map((st, k) => [st.root + ':' + st.q, k]));
+  const sorted = [...chords].sort((x, y) => x.b - y.b);
+  const end = k => (k + 1 < sorted.length ? sorted[k + 1].b : bf.length);
+  // 每個完整小節裡的和弦：[{ e, o（拍位）, L（在這小節裡幾拍） }]
+  // 所有完整小節（沒有相似小節的也算：和弦骨架一樣就同一組）
+  const full = bars.filter((b, k) => b + bpb <= bf.length && (k + 1 >= bars.length || bars[k + 1] - b === bpb));
+  const inBar = new Map();
+  for (const B of full) {
+    const list = [];
+    sorted.forEach((e, k) => { const s = Math.max(e.b, B), t = Math.min(end(k), B + bpb); if (t > s) list.push({ e, o: s - B, L: t - s }); });
+    inBar.set(B, list);
+  }
+  const fam = e => (e.root == null ? 'N' : FAMILY[e.q] || e.q);
+  const skel = B => inBar.get(B).map(({ e, o }) => `${o}:${e.root}:${fam(e)}`).join('|');
+  // 聲音相似的小節連成群（相似關係不一定雙向，當成無向圖）
+  const comp = new Map();
+  const adj = new Map(full.map(B => [B, new Set()]));
+  for (const [B, nb] of map) for (const [c] of nb) if (adj.has(c)) { adj.get(B).add(c); adj.get(c).add(B); }
+  for (const B of full) {
+    if (comp.has(B)) continue;
+    const stack = [B]; comp.set(B, B);
+    while (stack.length) for (const c of adj.get(stack.pop())) if (!comp.has(c) && skel(c) === skel(B)) { comp.set(c, B); stack.push(c); }
+  }
+  const groups = new Map();
+  for (const B of full) { const k = skel(B); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(B); }
+  for (const bs of groups.values()) {
+    if (bs.length < 2) continue; // 只出現一次的進行：維持原本的判斷
+    const n = inBar.get(bs[0]).length;
+    for (let j = 0; j < n; j++) {
+      const { e: e0 } = inBar.get(bs[0])[j];
+      // 轉位：組裡多數寫成同一個低音（D/F#），這一小節自己這幾拍最強的低音也是它 → 一起寫成轉位
+      const cnt = new Map();
+      for (const B of bs) { const x = inBar.get(B)[j].e.bass; cnt.set(x, (cnt.get(x) || 0) + 1); }
+      const [maj, mc] = [...cnt].reduce((a, b) => (b[1] > a[1] ? b : a));
+      if (maj != null && mc * 2 > bs.length) for (const B of bs) {
+        const { e, o, L } = inBar.get(B)[j];
+        if (e.bass === maj) continue;
+        const v = new Array(12).fill(0);
+        for (let i = 0; i < L; i++) for (let p = 0; p < 12; p++) v[p] += bf[B + o + i].bass[p];
+        if (v.indexOf(Math.max(...v)) === maj) e.bass = maj;
+      }
+      const F = FAMILY[e0.q];
+      if (!F) continue;
+      const cands = Object.keys(FAMILY).filter(q => FAMILY[q] === F && idx.has(e0.root + ':' + q));
+      // 每群：每個名稱的平均每拍分數
+      const per = new Map();
+      for (const B of bs) {
+        const { o, L } = inBar.get(B)[j], c = comp.get(B);
+        if (!per.has(c)) per.set(c, { n: 0, tot: Object.fromEntries(cands.map(q => [q, 0])) });
+        const g = per.get(c);
+        for (let i = 0; i < L; i++) { g.n++; for (const q of cands) g.tot[q] += S[B + o + i][idx.get(e0.root + ':' + q)]; }
+      }
+      let best = BASE[F], gain = REPEAT.ext;
+      for (const { n: m, tot } of per.values()) {
+        for (const q of cands) { const d = (tot[q] - tot[BASE[F]]) / m; if (q !== BASE[F] && d > gain) { gain = d; best = q; } }
+      }
+      for (const B of bs) inBar.get(B)[j].e.q = best;
+    }
+  }
 }
 
 function shareSections(bf, bars, sections) {

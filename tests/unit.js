@@ -16,6 +16,7 @@ import { toMidi } from '../js/export/midi.js';
 import { chordTones } from '../js/theory/chord.js';
 import { scoreBeats } from './lib/score.js';
 import { keyScores } from '../js/analysis/key.js';
+import { unifyNames } from '../js/analysis/analyze.js';
 
 const K = (tonic, mode = 'major') => ({ tonic, mode });
 const C = (root, q = 'maj', bass = null) => ({ root, q, bass });
@@ -36,6 +37,32 @@ export const unitTests = [
     const events = junk.map(([root, q], i) => ({ b: i * 8, root, q, bass: null, len: 8 }));
     const best = keyScores(events, bf)[0];
     if (!((best.tonic === 7 && best.mode === 'major') || (best.tonic === 4 && best.mode === 'minor'))) throw new Error('得到 ' + best.tonic + ' ' + best.mode);
+  }],
+  ['和弦名稱：同一種進行用同一個名稱（前奏清楚聽到 Em7 Cadd9，主歌的 D 小聲 → 主歌也寫 Em7 Cadd9）', () => {
+    // 8 小節「Em 兩拍 C 兩拍」：前 2 小節 D 很清楚，後 6 小節 D 很小聲（還有人聲的 A）
+    const make = clear => {
+      const bf = [];
+      for (let bar = 0; bar < 8; bar++) for (let j = 0; j < 4; j++) {
+        const treble = new Array(12).fill(0.05), bass = new Array(12).fill(0.02);
+        const add = (pc, w) => { treble[pc] += w; treble[(pc + 7) % 12] += 0.33 * w; treble[(pc + 4) % 12] += 0.12 * w; }; // 含泛音
+        (j < 2 ? [4, 7, 11] : [0, 4, 7]).forEach(pc => add(pc, 1));
+        add(2, bar < 2 && clear ? 1 : 0.12);
+        if (bar >= 2) { add(9, 1.2); add(5, 1); add(1, 0.6); } // 主歌：人聲的音讓它和前奏聽起來不太像
+        bass[j < 2 ? 4 : 0] = 1;
+        bf.push({ treble, bass, energy: 1 });
+      }
+      return bf;
+    };
+    const bars = [0, 4, 8, 12, 16, 20, 24, 28];
+    const run = clear => {
+      const chords = bars.flatMap((b, k) => [{ b, root: 4, q: k < 2 ? 'm7' : 'min', bass: null }, { b: b + 2, root: 0, q: k < 2 ? 'add9' : 'maj', bass: null }]);
+      unifyNames(chords, make(clear), bars, 4);
+      return chords.map(c => c.q);
+    };
+    const a = run(true);
+    if (a.some((q, i) => q !== (i % 2 ? 'add9' : 'm7'))) throw new Error('清楚的延伸音應該套用到每一小節：' + a.join(' '));
+    const b = run(false);
+    if (b.some((q, i) => q !== (i % 2 ? 'maj' : 'min'))) throw new Error('都聽不清楚應該用三和弦：' + b.join(' '));
   }],
   // 記譜規則：拍子分組（格 = 十六分音符，4/4 一小節 16 格）
   ['記譜：第二拍開始的二分音符要拆成四分＋四分（不跨第三拍）', () => eq(splitTicks(8, 4).join(), '4,4')],
