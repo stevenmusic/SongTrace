@@ -7,7 +7,7 @@ import { remapMelody, notesFromTrack } from '../js/analysis/melody.js';
 import { voicings, capoSuggestions } from '../js/theory/fretboard.js';
 import { parseMediaLink } from '../js/import/link.js';
 import { trimSilence } from '../js/audio/decode.js';
-import { toMusicXML } from '../js/export/musicxml.js';
+import { toMusicXML, splitTicks } from '../js/export/musicxml.js';
 import { readLeadSheet } from './lib/musicxml-read.js';
 import { arrangePiano, pianoSource } from '../js/theory/piano.js';
 import { toPianoXML } from '../js/export/piano-xml.js';
@@ -19,6 +19,15 @@ const K = (tonic, mode = 'major') => ({ tonic, mode });
 const C = (root, q = 'maj', bass = null) => ({ root, q, bass });
 
 export const unitTests = [
+  // 記譜規則：拍子分組（格 = 十六分音符，4/4 一小節 16 格）
+  ['記譜：第二拍開始的二分音符要拆成四分＋四分（不跨第三拍）', () => eq(splitTicks(8, 4).join(), '4,4')],
+  ['記譜：第一拍的附點二分、第三拍的二分可以直接寫', () => { eq(splitTicks(12, 0).join(), '12'); eq(splitTicks(8, 8).join(), '8'); }],
+  ['記譜：第二拍開始到小節結束 → 四分＋二分', () => eq(splitTicks(12, 4).join(), '4,8')],
+  ['記譜：休止符不用附點、不跨第三拍', () => { eq(splitTicks(8, 4, { rest: true }).join(), '4,4'); eq(splitTicks(6, 4, { rest: true }).join(), '4,2'); eq(splitTicks(12, 4, { rest: true }).join(), '4,8'); }],
+  ['記譜：休止符在拍子裡先補到八分位置', () => eq(splitTicks(3, 1, { rest: true }).join(), '1,2')],
+  ['記譜：整小節休止是全休止符，第三拍起的二分休止符', () => { eq(splitTicks(16, 0, { rest: true }).join(), '16'); eq(splitTicks(8, 8, { rest: true }).join(), '8'); }],
+  ['記譜：切分音（後半拍的四分音符）可以跨拍，但不跨第三拍', () => { eq(splitTicks(4, 2).join(), '4'); eq(splitTicks(4, 6).join(), '2,2'); eq(splitTicks(6, 2).join(), '6'); }],
+  ['記譜：3/4 沒有小節中間，第二拍的二分音符直接寫', () => eq(splitTicks(8, 4, { bar: 12 }).join(), '8')],
   ['降 E 大調的 Ab 不寫成 G#', () => eq(chordParts(C(8), K('Eb')).text, 'Ab')],
   ['降 E 大調的 bVII 是 Db', () => eq(chordParts(C(1), K('Eb')).text, 'Db')],
   ['E 大調的 G#m', () => eq(chordParts(C(8, 'min'), K('E')).text, 'G#m')],

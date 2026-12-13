@@ -86,7 +86,7 @@ function staffBody(list, a, b, key, staff, harm) {
       lines.push(harm[hi].xml(off > 0 ? off : 0));
       hi++;
     }
-    const parts = splitTicks(g.e - g.s, g.s - a);
+    const parts = splitTicks(g.e - g.s, g.s - a, { bar: b - a, rest: !g.ps });
     parts.forEach((d, i) => {
       if (!g.ps) { lines.push(`<note><rest/><duration>${d}</duration><voice>${v}</voice>${typeXML(d)}<staff>${staff}</staff></note>`); return; }
       const tieStop = i > 0 || g.tieIn, tieStart = i < parts.length - 1 || g.tieOut;

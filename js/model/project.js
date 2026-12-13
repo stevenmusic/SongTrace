@@ -41,7 +41,12 @@ export function normalizeDoc(doc) {
 /** 匯出用的小節：最後一小節不滿一小節時補休止符到整小節 */
 export function exportBars(ed) {
   const bars = ed.displayBars(), bpb = ed.doc.beatsPerBar, last = bars[bars.length - 1];
-  if (last && !last.pickup && last.end - last.start < bpb) bars[bars.length - 1] = { ...last, end: last.start + bpb };
+  if (last && !last.pickup && last.end - last.start < bpb && bars.length > 1) {
+    // 結尾零頭沒有旋律：不印出來（不然譜最後會多一個空的全休止小節）；有旋律就補休止符到整小節
+    const a = last.start * 4, b = last.end * 4;
+    if (!(ed.doc.melody || []).some(n => n.s >= a && n.s < b)) bars.pop();
+    else bars[bars.length - 1] = { ...last, end: last.start + bpb };
+  }
   return bars;
 }
 

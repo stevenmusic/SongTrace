@@ -90,14 +90,44 @@ export function harmonyXML(c, key, offset = 0) {
 
 const TYPES = { 1: ['16th', 0], 2: ['eighth', 0], 3: ['eighth', 1], 4: ['quarter', 0], 6: ['quarter', 1], 7: ['quarter', 2], 8: ['half', 0], 12: ['half', 1], 14: ['half', 2], 16: ['whole', 0] };
 
-/** 格數拆成標準音符長度（從拍子位置開始，盡量對齊拍點） */
-export function splitTicks(n, startOff = 0) {
+/**
+ * 格數（十六分音符）拆成標準音符長度，依拍子位置對齊（記譜規則）：
+ * - 拍子中間開始的音先補到下一拍
+ * - 偶數拍的小節（2/4、4/4）：不是從小節中間（4/4 第三拍）或第一拍開始的音，不能跨過小節中間，要拆開加連結線
+ *   （例：第二拍開始的二分音符 → 四分音符連結四分音符）
+ * - 休止符：一拍一拍寫，不用附點；只有從第一拍或小節中間開始才合併成二分／全休止符
+ * bar：這一小節的格數（預設 16 = 4/4）
+ */
+export function splitTicks(n, startOff = 0, { bar = 16, rest = false } = {}) {
   const out = [];
+  const half = (bar / 4) % 2 === 0 ? bar / 2 : 0; // 小節中間（奇數拍的小節沒有）
   let off = startOff;
   while (n > 0) {
     let d;
-    if (off % 4 !== 0) d = Math.min(n, 4 - (off % 4));
-    else d = [16, 12, 8, 6, 4, 3, 2, 1].find(x => x <= n);
+    if (off % 4 !== 0) {
+      const toBeat = 4 - (off % 4);
+      d = Math.min(n, toBeat);
+      // 切分音：拍子後半開始的四分音符（或剛好到小節中間的附點四分）可以跨拍，但不跨小節中間
+      if (!rest && off % 4 === 2) {
+        const room = half ? half - (off % half) : bar - off;
+        if (n >= 6 && room === 6) d = 6;
+        else if (n >= 4 && room >= 4) d = 4;
+      }
+      // 休止符在拍子裡：先補到八分音符的位置，不寫附點八分休止符
+      if (rest && off % 2 === 1 && d > 1) d = 1;
+    } else {
+      let lim = n;
+      if (half && off % half !== 0) lim = Math.min(lim, half - (off % half)); // 不跨小節中間
+      if (rest) {
+        // 休止符：整小節、從第一拍／中間開始的二分休止符，其餘一拍一拍
+        if (off === 0 && n >= bar && TYPES[bar]) d = bar;
+        else if (half && off % half === 0 && lim >= half && TYPES[half]) d = half;
+        else d = Math.min(lim, 4);
+        if (d < 4 && d === 3) d = 2;
+      } else {
+        d = [16, 12, 8, 6, 4, 3, 2, 1].find(x => x <= lim);
+      }
+    }
     if (!TYPES[d]) d = [4, 3, 2, 1].find(x => x <= d);
     out.push(d); n -= d; off += d;
   }
@@ -166,7 +196,7 @@ function measureBody(ed, bar, key) {
       lines.push(harmonyXML(ed.chordAt(changes[ci]), key, off > 0 ? off : 0));
       ci++;
     }
-    const parts = splitTicks(seg.e - seg.s, seg.s - a);
+    const parts = splitTicks(seg.e - seg.s, seg.s - a, { bar: b - a, rest: seg.p == null });
     parts.forEach((d, i) => {
       if (seg.p == null) { lines.push(restXML(d)); return; }
       lines.push(noteXML(seg.p, d, key, {
