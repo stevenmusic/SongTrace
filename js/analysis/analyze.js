@@ -157,7 +157,7 @@ function outsideShare(events, from, to, tonic, mode) {
  *   同類小節彼此相似度 85～96%，不同類 50～70%。
  * mode 'sections'：舊做法，只有段落名稱相同、長度也一樣才互相參考。
  */
-export const REPEAT = { a: 0.5, mode: 'bars', sim: 0.85, max: 16 };
+export const REPEAT = { a: 0.5, mode: 'bars', sim: 0.85, max: 16, bass: 1 };
 export function shareRepeats(bf, bars, sections, beatsPerBar = 4) {
   return REPEAT.mode === 'bars' ? shareSimilarBars(bf, bars, beatsPerBar) : shareSections(bf, bars, sections);
 }
@@ -171,12 +171,17 @@ function shareSimilarBars(bf, bars, bpb) {
     const n = Math.hypot(...v) || 1;
     return v.map(x => x / n);
   });
+  // 每拍最強的低音：高音很像但低音不同的小節（例如 Abm 和 B、A 和 C#m）不能互相參考
+  const top = a => a.indexOf(Math.max(...a));
+  const low = full.map(b => Array.from({ length: bpb }, (_, i) => top(bf[b + i].bass)));
+  const need = Math.ceil(REPEAT.bass * bpb - 1e-9);
   const out = bf.map(x => ({ ...x }));
   let any = false;
   full.forEach((b, k) => {
     const nb = [];
     full.forEach((c, j) => {
       if (j === k) return;
+      if (low[k].filter((x, i) => x === low[j][i]).length < need) return;
       let d = 0; for (let x = 0; x < vec[k].length; x++) d += vec[k][x] * vec[j][x];
       if (d >= REPEAT.sim) nb.push([c, d]);
     });
