@@ -73,8 +73,9 @@ function compose(seed) {
  * 產生歌曲。回傳格式和 synth.mjs 的 makeSong 相同：
  * { signal, sr, beats, perBeat, barStarts, sections, beatsPerBar, pickup, notes, meta }
  */
-export function makeRealSong({ seed = 1, vocal = 1, drums = 1, reverb = 0.25, noise = 0.01 } = {}) {
+export function makeRealSong({ seed = 1, vocal = 1, drums = 1, reverb = 0.25, noise = 0.01, bpm = null } = {}) {
   const S = compose(seed);
+  if (bpm) S.bpm = bpm; // 指定速度（測慢歌：速度不能被判成兩倍）
   const r = S.r;
   const bpb = 4;
   const perBeat = [], barStarts = [], sectionsOut = [];

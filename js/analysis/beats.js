@@ -83,6 +83,29 @@ export function trackBeats(o, period, { tightness = 100 } = {}) {
   return trimBeats(beats, local);
 }
 
+export const HALF = { minBpm: 52, ratio: 1.7, side: 1.3, kickRatio: 1.3, minBeats: 32 };
+/**
+ * 檢查是不是半速：每拍附近的「小鼓」（全頻減低頻的起音）與「大鼓」（低頻起音）強度，依拍子位置（除以 4 的餘數）平均。
+ * 小鼓集中在其中一個位置 a（比 a+2 強很多），大鼓在 a+2 比 a 強 → 回傳 a（真正的拍子是 a、a+2…）；否則回傳 null。
+ */
+function halfTimeCheck(feat, frames, fps) {
+  if (frames.length < HALF.minBeats) return null;
+  const on = normalizeOnset(feat.onset, fps), lo = normalizeOnset(feat.lowOnset, fps);
+  const w = Math.max(1, Math.round(fps * 0.035));
+  const sn = [0, 0, 0, 0], kk = [0, 0, 0, 0];
+  frames.forEach((f, i) => {
+    let a = 0, b = 0;
+    for (let k = Math.max(0, f - w); k <= Math.min(on.length - 1, f + w); k++) { a = Math.max(a, on[k] - lo[k]); b = Math.max(b, lo[k]); }
+    sn[i % 4] += Math.max(0, a); kk[i % 4] += b;
+  });
+  let top = 0;
+  for (let p = 1; p < 4; p++) if (sn[p] > sn[top]) top = p;
+  const opp = (top + 2) % 4, side = Math.max(sn[(top + 1) % 4], sn[(top + 3) % 4]);
+  // 一般速度：小鼓在 1、3 位置一樣強（2、4 拍）；半速：只有一個位置特別強
+  if (sn[top] > HALF.ratio * sn[opp] && sn[top] > HALF.side * side && kk[opp] > HALF.kickRatio * kk[top]) return top % 2;
+  return null;
+}
+
 /** 去掉開頭和結尾太弱（例如靜音）的拍點 */
 function trimBeats(beats, local) {
   if (beats.length < 4) return beats;
@@ -102,8 +125,15 @@ function trimBeats(beats, local) {
 export function detectBeats(feat) {
   const fps = feat.onsetRate;
   const o = normalizeOnset(feat.onset, fps);
-  const period = estimateTempo(o, fps);
+  let period = estimateTempo(o, fps);
   let frames = trackBeats(o, period);
+  // 慢歌常被判成兩倍速（70 → 140）。用鼓聲判斷：真正的速度下小鼓打在 2、4 拍（每兩拍一次）；
+  // 如果小鼓每「四拍」才一次、大鼓在另外兩拍，代表拍子算太密，速度減半
+  const half = halfTimeCheck(feat, frames, fps);
+  if (half != null && 60 * fps / (period * 2) >= HALF.minBpm) {
+    period *= 2;
+    frames = frames.filter((_, i) => (i - half) % 2 === 0);
+  }
   let times = smoothBeats(frames.map(f => f / fps));
   if (times.length < 2) {
     times = [];

@@ -43,6 +43,20 @@ function requirePaid(what) {
   return false;
 }
 
+// 診斷資料：聲音的特徵（拍點強度、12 個半音的能量，沒辦法還原成音樂）＋ AI 的結果＋使用者改過的結果。
+// 開發者用它重跑辨識、比對使用者改好的答案。不含音檔
+sheetHooks.exportDebug = async ctx => {
+  const p = ctx.ed.packed;
+  if (!p) { toast('這首歌沒有存特徵，請先「重新分析」'); return; }
+  const b64 = a => { const u = new Uint8Array(a.buffer, a.byteOffset, a.byteLength); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+  const features = {};
+  for (const [k, v] of Object.entries(p)) features[k] = ArrayBuffer.isView(v) ? { u16: b64(v) } : v;
+  const data = { songtraceDebug: 1, app: 'SongTrace', date: new Date().toISOString(), name: ctx.project.name,
+    original: ctx.project.original, current: ctx.ed.doc, features };
+  const r = await shareFile(new Blob([JSON.stringify(data)], { type: 'application/json' }), safeName(ctx.project.name) + '-songtrace-debug.json');
+  if (r === 'downloaded') toast('已下載診斷資料（不含音檔）');
+};
+
 sheetHooks.exportMusicXML = async ctx => {
   if (!requirePaid('匯出 MusicXML')) return;
   const xml = toMusicXML(ctx.ed, ctx.project.name);

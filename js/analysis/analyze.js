@@ -2,7 +2,7 @@
 // 純運算、不碰 DOM，可在 Web Worker 和 Node（測試）中執行。
 import { computeFeatures } from './dsp.js';
 import { detectBeats } from './beats.js';
-import { beatFeatures, decodeChords, suppressMelody } from './chords.js';
+import { beatFeatures, decodeChords, suppressMelody, KEY_PRIOR } from './chords.js';
 import { detectMeter, makeBars } from './meter.js';
 import { detectKey, keyScores, withLengths } from './key.js';
 import { pcOf } from '../theory/notes.js';
@@ -13,6 +13,11 @@ import { extractMelody } from './melody.js';
 export function analyzeSignal(signal, sr, onProgress = () => {}, { melody = false } = {}) {
   const stage = (name, a, b) => p => onProgress({ stage: name, progress: a + (b - a) * p });
   const feat = computeFeatures(signal, sr, stage(melody ? '計算頻譜與音高' : '計算頻譜', 0, 0.75), { melody });
+  return analyzeFeatures(feat, onProgress, { melody });
+}
+
+/** 從特徵開始分析（測試時可以直接用存檔或診斷資料的特徵重跑，不需要原本的音檔） */
+export function analyzeFeatures(feat, onProgress = () => {}, { melody = false } = {}) {
   onProgress({ stage: '偵測拍點與速度', progress: 0.77 });
   const { times, bpm } = detectBeats(feat);
   onProgress({ stage: '找小節線', progress: 0.82 });
@@ -38,6 +43,16 @@ export function analyzeSignal(signal, sr, onProgress = () => {}, { melody = fals
     if (mixed) chords.splice(0, chords.length, ...decodeChords(mixed, { bars, beatsPerBar }));
   }
   detectModulations(sections, bars, withLengths(chords, bf.length), keyBf, key);
+  // 知道調性（含各段轉調）之後，用調性的偏好再解一次：調外的怪和弦（多半是人聲或雜音）變少
+  if (KEY_PRIOR.dia) {
+    const beatKey = new Array(bf.length).fill(null);
+    for (const sec of sections) {
+      const k = sec.key || key, a = bars[sec.startBar] ?? 0, b = sec.endBar < bars.length ? bars[sec.endBar] : bf.length;
+      for (let i = sec.startBar === 0 ? 0 : a; i < b && i < bf.length; i++) beatKey[i] = { tonic: pcOf(k.tonic), mode: k.mode };
+    }
+    const src = (REPEAT.a && shareRepeats(bf, bars, sections)) || bf;
+    chords.splice(0, chords.length, ...decodeChords(src, { bars, beatsPerBar, keyAt: i => beatKey[i] || { tonic: pcOf(key.tonic), mode: key.mode } }));
+  }
   onProgress({ stage: '完成', progress: 1 });
   return {
     doc: { beats: times, bpm, beatsPerBar, bars, chords, key, sections, melody: mel },
@@ -52,13 +67,14 @@ function packFeatures(feat) {
     chromaRate: feat.chromaRate, onsetRate: feat.onsetRate, duration: feat.duration, tuning: feat.tuning,
     treble: q(feat.treble), bass: q(feat.bass), rms: q(feat.rms),
     onset: q(feat.onset), lowOnset: q(feat.lowOnset),
+    ...(feat.trebleRaw ? { trebleRaw: q(feat.trebleRaw) } : {}),
   };
 }
 
 /** 讀回存檔的特徵（數值已壓縮，但比例關係不變） */
 export function unpackFeatures(p) {
   const u = a => Float32Array.from(a, v => (v / 65535) ** 2);
-  return { ...p, treble: u(p.treble), bass: u(p.bass), rms: u(p.rms), onset: u(p.onset), lowOnset: u(p.lowOnset) };
+  return { ...p, treble: u(p.treble), bass: u(p.bass), rms: u(p.rms), onset: u(p.onset), lowOnset: u(p.lowOnset), ...(p.trebleRaw ? { trebleRaw: u(p.trebleRaw) } : {}) };
 }
 
 /** 中途轉調：段落（至少 8 小節）的調明顯和全曲不同時，記在段落上 */

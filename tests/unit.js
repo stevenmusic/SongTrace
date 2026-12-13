@@ -14,11 +14,28 @@ import { toPianoXML } from '../js/export/piano-xml.js';
 import { toMidi } from '../js/export/midi.js';
 import { chordTones } from '../js/theory/chord.js';
 import { scoreBeats } from './lib/score.js';
+import { keyScores } from '../js/analysis/key.js';
 
 const K = (tonic, mode = 'major') => ({ tonic, mode });
 const C = (root, q = 'maj', bass = null) => ({ root, q, bass });
 
 export const unitTests = [
+  ['調性：晴天的聲音（Em7 Cadd9 | G D/F#，C 是還原的）即使和弦辨識亂掉也要是 G，不是 Bm', () => {
+    // 每拍的聲音：Em7(E G B D) Cadd9(C E G D) G(G B D) D/F#(F# A D)，各兩拍
+    const prog = [[4, 7, 11, 2], [0, 4, 7, 2], [7, 11, 2], [6, 9, 2]];
+    const bass = [4, 0, 7, 6];
+    const bf = [];
+    for (let r = 0; r < 8; r++) prog.forEach((tones, k) => { for (let j = 0; j < 2; j++) {
+      const treble = new Array(12).fill(0.05), b = new Array(12).fill(0.02);
+      tones.forEach(pc => { treble[pc] = 1; }); b[bass[k]] = 1;
+      bf.push({ treble, bass: b, energy: 1 });
+    } });
+    // 辨識錯的和弦（像截圖那樣：G#、C#、A#、Bm）
+    const junk = [[8, 'maj'], [11, 'min'], [1, 'maj'], [11, 'min'], [10, 'maj'], [6, 'maj'], [11, 'min'], [1, 'maj']];
+    const events = junk.map(([root, q], i) => ({ b: i * 8, root, q, bass: null, len: 8 }));
+    const best = keyScores(events, bf)[0];
+    if (!((best.tonic === 7 && best.mode === 'major') || (best.tonic === 4 && best.mode === 'minor'))) throw new Error('得到 ' + best.tonic + ' ' + best.mode);
+  }],
   // 記譜規則：拍子分組（格 = 十六分音符，4/4 一小節 16 格）
   ['記譜：第二拍開始的二分音符要拆成四分＋四分（不跨第三拍）', () => eq(splitTicks(8, 4).join(), '4,4')],
   ['記譜：第一拍的附點二分、第三拍的二分可以直接寫', () => { eq(splitTicks(12, 0).join(), '12'); eq(splitTicks(8, 8).join(), '8'); }],

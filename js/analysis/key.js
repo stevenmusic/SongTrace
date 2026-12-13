@@ -2,6 +2,7 @@
 import { chordTones, isNC } from '../theory/chord.js';
 import { defaultKey } from '../theory/notes.js';
 
+export const KEY_SCALE = { w: 8 };
 const KK_MAJOR = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
 const KK_MINOR = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
 
@@ -31,6 +32,17 @@ export function keyScores(events, bf, from = 0, to = bf.length) {
     if (!firstChord) firstChord = e;
     lastChord = e;
   }
+  // 音階檢查（只看聲音，不看可能辨識錯的和弦）：調的音階外的音能量越多越不可能。
+  // 例如整首 C 都是還原的，就不會是 D 大調／B 小調（它們的音階是 C#）
+  const audio = new Float64Array(12);
+  for (let i = from; i < to; i++) for (let p = 0; p < 12; p++) audio[p] += bf[i].treble[p] + 0.5 * (bf[i].bass?.[p] || 0);
+  const audioSum = audio.reduce((x, y) => x + y, 0) || 1;
+  const scaleFit = (t, mode) => {
+    const rel = mode === 'minor' ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11];
+    let inside = rel.reduce((x, i) => x + audio[(t + i) % 12], 0);
+    if (mode === 'minor') inside += 0.5 * audio[(t + 11) % 12]; // 和聲小調的導音算一半
+    return inside / audioSum;
+  };
   const out = [];
   for (let t = 0; t < 12; t++) {
     for (const mode of ['major', 'minor']) {
@@ -41,6 +53,7 @@ export function keyScores(events, bf, from = 0, to = bf.length) {
       const isTonic = e => e && e.root === t && (mode === 'minor' ? e.q === 'min' || e.q === 'm7' : e.q === 'maj' || e.q === 'maj7');
       if (isTonic(lastChord)) s += 0.08;
       if (isTonic(firstChord)) s += 0.04;
+      s += KEY_SCALE.w * scaleFit(t, mode);
       out.push({ tonic: t, mode, score: s });
     }
   }

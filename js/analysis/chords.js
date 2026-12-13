@@ -204,8 +204,38 @@ function makeEvent(i, j, state, S, bf) {
  * 依小節資訊辨識和弦。fixedEvents：使用者改過的和弦（會保留）。
  * bars：每小節第一拍的拍號索引。
  */
-export function decodeChords(bf, { bars = null, beatsPerBar = 4, fixedEvents = [] } = {}) {
+/**
+ * 調性的偏好：這個調的和弦加一點分數，常見的借用和弦（bVII、iv、bVI、bIII）與副屬和弦（II、III、VI、VII 大三／屬七）加少一點。
+ * 只是輕輕偏向，聲音很明確的調外和弦還是會出來（轉調也照樣抓得到）。
+ */
+export const KEY_PRIOR = { dia: 0.12, bor: 0.06 };
+const keyPriorCache = new Map();
+export function keyPrior(tonic, mode) {
+  const id = tonic + mode;
+  if (keyPriorCache.has(id)) return keyPriorCache.get(id);
+  const rel = mode === 'minor' ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11];
+  const scale = new Set(rel.map(i => (tonic + i) % 12));
+  if (mode === 'minor') scale.add((tonic + 11) % 12); // 和聲小調的導音（V、V7）
+  const borrowed = new Set((mode === 'minor' ? [] : [10, 5, 8, 3]).map(i => (tonic + i) % 12)); // 大調借用：bVII、iv、bVI、bIII 的根音
+  const secDom = new Set((mode === 'minor' ? [0, 2, 5] : [2, 4, 9, 11]).map(i => (tonic + i) % 12));
+  const out = new Float64Array(N_STATE + 1);
+  STATES.forEach(({ root, q }, k) => {
+    const tones = QUALITIES[q].iv.map(iv => (root + iv) % 12);
+    if (tones.every(pc => scale.has(pc))) out[k] = KEY_PRIOR.dia;
+    else if (borrowed.has(root) && (q === 'maj' || q === 'min' || q === 'maj7' || q === 'm7')) {
+      // 借用和弦：同主音小調的和弦（bVII、bVI、bIII 大三，iv 小三）
+      const minorScale = [0, 2, 3, 5, 7, 8, 10].map(i => (tonic + i) % 12);
+      if (tones.every(pc => minorScale.includes(pc))) out[k] = KEY_PRIOR.bor;
+    } else if (secDom.has(root) && (q === 'maj' || q === '7')) out[k] = KEY_PRIOR.bor;
+  });
+  keyPriorCache.set(id, out);
+  return out;
+}
+
+export function decodeChords(bf, { bars = null, beatsPerBar = 4, fixedEvents = [], keyAt = null } = {}) {
   const S = emissionScores(bf);
+  // keyAt(拍) → { tonic(0–11), mode }：依當時的調加上偏好
+  if (keyAt) for (let i = 0; i < S.length; i++) { const k = keyAt(i); if (!k) continue; const kp = keyPrior(k.tonic, k.mode); for (let s = 0; s < N_STATE; s++) S[i][s] += kp[s]; }
   let barPos = () => null;
   if (bars && bars.length) {
     const pos = new Array(bf.length).fill(null);

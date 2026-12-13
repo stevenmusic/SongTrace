@@ -56,3 +56,22 @@ node tests/bench.mjs 103 105  # 只跑指定的曲子
 
 改辨識演算法前後各跑一次，比較和弦、根音、旋律命中率與休止誤判。
 目前：和弦約 92%、根音約 94%、旋律約 93.5%、休止誤判約 3%。
+
+## 真實錄音基準（GuitarSet）
+
+真人彈吉他伴奏 + 人工標註和弦（CC BY 4.0，Xi et al. 2018）。資料不放在 repo，從 zenodo.org/records/3371780 下載
+`audio_mono-mic.zip` 與 `annotation.zip`，解壓縮後：
+
+```
+node tests/guitarset.mjs <音檔資料夾> <標註資料夾> SS Rock BN    # 加 -v 看每一段
+```
+
+目前：SS／Rock／BN 108 段，和弦（大小調也對）約 79%（加上調性偏好前 74%）。
+
+## 使用者的診斷資料
+
+App「⋯ → 匯出診斷資料」會存一個 json（聲音特徵 + AI 結果 + 使用者改好的結果，不含音檔）。重跑辨識並和使用者的答案比對：
+
+```
+node tests/diag.mjs 檔名-songtrace-debug.json --bars
+```
