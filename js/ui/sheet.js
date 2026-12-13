@@ -111,7 +111,14 @@ export async function renderSheet(project, packedFeatures) {
           ? (currentView() === 'chords' ? '點小節可以修改和弦' : currentView() === 'jianpu' ? '點音符改旋律與歌詞，點上方和弦改和弦' : currentView() === 'piano' ? '鋼琴譜依和弦與旋律自動編寫；改和弦或旋律後會跟著更新' : '五線譜只供檢視；修改請切到簡譜或和弦')
           : (currentView() === 'chords' ? '點小節從那裡播放' : '點音符從那裡播放'))),
     );
-    banner.replaceChildren(...[project.preview && h('div', { class: 'banner no-print' },
+    const src = d.melodySource;
+    banner.replaceChildren(...[src?.mix && d.melody?.length && h('div', { class: 'banner no-print' },
+      h('div', { class: 'grow' }, `這次的旋律不是從人聲抓的：人聲分離失敗（${src.step}：${src.message}）。旋律改從完整混音抓，會混進伴奏的音。`,
+        h('br'), h('span', { class: 'muted small' }, '可以截圖這段訊息回報；換一般瀏覽模式（不是私密瀏覽）或關掉其他分頁後再試。')),
+      entitlement.paid && h('button', { class: 'btn primary', onclick: async () => {
+        if (await confirmDialog('重新辨識旋律？目前的旋律修改會被取代（和弦不受影響，之後可以按「復原」找回）。', { ok: '重新辨識' })) sheetHooks.redoMelody?.(ctx);
+      } }, '重新辨識旋律'),
+    ), project.preview && h('div', { class: 'banner no-print' },
       h('div', { class: 'grow' }, '免費版只分析前 60 秒。', entitlement.paid ? '你已是付費會員，可以重新分析整首歌。' : '升級即可分析整首歌、匯出 MusicXML 與 PDF。'),
       entitlement.paid
         ? h('button', { class: 'btn primary', onclick: () => sheetHooks.reanalyze?.(ctx) }, '重新分析整首')

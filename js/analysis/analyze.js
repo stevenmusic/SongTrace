@@ -24,6 +24,7 @@ export function analyzeSignal(signal, sr, onProgress = () => {}, { melody = fals
   const feat = computeFeatures(signal, sr, stage(melody ? '計算頻譜與音高' : '計算頻譜', 0, 0.75), { melody, vocals });
   const out = analyzeFeatures(feat, onProgress, { melody });
   // 測試用：留下逐格的音高軌跡
+  if (melody) out.fromVocals = !!feat.fromVocals; // 旋律是不是從分離出來的人聲抓的
   if (keepTrack && feat.pitchTrack) out.track = { pitch: feat.pitchTrack.pitch, rate: feat.onsetRate, tuning: feat.tuning, fromVocals: feat.fromVocals };
   return out;
 }

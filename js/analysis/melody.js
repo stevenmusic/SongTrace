@@ -11,7 +11,7 @@ export const N_BINS = (MIDI_HI - MIDI_LO) * PER_SEMI + 1;
 const HARMONICS = 8, ALPHA = 0.8, MAX_PEAKS = 40;
 export const TICKS_PER_BEAT = 4;
 // 追蹤參數：跳音成本、有／無旋律切換成本、無旋律門檻（相對強度）、音域偏好（中心與寬度）
-export const P = { jump: -2, sw: -1.5, unv: 0.3, c: 62, sd: 15, glideSec: 0.16, glideSpread: 2.5, scoop: 0.6 };
+export const P = { jump: -2, sw: -1.5, unv: 0.3, c: 62, sd: 15, glideSec: 0.16, glideSpread: 2.5, scoop: 0.6, scoopLeap: 3 };
 // 沒有基音峰值的候選打折：基音占總顯著度不到 fr 時，乘上 floor～1
 export const FUND = { floor: 0.25, fr: 0.25 };
 
@@ -180,7 +180,7 @@ const SYLL_LAG = 0.03; // 子音的谷底之後，母音（音高）大約 30 �
 const median = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
 
 /** 寫成音符的規則：一格內有音高的比例至少 voiced 才算有音；和附近音符中位數差超過 octFix 半音就移八度；強度低於 weak 的單格音當雜訊 */
-export const NOTE = { voiced: 0.5, octFix: 9, weak: 0.2, wobble: 0 };
+export const NOTE = { voiced: 0.5, octFix: 9, weak: 0.2, wobble: 0, fill: 2 };
 /** 旋律線 → 依拍點量化的音符 */
 export function notesFromTrack({ pitch, strength }, rate, beats, tuning = 0, { syllables = null } = {}) {
   const frames = pitch.length;
@@ -221,7 +221,9 @@ export function notesFromTrack({ pitch, strength }, rate, beats, tuning = 0, { s
   if (P.scoop) {
     notes = notes.filter((n, i) => {
       const q = notes[i + 1], prev = notes[i - 1];
-      if (n.d !== 1 || !q || q.s !== n.s + 1 || (prev && prev.s + prev.d >= n.s)) return true;
+      // 前面是休止，或前一個音跳得很遠（D 滑到 G 經過 G#）：這一格是滑進去的過程
+      const afterRest = !prev || prev.s + prev.d < n.s, afterLeap = P.scoopLeap && prev && Math.abs(n.p - prev.p) >= P.scoopLeap;
+      if (n.d !== 1 || !q || q.s !== n.s + 1 || !(afterRest || afterLeap)) return true;
       const step = Math.abs(q.p - n.p);
       if (step < 1 || step > 2 || Math.abs(n.endP - q.p) > P.scoop) return true;
       q.s = n.s; q.d += 1; return false;
@@ -272,6 +274,14 @@ export function notesFromTrack({ pitch, strength }, rate, beats, tuning = 0, { s
   // 整個音的音高完全沒有晃動 → 多半是伴奏樂器（人聲休息時抓到的鋼琴、吉他）。
   // 預設關閉：MIR-1K 整體 +2%，但抖音輕的歌手（合成測試）旋律 -9%，風險太大
   if (NOTE.wobble) notes = notes.filter(n => !n.nf || n.wob / n.nf >= NOTE.wobble);
+  // 樂譜寫法：字和字之間的小空隙（歌手提早收尾）算進前一個音，不寫成一堆短休止；比較長的停頓才是休止。
+  // 空隙裡有拍子的開頭就不補：在拍頭換氣、晚半拍進來是常見寫法（晴天主歌每小節都是八分休止開頭）
+  if (NOTE.fill) notes.forEach((n, i) => {
+    const q = notes[i + 1], e = n.s + n.d;
+    if (!q || q.s <= e || q.s - e > NOTE.fill) return;
+    for (let k = e; k < q.s; k++) if (k % TICKS_PER_BEAT === 0) return;
+    n.d = q.s - n.s;
+  });
   return notes.map(({ s, d, p, y }) => (y ? { s, d, p, y } : { s, d, p }));
 }
 

@@ -1,5 +1,5 @@
 // 離線快取：網路優先（確保拿到最新版），沒網路時用快取
-const CACHE = 'songtrace-v24';
+const CACHE = 'songtrace-v25';
 const MODEL_CACHE = 'songtrace-model-1';
 const CDN = 'cdn.jsdelivr.net'; // 固定版本的套件（五線譜元件）：快取優先
 
@@ -29,12 +29,12 @@ self.addEventListener('fetch', e => {
   if (url.origin !== location.origin || url.pathname.includes('/tests/')) return;
   // 人聲分離模型與執行環境（約 55MB）：快取優先，App 更新也不用重新下載（檔名改了才會換）
   if (url.pathname.includes('/models/') || url.pathname.includes('/vendor/ort/')) {
+    // 私密瀏覽或空間不夠時快取會出錯：出錯就直接從網路下載，不能讓模型因為快取而載入失敗
     e.respondWith((async () => {
-      const cache = await caches.open(MODEL_CACHE);
-      const hit = await cache.match(req, { ignoreSearch: true });
-      if (hit) return hit;
+      let cache = null;
+      try { cache = await caches.open(MODEL_CACHE); const hit = await cache.match(req, { ignoreSearch: true }); if (hit) return hit; } catch { cache = null; }
       const res = await fetch(req);
-      if (res.ok) cache.put(req, res.clone());
+      if (res.ok && cache) cache.put(req, res.clone()).catch(() => {});
       return res;
     })());
     return;

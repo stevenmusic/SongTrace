@@ -72,6 +72,7 @@ export const flow = {
       undo.push(JSON.stringify(p.doc));
       p.history = { undo: undo.slice(-30), redo: [] };
       p.doc.melody = remapMelody(result.melody || [], result.beats, p.doc.beats);
+      p.doc.melodySource = result.melodySource;
       const tokens = lyricTokens(p.doc.lyrics);
       p.doc.melody.forEach((n, i) => { if (i < tokens.length) n.l = tokens[i]; });
       p.updatedAt = Date.now();
@@ -129,11 +130,12 @@ async function analyzeProject(project, blob, { melodyOnly = false } = {}) {
       worker.onmessage = async e => {
         const m = e.data;
         if (m.type === 'progress') set(0.05 + 0.95 * m.progress, m.stage + '…');
-        else if (m.type === 'warn') console.warn(m.message);
         else if (m.type === 'error') { worker.terminate(); toast('分析失敗：' + errMsg(m.message), 5000); done(false); }
         else if (m.type === 'done') {
           worker.terminate();
           const { doc, features } = m.result;
+          // 人聲分離失敗：明確告訴使用者（旋律改從混音抓，會混進伴奏的音）
+          if (doc.melodySource?.mix) toast(`人聲分離失敗（${doc.melodySource.step}：${doc.melodySource.message}），旋律改從完整混音抓，會比較不準。`, 9000);
           if (melodyOnly) { done(doc); return; }
           const now = Date.now();
           const full = {

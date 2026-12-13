@@ -31,7 +31,7 @@ export async function separateVocals(chans, run, onProgress = () => {}) {
   const T = len <= n ? 1 : Math.ceil((len - n) / hop) + 1;   // 格數（尾端補零）
   const fft = makeFFT(n), win = periodicHann(n);
   const re = new Float64Array(n), im = new Float64Array(n);
-  const out = new Float32Array(len + n), norm = new Float32Array(len + n);
+  const out = new Float32Array(len + n); // 只留一份整首長度的陣列（手機記憶體有限）
   const x = new Float32Array(2 * split * bins);
   const spec = new Float32Array(2 * split * bins * 2);        // 兩個聲道的複數頻譜（只存前 bins 格）
   const splits = Math.ceil(T / split);
@@ -67,11 +67,12 @@ export async function separateVocals(chans, run, onProgress = () => {}) {
       for (let k = 0; k < n; k++) im[k] = -im[k];
       fft(re, im);
       const a = f * hop;
-      for (let i = 0; i < n; i++) { out[a + i] += win[i] * re[i] / n; norm[a + i] += win[i] * win[i]; }
+      for (let i = 0; i < n; i++) out[a + i] += win[i] * re[i] / n;
     }
     onProgress((s + 1) / splits);
   }
-  const v = new Float32Array(len);
-  for (let i = 0; i < len; i++) v[i] = norm[i] > 1e-3 ? out[i] / norm[i] : 0;
-  return v;
+  // 除以視窗平方的重疊和（中間是固定值，頭尾自己算），直接寫回同一個陣列
+  const wsq = j => { let s = 0; for (let f = Math.max(0, Math.ceil((j - n + 1) / hop)); f <= Math.min(T - 1, Math.floor(j / hop)); f++) s += win[j - f * hop] * win[j - f * hop]; return s; };
+  for (let i = 0; i < len; i++) { const w = wsq(i); out[i] = w > 1e-3 ? out[i] / w : 0; }
+  return out.subarray(0, len);
 }
