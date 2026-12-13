@@ -34,7 +34,13 @@ function rng(seed) {
 const pick = (r, a) => a[Math.floor(r() * a.length)];
 
 /** 依 seed 產生歌曲結構與和弦（每拍） */
-function compose(seed) {
+// form：'basic'（預設）Intro V C V C B C；'pre' 有導歌：Intro V P C V P C B C；
+//       'skip' 像晴天：Intro V P C C 間奏 P C C（第二次跳過主歌直接回導歌）。導歌的和弦和主歌一樣，只有旋律不同
+const FORMS = {
+  pre: [['Intro', 'v', 1], ['Verse', 'v', 2], ['Pre-Chorus', 'v', 1], ['Chorus', 'c', 2], ['Verse', 'v', 2], ['Pre-Chorus', 'v', 1], ['Chorus', 'c', 2], ['Bridge', 'b', 1], ['Chorus', 'c', 2]],
+  skip: [['Intro', 'v', 1], ['Verse', 'v', 2], ['Pre-Chorus', 'v', 2], ['Chorus', 'c', 2], ['Chorus', 'c', 2], ['Interlude', 'b', 1], ['Pre-Chorus', 'v', 2], ['Chorus', 'c', 2], ['Chorus', 'c', 2]],
+};
+function compose(seed, form = 'basic') {
   const r = rng(seed);
   const minor = r() < 0.3;
   const tonic = Math.floor(r() * 12);
@@ -51,7 +57,8 @@ function compose(seed) {
     if (invert) bass = (root + (q === 'min' || q === 'm7' ? 3 : 4)) % 12; // 第一轉位（低音是三音）
     return { root, q, iv, bass };
   };
-  const plan = [['Intro', verse, 1], ['Verse', verse, 2], ['Chorus', chorus, 2], ['Verse', verse, 2], ['Chorus', chorus, 2], ['Bridge', bridge, 1], ['Chorus', chorus, 2]];
+  const plan = FORMS[form] ? FORMS[form].map(([l, p, n]) => [l, { v: verse, c: chorus, b: bridge }[p], n])
+    : [['Intro', verse, 1], ['Verse', verse, 2], ['Chorus', chorus, 2], ['Verse', verse, 2], ['Chorus', chorus, 2], ['Bridge', bridge, 1], ['Chorus', chorus, 2]];
   const sections = [];
   for (const [label, prog, reps] of plan) {
     const bars = [];
@@ -73,8 +80,8 @@ function compose(seed) {
  * 產生歌曲。回傳格式和 synth.mjs 的 makeSong 相同：
  * { signal, sr, beats, perBeat, barStarts, sections, beatsPerBar, pickup, notes, meta }
  */
-export function makeRealSong({ seed = 1, vocal = 1, drums = 1, reverb = 0.25, noise = 0.01, bpm = null } = {}) {
-  const S = compose(seed);
+export function makeRealSong({ seed = 1, vocal = 1, drums = 1, reverb = 0.25, noise = 0.01, bpm = null, form = 'basic' } = {}) {
+  const S = compose(seed, form);
   if (bpm) S.bpm = bpm; // 指定速度（測慢歌：速度不能被判成兩倍）
   const r = S.r;
   const bpb = 4;
@@ -82,10 +89,11 @@ export function makeRealSong({ seed = 1, vocal = 1, drums = 1, reverb = 0.25, no
   for (let i = 0; i < S.pickup; i++) perBeat.push(null);
   for (const sec of S.sections) {
     const startBar = barStarts.length;
+    let off = 0;
     for (const bar of sec.bars) {
       barStarts.push(perBeat.length);
       const per = bpb / bar.length;
-      for (const c of bar) for (let k = 0; k < per; k++) perBeat.push({ ...c, label: sec.label });
+      for (const c of bar) for (let k = 0; k < per; k++) perBeat.push({ ...c, label: sec.label, off: off++ });
     }
     sectionsOut.push({ label: sec.label, startBar, endBar: barStarts.length });
   }
@@ -200,16 +208,25 @@ export function makeRealSong({ seed = 1, vocal = 1, drums = 1, reverb = 0.25, no
     const register = r() < 0.5 ? 0 : 5; // 男聲或女聲音域
     let idx = scaleNotes.findIndex(m => m >= 62 + register);
     const line = [];
+    // 同一種段落再出現時唱同一段旋律（真實的歌：第二段主歌、每次副歌旋律一樣，只換歌詞）
+    const memo = new Map();
     for (let i = S.pickup; i < perBeat.length; i++) {
       const c = perBeat[i];
-      if (c.label === 'Intro') continue;
-      const pos = (i - S.pickup) % bpb;
-      if (pos === 3 && r() < 0.35) continue; // 句尾換氣
-      if (r() < 0.08) continue;
+      if (c.label === 'Intro' || c.label === 'Interlude') continue; // 前奏、間奏沒人唱
+      const key = c.label + ':' + c.off, seen = memo.get(key);
       const last = line[line.length - 1];
-      if (last && last.s + last.d === i * 4 && r() < 0.22) { last.d += 4; continue; }
+      if (seen) {
+        if (seen.extend && last && last.s + last.d === i * 4) last.d += 4;
+        for (const n of seen.notes || []) { line.push({ s: i * 4 + n.o, d: n.d, p: n.p }); idx = scaleNotes.indexOf(n.p); }
+        continue;
+      }
+      const pos = (i - S.pickup) % bpb;
+      if (pos === 3 && r() < 0.35) { memo.set(key, {}); continue; } // 句尾換氣
+      if (r() < 0.08) { memo.set(key, {}); continue; }
+      if (last && last.s + last.d === i * 4 && r() < 0.22) { last.d += 4; memo.set(key, { extend: 1 }); continue; }
       const rhythm = pick(r, [[4], [2, 2], [2, 2], [3, 1], [1, 1, 2], [2, 1, 1]]);
       let s = i * 4;
+      const mine = [];
       for (const d of rhythm) {
         idx = Math.max(2, Math.min(scaleNotes.length - 3, idx + pick(r, [-2, -1, -1, 0, 0, 1, 1, 2, 3, -3])));
         if (s === i * 4) {
@@ -217,8 +234,10 @@ export function makeRealSong({ seed = 1, vocal = 1, drums = 1, reverb = 0.25, no
           for (const k of [0, -1, 1, -2, 2]) if (scaleNotes[idx + k] != null && tones.includes(scaleNotes[idx + k] % 12)) { idx += k; break; }
         }
         line.push({ s, d, p: scaleNotes[idx] });
+        mine.push({ o: s - i * 4, d, p: scaleNotes[idx] });
         s += d;
       }
+      memo.set(key, { notes: mine });
     }
     // 人聲合成：滑音、顫音、母音（每個音的泛音比例不同）、氣音
     const voice = new Float32Array(total);
@@ -278,3 +297,6 @@ export function makeRealSong({ seed = 1, vocal = 1, drums = 1, reverb = 0.25, no
 }
 
 export const REAL_SONGS = [101, 102, 103, 104, 105, 106, 107, 108].map(seed => ({ name: 'real-' + seed, seed }));
+// 有導歌的結構（段落測試用）
+export const FORM_SONGS = [201, 202, 203, 204].map(seed => ({ name: 'pre-' + seed, seed, form: 'pre' }))
+  .concat([205, 206, 207, 208].map(seed => ({ name: 'skip-' + seed, seed, form: 'skip' })));

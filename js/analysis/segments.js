@@ -6,7 +6,7 @@ let idSeq = 0;
 export const sectionId = () => 's' + Date.now().toString(36) + (idSeq++).toString(36);
 
 /** 每小節特徵：12 維半音平均 + 每拍和弦（根音、大小調）+ 有人唱的比例（有旋律時） */
-function barFeatures(bf, bars, chords, melody = null) {
+export function barFeatures(bf, bars, chords, melody = null) {
   // 人聲：每小節有人唱的格數比例（樂器補的旋律 i: 1 不算）；沒有旋律資料時不用
   const sung = melody && melody.some(n => !n.i) ? new Float64Array(bars.length) : null;
   if (sung) {
@@ -17,6 +17,7 @@ function barFeatures(bf, bars, chords, melody = null) {
     }
     bars.forEach((start, i) => { const end = i + 1 < bars.length ? bars[i + 1] : bf.length; sung[i] = Math.min(1, sung[i] / Math.max(1, 4 * (end - start)) / SEG.sing); });
   }
+  const mel = sung ? barMelody(bars, bf.length, melody) : null;
   const chordAt = new Array(bf.length).fill(null);
   chords.forEach((c, i) => {
     const end = i + 1 < chords.length ? chords[i + 1].b : bf.length;
@@ -35,8 +36,35 @@ function barFeatures(bf, bars, chords, melody = null) {
     let n = 0;
     for (const x of v) n += x * x;
     n = Math.sqrt(n) || 1;
-    return { v: v.map(x => x / n), labels: chordAt.slice(start, end), energy: e / Math.max(1, end - start), sung: sung ? sung[i] : null };
+    return { v: v.map(x => x / n), labels: chordAt.slice(start, end), energy: e / Math.max(1, end - start), sung: sung ? sung[i] : null, mel: mel ? mel[i] : null };
   });
+}
+
+/**
+ * 每小節的旋律：每拍唱了哪些音名（拍數 × 12，依長度加權）。唱不到一拍的小節不算（null）。
+ * 和弦一樣、旋律不同的是不同段落（晴天「故事的小黃花」主歌和「為妳翹課的那一天」導歌和弦都是 Em7 Cadd9 | G D/F#）
+ */
+function barMelody(bars, nBeats, melody) {
+  const notes = melody.filter(n => !n.i);
+  return bars.map((start, i) => {
+    const end = i + 1 < bars.length ? bars[i + 1] : nBeats, L = end - start;
+    const v = new Float64Array(L * 12);
+    let ticks = 0;
+    for (const n of notes) {
+      const a = Math.max(n.s, start * 4), b = Math.min(n.s + n.d, end * 4);
+      for (let t = a; t < b; t++) { v[((t >> 2) - start) * 12 + (((n.p % 12) + 12) % 12)]++; ticks++; }
+    }
+    return ticks >= 4 ? v : null;
+  });
+}
+function melodySim(a, b, shift) {
+  const L = Math.min(a.length, b.length) / 12;
+  let d = 0, x = 0, y = 0;
+  for (let k = 0; k < L; k++) for (let p = 0; p < 12; p++) {
+    const u = a[k * 12 + ((p + shift) % 12)], w = b[k * 12 + p];
+    d += u * w; x += u * u; y += w * w;
+  }
+  return x && y ? d / Math.sqrt(x * y) : 0;
 }
 
 /** 兩小節的相似度；shift：把 b 移調 shift 個半音再比（找轉調後的重複） */
@@ -52,11 +80,13 @@ function barSim(a, b, shift = 0) {
   // 和弦是否相同比音色更能分辨段落，所以權重較高
   // 有人唱和沒人唱的小節（前奏 vs 主歌，和弦一模一樣）要分得開
   const voc = a.sung != null && b.sung != null ? SEG.voc * Math.abs(a.sung - b.sung) : 0;
-  return 0.35 * c + 0.65 * (len ? same / len : 0) - voc;
+  // 兩小節都有人唱：旋律也要像（同一段的重複約 0.75，不同段約 0.3）；旋律不像就扣分，像的不加分
+  const mel = a.mel && b.mel && SEG.mel ? SEG.mel * Math.max(0, SEG.melOk - melodySim(a.mel, b.mel, shift)) : 0;
+  return 0.35 * c + 0.65 * (len ? same / len : 0) - voc - mel;
 }
 
 /** 兩段的相似度（逐小節對齊後平均）。anyKey：允許移調後相同 */
-function segSim(F, a, b, anyKey = false) {
+export function segSim(F, a, b, anyKey = false) {
   const la = a[1] - a[0], lb = b[1] - b[0];
   const len = Math.min(la, lb);
   if (len < 2 || Math.max(la, lb) > len * 1.5) return 0;
@@ -76,8 +106,8 @@ function segSim(F, a, b, anyKey = false) {
  * 同一段裡這個特徵差不多，換段時突然改變。比較小節線前 w 小節和後 w 小節的平均特徵，差越多越像段落開頭。
  * （直接比和弦像不像不行：副歌每小節的和弦都不同，看不出「這裡開始是一段」。）
  */
-export const SEG = { mode: 'dp', pairDP: 1, pairMin: 0.7, pairAvg: 0.78, phase: 0.15, lone: 0.3, nov: 0.6, voc: 0.35, sing: 0.3, w: 4, sharp: 0.7, base: 0.45, cad: 0, len: { 1: 0.9, 2: 0.4, 3: 0.55, 4: 0, 5: 0.55, 6: 0.4, 8: 0.1 } };
-function novelty(F) {
+export const SEG = { mel: 1, melOk: 0.6, preChorus: 1, mode: 'dp', pairDP: 1, pairMin: 0.7, pairAvg: 0.78, phase: 0.15, lone: 0.3, nov: 0.6, voc: 0.35, sing: 0.3, w: 4, sharp: 0.7, base: 0.45, cad: 0, len: { 1: 0.9, 2: 0.4, 3: 0.55, 4: 0, 5: 0.55, 6: 0.4, 8: 0.1 } };
+export function novelty(F) {
   const n = F.length, w = SEG.w;
   const R = F.map((a, i) => {
     const r = new Float64Array(2 * n);
@@ -254,6 +284,24 @@ export function detectSections({ bf, bars, chords, key = null, melody = null }) 
     const hit = spans.findIndex(([c, d], j) => j !== i && cnt.get(family[j]) > 1 && d - c > L && segSim(F, [a, b], [c, c + L], true) > 0.82);
     if (hit >= 0) labels[i] = labels[hit];
   });
+  // 導歌 Pre-Chorus：每次出現都緊接著副歌，而且第一次出現前面已經有別種「有人唱」的段落（主歌）。
+  // 主歌直接進副歌的歌（V C V C）：主歌第一次出現前面只有前奏，不會被當成導歌
+  if (SEG.preChorus) {
+    const sungSpan = i => { const v = sungOf(spans[i][0], spans[i][1]); return v == null ? null : v > 0.25; };
+    const seen = new Set();
+    spans.forEach((_, i) => {
+      const g = family[i];
+      if (seen.has(g) || labels[i] === 'Chorus') return;
+      seen.add(g);
+      const occ = family.map((x, j) => (x === g ? j : -1)).filter(j => j >= 0);
+      if (!occ.every(j => labels[j + 1] === 'Chorus')) return;
+      const verseBefore = i > 0 && labels[i - 1] !== 'Chorus' && family[i - 1] !== g && sungSpan(i - 1) === true && sungSpan(i) === true;
+      if (!verseBefore) return;
+      for (const j of occ) labels[j] = 'Pre-Chorus';
+      // 導歌前面、第一次副歌之前有人唱的段落就是主歌
+      for (let j = i - 1; j >= 0 && labels[j] !== 'Chorus'; j--) if (sungSpan(j) && labels[j] !== 'Pre-Chorus') labels[j] = 'Verse';
+    });
+  }
   // 開頭還沒有人唱的段落 → Intro（和主歌和弦一樣也一樣）
   const firstSung = spans.findIndex(([a, b]) => { const v = sungOf(a, b); return v == null || v > 0.25; });
   for (let i = 0; i < firstSung; i++) labels[i] = 'Intro';
@@ -270,18 +318,20 @@ export function detectSections({ bf, bars, chords, key = null, melody = null }) 
   }));
 }
 
+/**
+ * 分組：和組裡「任何一次」出現清楚相同就算同一組（不是只跟第一次比）：
+ * 某一次副歌有幾個和弦抓錯，跟它比不像，但跟其他次副歌比還是很像，就不會被踢出去。
+ */
 function groupBy(spans, same) {
-  const g = new Array(spans.length).fill(-1);
-  let n = 0;
-  for (let i = 0; i < spans.length; i++) {
-    if (g[i] >= 0) continue;
-    g[i] = n;
-    for (let j = i + 1; j < spans.length; j++) {
-      if (g[j] < 0 && spans[j][1] - spans[j][0] === spans[i][1] - spans[i][0] && same(spans[i], spans[j])) g[j] = n;
-    }
-    n++;
+  const n = spans.length, root = [...spans.keys()];
+  const find = i => (root[i] === i ? i : (root[i] = find(root[i])));
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    if (spans[j][1] - spans[j][0] !== spans[i][1] - spans[i][0] || find(i) === find(j)) continue;
+    if (same(spans[i], spans[j])) root[find(j)] = find(i);
   }
-  return g;
+  // 依第一次出現的順序編號 0, 1, 2…
+  const id = new Map();
+  return spans.map((_, i) => { const r = find(i); if (!id.has(r)) id.set(r, id.size); return id.get(r); });
 }
 
 /** 樂句分群，回傳每句的群組編號 */
