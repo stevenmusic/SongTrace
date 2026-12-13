@@ -7,7 +7,7 @@ import { openPaywall, licenseSection } from './ui/paywall.js';
 import { sheetHooks } from './ui/sheet-hooks.js';
 import { flow } from './flow.js';
 import { openLinkImport } from './ui/link-import.js';
-import { entitlement, FREE_SECONDS } from './entitlement.js';
+import { entitlement, FREE_SECONDS, LICENSE_ON } from './entitlement.js';
 import { h, toast, errMsg } from './ui/dom.js';
 
 applySettings();
@@ -41,7 +41,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 sheetHooks.openPaywall = openPaywall;
 sheetHooks.reanalyze = ctx => flow.reanalyze(ctx.project.id);
 sheetHooks.redoMelody = ctx => flow.redoMelody(ctx.ed.toProject());
-flow.settingsExtra = close => licenseSection(close);
+flow.settingsExtra = LICENSE_ON ? close => licenseSection(close) : null;
 sheetHooks.settingsExtra = flow.settingsExtra;
 flow.licenseBanner = () => entitlement.paid ? null : h('div', { class: 'banner' },
   h('div', { class: 'grow' }, `免費版：只分析前 ${FREE_SECONDS} 秒、不能匯出。`),
