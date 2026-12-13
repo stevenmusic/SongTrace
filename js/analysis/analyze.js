@@ -53,7 +53,7 @@ export function analyzeFeatures(feat, onProgress = () => {}, { melody = false } 
   // 調性用含人聲的半音特徵
   const keyBf = feat.trebleRaw ? beatFeatures({ ...feat, treble: feat.trebleRaw }, times) : bf;
   const { key } = detectKey(withLengths(chords, bf.length), keyBf);
-  const sections = detectSections({ bf, bars, chords, key, beatsPerBar });
+  const sections = detectSections({ bf, bars, chords, key, beatsPerBar, melody: mel });
   // 重複的段落（例如每次副歌）互相參考：一次聽不清楚的拍子，用其他次的聲音補足
   if (REPEAT.a) {
     const mixed = shareRepeats(bf, bars, sections, beatsPerBar);

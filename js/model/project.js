@@ -323,7 +323,7 @@ export class Editor {
   fixSections(doc, oldBarCount, force = false) {
     const nb = doc.bars.length;
     if (!doc.sectionsEdited && (force || nb !== oldBarCount) && this.beatFeats()) {
-      doc.sections = detectSections({ bf: this.beatFeats(), bars: doc.bars, chords: doc.chords, key: doc.key });
+      doc.sections = detectSections({ bf: this.beatFeats(), bars: doc.bars, chords: doc.chords, key: doc.key, melody: doc.melody });
       return;
     }
     const secs = doc.sections.sort((a, b) => a.startBar - b.startBar);
