@@ -1,6 +1,6 @@
 // 和弦編輯面板：點小節後出現。選拍子 → 選根音／種類／低音，改完立刻套用。
 import { h, openPanel } from './dom.js';
-import { QUALITIES, QUALITY_ORDER, chordParts, romanParts, isNC } from '../theory/chord.js';
+import { QUALITIES, QUALITY_ORDER, EXTENSIONS, chordParts, numeralParts, chordText, normExt, isNC } from '../theory/chord.js';
 import { spellPc, degreeOf, keyTonicPc } from '../theory/notes.js';
 import { getSettings } from '../settings.js';
 import { chordEl } from './leadsheet.js';
@@ -30,8 +30,11 @@ export function openChordEditor(ed, barIndex, beat) {
     const startsHere = cur.b === sel;
     const curRoot = isNC(cur) ? null : cur.root;
     const curQ = isNC(cur) ? 'maj' : cur.q;
-    const roman = c => romanParts(c, key, settings.minorSystem).text;
+    const roman = c => numeralParts(c, key, settings).text;
     const letter = c => chordParts(c, key).text;
+    const shown = c => chordText(c, key, settings);
+    const curExt = isNC(cur) ? [] : normExt(cur.ext);
+    const withExt = c => (curExt.length ? { ...c, ext: curExt } : c);
 
     // 拍子選擇
     const beats = [];
@@ -40,7 +43,7 @@ export function openChordEditor(ed, barIndex, beat) {
       const starts = ev.b === b;
       beats.push(h('button', { class: 'key' + (b === sel ? ' on' : ''), onclick: () => { sel = b; render(); } },
         h('small', null, `第 ${b - start + 1} 拍`),
-        starts || b === start ? (settings.notation === 'roman' ? roman(ev) : letter(ev)) : '—'));
+        starts || b === start ? shown(ev) : '—'));
     }
 
     const alts = startsHere && cur.alts ? cur.alts : [];
@@ -50,27 +53,35 @@ export function openChordEditor(ed, barIndex, beat) {
       const d = degreeOf(pc, key);
       rootKeys.push(h('button', {
         class: 'key' + (curRoot === pc ? ' on' : ''),
-        onclick: () => apply({ root: pc, q: curRoot == null ? 'maj' : curQ, bass: null }),
+        onclick: () => apply(withExt({ root: pc, q: curRoot == null ? 'maj' : curQ, bass: null })),
       }, name, h('small', null, (d.alter < 0 ? 'b' : d.alter > 0 ? '#' : '') + d.degree)));
     }
     const qKeys = QUALITY_ORDER.map(q => h('button', {
       class: 'key' + (curRoot != null && curQ === q ? ' on' : ''),
-      onclick: () => apply({ root: curRoot ?? keyTonicPc(key), q, bass: cur.bass ?? null }),
+      onclick: () => apply(withExt({ root: curRoot ?? keyTonicPc(key), q, bass: cur.bass ?? null })),
     }, QUALITIES[q].sym || 'M', h('small', null, QUALITIES[q].name)));
 
     const bassKeys = [h('button', {
       class: 'key' + (cur.bass == null ? ' on' : ''), disabled: curRoot == null,
-      onclick: () => apply({ root: curRoot, q: curQ, bass: null }),
+      onclick: () => apply(withExt({ root: curRoot, q: curQ, bass: null })),
     }, '根音', h('small', null, '原位'))];
     if (curRoot != null) {
       for (let pc = 0; pc < 12; pc++) {
         if (pc === curRoot) continue;
         bassKeys.push(h('button', {
           class: 'key' + (cur.bass === pc ? ' on' : ''),
-          onclick: () => apply({ root: curRoot, q: curQ, bass: pc }),
+          onclick: () => apply(withExt({ root: curRoot, q: curQ, bass: pc })),
         }, '/' + chordParts({ root: curRoot, q: curQ, bass: pc }, key).bass));
       }
     }
+
+    const extKeys = EXTENSIONS.map(x => h('button', {
+      class: 'key' + (curExt.includes(x.id) ? ' on' : ''), disabled: curRoot == null,
+      onclick: () => {
+        const next = curExt.includes(x.id) ? curExt.filter(i => i !== x.id) : [...curExt, x.id];
+        apply({ root: curRoot, q: curQ, bass: cur.bass ?? null, ...(next.length ? { ext: normExt(next) } : {}) });
+      },
+    }, x.id));
 
     body.replaceChildren(
       h('h3', null, barIndex < 0 ? '弱起小節' : `第 ${barIndex + 1} 小節`, sec ? h('span', { class: 'muted', style: { fontWeight: 500 } }, ` · ${sec.label}`) : null),
@@ -82,11 +93,13 @@ export function openChordEditor(ed, barIndex, beat) {
         startsHere && cur.conf != null && cur.conf < 0.5 && !cur.edited ? '　·　AI 沒把握' : ''),
       alts.length ? h('div', null, h('div', { class: 'label' }, 'AI 的其他猜測'),
         h('div', { class: 'grid', style: { '--n': 4 } }, alts.map(a => h('button', { class: 'key alt', onclick: () => apply({ ...a, bass: null }) },
-          settings.notation === 'roman' ? roman(a) : letter(a))))) : null,
+          shown(a))))) : null,
       h('div', { class: 'label' }, '根音'),
       h('div', { class: 'grid', style: { '--n': 6 } }, rootKeys),
       h('div', { class: 'label' }, '和弦種類'),
       h('div', { class: 'grid', style: { '--n': 6 } }, qKeys),
+      h('div', { class: 'label' }, '延伸音（可多選）'),
+      h('div', { class: 'grid', style: { '--n': 7 } }, extKeys),
       h('div', { class: 'label' }, '低音（轉位）'),
       h('div', { class: 'grid', style: { '--n': 6 } }, bassKeys),
       h('div', { class: 'row' },

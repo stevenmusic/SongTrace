@@ -1,6 +1,6 @@
 // 和弦譜繪製：段落 → 小節格 → 和弦
 import { h } from './dom.js';
-import { chordParts, romanParts, isNC } from '../theory/chord.js';
+import { chordParts, numeralParts, isNC } from '../theory/chord.js';
 import { keyLabel } from '../theory/notes.js';
 
 const GROUP_COLORS = 8;
@@ -16,14 +16,26 @@ export function columnsFor(width, chordSize) {
   return fit >= 8 ? 8 : fit >= 4 ? 4 : fit >= 2 ? 2 : 1;
 }
 
-export function chordEl(c, key, settings, { unsure = false } = {}) {
-  if (isNC(c)) return h('span', { class: 'chord nc' }, 'N.C.');
-  const p = settings.notation === 'roman' ? romanParts(c, key, settings.minorSystem) : chordParts(c, key);
+/** 一組和弦文字（根音、m、上標、延伸音、低音） */
+function chordPieces(p) {
   // 小三和弦的 m 跟根音同大小，其餘（7、maj7、sus4…）用上標
   let inline = '', sup = p.sym || '';
   if (/^m(?!aj)/.test(sup)) { inline = 'm'; sup = sup.slice(1); }
-  return h('span', { class: 'chord' + (unsure ? ' unsure' : '') },
-    p.root, inline, sup ? h('sup', null, sup) : null, p.bass ? h('span', { class: 'slash' }, '/' + p.bass) : null);
+  return [p.root, inline, sup ? h('sup', null, sup) : null,
+    p.ext ? h('sup', { class: 'ext' }, p.ext) : null,
+    p.bass ? h('span', { class: 'slash' }, '/' + p.bass) : null];
+}
+
+export function chordEl(c, key, settings, { unsure = false } = {}) {
+  if (isNC(c)) return h('span', { class: 'chord nc' }, 'N.C.');
+  const cls = 'chord' + (unsure ? ' unsure' : '');
+  if (settings.notation === 'both') {
+    return h('span', { class: cls + ' both' },
+      h('span', { class: 'num-line' }, ...chordPieces(numeralParts(c, key, settings))),
+      h('span', { class: 'let-line' }, ...chordPieces(chordParts(c, key))));
+  }
+  const p = settings.notation === 'roman' ? numeralParts(c, key, settings) : chordParts(c, key);
+  return h('span', { class: cls }, ...chordPieces(p));
 }
 
 /**

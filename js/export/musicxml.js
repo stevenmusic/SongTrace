@@ -1,5 +1,5 @@
 // 匯出 MusicXML 4.0（partwise）。和弦用 <harmony>，音符位置放休止符，MuseScore 可直接開啟。
-import { QUALITIES, chordParts, isNC } from '../theory/chord.js';
+import { QUALITIES, EXTENSIONS, chordParts, normExt, isNC } from '../theory/chord.js';
 import { parseName, keyFifths } from '../theory/notes.js';
 
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -84,7 +84,9 @@ export function harmonyXML(c, key) {
     const b = parseName(p.bass);
     x += '<bass><bass-step>' + STEPS[b.letter] + '</bass-step>' + (b.alter ? `<bass-alter>${b.alter}</bass-alter>` : '') + '</bass>';
   }
-  for (const [value, alter] of q.degrees || []) {
+  const degs = [...(q.degrees || [])];
+  for (const x of EXTENSIONS) if (normExt(c.ext).includes(x.id)) degs.push([x.value, x.alter]);
+  for (const [value, alter] of degs) {
     x += `<degree><degree-value>${value}</degree-value><degree-alter>${alter}</degree-alter><degree-type>add</degree-type></degree>`;
   }
   return x + '</harmony>';

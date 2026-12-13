@@ -338,6 +338,7 @@ export class Editor {
 /** 把和弦放在第 b 拍 */
 export function placeChord(doc, b, chord) {
   const ev = { b, root: chord.root ?? null, q: chord.root == null ? null : chord.q, bass: chord.root == null ? null : chord.bass ?? null, conf: 1, edited: true };
+  if (chord.root != null && chord.ext && chord.ext.length) ev.ext = [...chord.ext];
   const i = doc.chords.findIndex(e => e.b === b);
   if (i >= 0) {
     ev.alts = doc.chords[i].alts;

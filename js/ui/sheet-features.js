@@ -36,7 +36,7 @@ sheetHooks.exportMusicXML = async ctx => {
 sheetHooks.exportPDF = ctx => {
   if (!requirePaid('匯出 PDF')) return;
   const s = getSettings();
-  toast(`在列印畫面選「分享」→「儲存到檔案」即可存成 PDF（${s.notation === 'roman' ? '級數' : '英文和弦'}）`, 4000);
+  toast(`在列印畫面選「分享」→「儲存到檔案」即可存成 PDF（${{ roman: '級數', both: '級數＋英文' }[s.notation] || '英文和弦'}）`, 4000);
   const oldTitle = document.title;
   document.title = safeName(ctx.project.name);
   setTimeout(() => {

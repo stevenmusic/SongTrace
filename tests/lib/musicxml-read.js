@@ -26,7 +26,7 @@ const kids = (n, name) => n.children.filter(c => c.name === name);
 const txt = (n, name) => { const k = kid(n, name); return k ? k.text.trim() : null; };
 
 const MAJ = ['major', 'dominant', 'major-seventh', 'major-sixth', 'dominant-ninth', 'major-ninth', 'dominant-11th', 'dominant-13th', 'major-11th', 'major-13th', 'augmented', 'augmented-seventh'];
-const MIN = ['minor', 'minor-seventh', 'minor-sixth', 'minor-ninth', 'minor-11th', 'minor-13th', 'minor-major', 'diminished', 'diminished-seventh', 'half-diminished'];
+const MIN = ['minor', 'minor-seventh', 'minor-sixth', 'minor-ninth', 'minor-11th', 'minor-13th', 'minor-major', 'major-minor', 'diminished', 'diminished-seventh', 'half-diminished'];
 /** MusicXML 的 kind → 'maj' | 'min' | 'other'（sus、power 等）| null（N.C.） */
 export function kindClass(kind) {
   if (!kind || kind === 'none') return null;

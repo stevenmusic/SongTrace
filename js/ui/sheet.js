@@ -56,10 +56,9 @@ export async function renderSheet(project, packedFeatures) {
 
   function renderToolbar() {
     const s = getSettings();
-    notationSeg.replaceChildren(
-      h('button', { class: s.notation === 'letter' ? 'on' : '', onclick: () => setSetting('notation', 'letter') }, 'C'),
-      h('button', { class: s.notation === 'roman' ? 'on' : '', onclick: () => setSetting('notation', 'roman') }, 'I'),
-    );
+    const one = s.numeralStyle === 'roman' ? 'I' : '1';
+    notationSeg.replaceChildren(...[['letter', 'C'], ['roman', one], ['both', one + '+C']].map(([v, t]) =>
+      h('button', { class: s.notation === v ? 'on' : '', 'aria-label': { letter: '英文和弦', roman: '級數', both: '級數加英文' }[v], onclick: () => setSetting('notation', v) }, t)));
     modeSeg.replaceChildren(
       h('button', { class: state.mode === 'play' ? 'on' : '', onclick: () => { state.mode = 'play'; renderToolbar(); } }, '▶ 聆聽'),
       h('button', { class: state.mode === 'edit' ? 'on' : '', onclick: () => { state.mode = 'edit'; renderToolbar(); } }, '✎ 編輯'),

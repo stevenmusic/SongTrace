@@ -175,6 +175,9 @@ a { color: var(--accent); }
 .chord.cont { color: var(--text-2); font-weight: 500; }
 .chord.unsure { background: var(--unsure-bg); box-shadow: inset 0 -3px 0 var(--unsure-line); }
 .chord.nc { font-size: calc(var(--chord-size) * .7); color: var(--text-2); }
+.chord sup.ext { font-size: .5em; font-weight: 600; margin-left: 0; letter-spacing: 0; }
+.chord.both { display: inline-flex; flex-direction: column; align-items: flex-start; line-height: 1.05; }
+.chord.both .let-line { font-size: .58em; font-weight: 600; color: var(--text-2); }
 .legend { font-size: 14px; color: var(--text-2); display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 6px 0 14px; }
 .legend .chip { display: inline-block; width: 26px; height: 16px; border-radius: 4px; background: var(--unsure-bg); box-shadow: inset 0 -3px 0 var(--unsure-line); vertical-align: -3px; }
 

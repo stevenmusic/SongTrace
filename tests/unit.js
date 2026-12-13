@@ -1,6 +1,6 @@
 // 樂理與編輯功能的單元測試（瀏覽器的 tests/run.html 與 Node 都會跑）
 import { spellPc, keyFifths, defaultKey, relativeMajor, transposeKey } from '../js/theory/notes.js';
-import { chordParts, romanParts } from '../js/theory/chord.js';
+import { chordParts, romanParts, numeralParts, chordText, sameChord } from '../js/theory/chord.js';
 import { Editor } from '../js/model/project.js';
 import { toMusicXML } from '../js/export/musicxml.js';
 import { readLeadSheet } from './lib/musicxml-read.js';
@@ -25,6 +25,27 @@ export const unitTests = [
   }],
   ['借用和弦 bVI、bVII', () => { eq(romanParts(C(8), K('C')).text, 'bVI'); eq(romanParts(C(10), K('C')).text, 'bVII'); }],
   ['半減七與減七級數', () => { eq(romanParts(C(11, 'm7b5'), K('C')).text, 'viiø7'); eq(romanParts(C(11, 'dim'), K('C')).text, 'vii°'); }],
+  ['數字級數：C 調的 Dm7 是 2m7、G7 是 57、Bb 是 b7、C/E 是 1/3', () => {
+    const s = { numeralStyle: 'number' };
+    eq(numeralParts(C(2, 'm7'), K('C'), s).text, '2m7');
+    eq(numeralParts(C(7, '7'), K('C'), s).text, '57');
+    eq(numeralParts(C(10), K('C'), s).text, 'b7');
+    eq(numeralParts(C(0, 'maj', 4), K('C'), s).text, '1/3');
+    eq(numeralParts(C(3, 'dim7'), K('C'), s).text, 'b3dim7');
+  }],
+  ['延伸音：G7(b9,#11,13)，順序固定', () => {
+    eq(chordParts({ root: 7, q: '7', ext: ['13', 'b9', '#11'] }, K('C')).text, 'G7(b9,#11,13)');
+    eq(numeralParts({ root: 2, q: 'm7', ext: ['11', '9'] }, K('C')).text, '2m7(9,11)');
+    eq(sameChord({ root: 7, q: '7', ext: ['9'] }, { root: 7, q: '7' }), false);
+    eq(sameChord({ root: 7, q: '7', ext: ['9', '13'] }, { root: 7, q: '7', ext: ['13', '9'] }), true);
+  }],
+  ['一起顯示：1/3 C/E', () => eq(chordText(C(0, 'maj', 4), K('C'), { notation: 'both' }), '1/3 C/E')],
+  ['延伸音匯出成 MusicXML degree', () => {
+    const ed = demoEditor();
+    ed.setChord(4, { root: 7, q: '7', bass: null, ext: ['b9'] });
+    const xml = toMusicXML(ed, 't');
+    if (!xml.includes('<degree-value>9</degree-value><degree-alter>-1</degree-alter>')) throw new Error('沒有 degree');
+  }],
   ['調號升降數', () => { eq(keyFifths(K('Eb')), -3); eq(keyFifths(K('C#', 'minor')), 4); eq(keyFifths(K('F#')), 6); }],
   ['Ebm 的關係大調是 Gb', () => eq(relativeMajor(K('Eb', 'minor')).tonic, 'Gb')],
   ['轉調 C +3 → Eb（不是 D#）', () => eq(transposeKey(K('C'), 3).tonic, 'Eb')],

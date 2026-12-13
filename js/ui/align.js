@@ -1,7 +1,7 @@
 // 調整第一拍與小節線：拖動把手，和弦會依新的小節自動重新對齊
 import { h, toast } from './dom.js';
 import { getSettings } from '../settings.js';
-import { chordParts, romanParts } from '../theory/chord.js';
+import { chordText } from '../theory/chord.js';
 
 const CELL = 58; // 每拍寬度（px）
 
@@ -45,7 +45,7 @@ export function openAlign(ctx) {
     // 和弦名稱
     for (const e of doc.chords) {
       const key = ed.keyAtBeat(e.b);
-      const t = settings.notation === 'roman' ? romanParts(e, key, settings.minorSystem).text : chordParts(e, key).text;
+      const t = chordText(e, key, settings);
       strip.append(h('div', { class: 'align-chord', style: { left: (e.b * CELL + 24) + 'px' } }, t));
     }
     // 小節線

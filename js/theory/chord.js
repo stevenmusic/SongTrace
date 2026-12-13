@@ -21,12 +21,30 @@ export const QUALITIES = {
   dim7:  { iv: [0, 3, 6, 9],     sym: 'dim7',  roman: '°7',   minor: true,  kind: 'diminished-seventh', name: '減七' },
   m7b5:  { iv: [0, 3, 6, 10],    sym: 'm7b5',  roman: 'ø7',   minor: true,  kind: 'half-diminished',    name: '半減七' },
   aug:   { iv: [0, 4, 8],        sym: 'aug',   roman: '+',    minor: false, kind: 'augmented',          name: '增三' },
+  mMaj7: { iv: [0, 3, 7, 11],    sym: 'mM7',   roman: 'M7',   minor: true,  kind: 'major-minor',        name: '小大七' },
+  '7#5': { iv: [0, 4, 8, 10],    sym: '7#5',   roman: '7#5',  minor: false, kind: 'augmented-seventh',  name: '增七' },
+  '5':   { iv: [0, 7],           sym: '5',     roman: '5',    minor: false, kind: 'power',              name: '強力' },
 };
-export const QUALITY_ORDER = ['maj', 'min', '7', 'maj7', 'm7', 'sus4', 'sus2', '7sus4', 'add9', '6', 'm6', '9', 'm9', 'maj9', 'dim', 'dim7', 'm7b5', 'aug'];
+export const QUALITY_ORDER = ['maj', 'min', '7', 'maj7', 'm7', 'sus4', 'sus2', '7sus4', 'add9', '6', 'm6', '9', 'm9', 'maj9', 'dim', 'dim7', 'm7b5', 'aug', 'mMaj7', '7#5', '5'];
+
+// 延伸音／變化音：可以多選，顯示成 G7(b9,#11,13)
+export const EXTENSIONS = [
+  { id: 'b9', iv: 1, value: 9, alter: -1 },
+  { id: '9', iv: 2, value: 9, alter: 0 },
+  { id: '#9', iv: 3, value: 9, alter: 1 },
+  { id: '11', iv: 5, value: 11, alter: 0 },
+  { id: '#11', iv: 6, value: 11, alter: 1 },
+  { id: 'b13', iv: 8, value: 13, alter: -1 },
+  { id: '13', iv: 9, value: 13, alter: 0 },
+];
+const EXT_ORDER = EXTENSIONS.map(e => e.id);
+export const normExt = ext => (ext && ext.length ? EXT_ORDER.filter(id => ext.includes(id)) : []);
+export const extText = c => { const e = normExt(c && c.ext); return e.length ? '(' + e.join(',') + ')' : ''; };
 
 export const NC = Object.freeze({ root: null, q: null, bass: null });
 export const isNC = c => !c || c.root == null;
-export const sameChord = (a, b) => (isNC(a) && isNC(b)) || (!isNC(a) && !isNC(b) && a.root === b.root && a.q === b.q && (a.bass ?? null) === (b.bass ?? null));
+export const sameChord = (a, b) => (isNC(a) && isNC(b)) || (!isNC(a) && !isNC(b) && a.root === b.root && a.q === b.q && (a.bass ?? null) === (b.bass ?? null)
+  && normExt(a.ext).join() === normExt(b.ext).join());
 
 /** 只比較根音與大小三和弦（MIREX majmin 的標準） */
 export function majmin(c) {
@@ -38,7 +56,9 @@ export function majmin(c) {
 
 export function chordTones(c) {
   if (isNC(c)) return [];
-  return QUALITIES[c.q].iv.map(i => mod12(c.root + i));
+  const iv = [...QUALITIES[c.q].iv];
+  for (const e of EXTENSIONS) if (normExt(c.ext).includes(e.id) && !iv.includes(e.iv)) iv.push(e.iv);
+  return iv.map(i => mod12(c.root + i));
 }
 
 /** 英文和弦：{ root: 'Eb', sym: 'maj7', bass: 'G' } */
@@ -48,7 +68,8 @@ export function chordParts(c, key) {
   const q = QUALITIES[c.q];
   let bass = null;
   if (c.bass != null && c.bass !== c.root) bass = spellInterval(root, mod12(c.bass - c.root)) || spellPc(c.bass, key);
-  return { root, sym: q.sym, bass, text: root + q.sym + (bass ? '/' + bass : '') };
+  const ext = extText(c);
+  return { root, sym: q.sym, ext, bass, text: root + q.sym + ext + (bass ? '/' + bass : '') };
 }
 
 const NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
@@ -59,25 +80,37 @@ export function romanKey(key, minorSystem) {
   return key.mode === 'minor' && minorSystem === 'vi' ? relativeMajor(key) : key;
 }
 
-/** 級數：{ root: 'bVI', sym: 'maj7', bass: '3' }；C/E 在 C 調 → I/3 */
-export function romanParts(c, key, minorSystem = 'vi') {
+/**
+ * 級數。style 'roman'：bVImaj7、ii7、I/3；style 'number'（華人常用）：b6maj7、2m7、1/3
+ * C/E 在 C 調 → I/3（或 1/3）
+ */
+export function romanParts(c, key, minorSystem = 'vi', style = 'roman') {
   if (isNC(c)) return { nc: true, text: 'N.C.' };
   const ref = romanKey(key, minorSystem);
   const q = QUALITIES[c.q];
   const { degree, alter } = degreeOf(c.root, ref);
-  let num = NUMERALS[degree - 1];
-  if (q.minor) num = num.toLowerCase();
+  let num, sym;
+  if (style === 'number') { num = String(degree); sym = q.sym; }
+  else { num = NUMERALS[degree - 1]; if (q.minor) num = num.toLowerCase(); sym = q.roman; }
   const root = acc(alter) + num;
   let bass = null;
   if (c.bass != null && c.bass !== c.root) {
     const b = degreeOf(c.bass, ref);
     bass = acc(b.alter) + b.degree;
   }
-  return { root, sym: q.roman, bass, text: root + q.roman + (bass ? '/' + bass : '') };
+  const ext = extText(c);
+  return { root, sym, ext, bass, text: root + sym + ext + (bass ? '/' + bass : '') };
 }
 
-export function chordText(c, key, notation = 'letter', minorSystem = 'vi') {
-  return (notation === 'roman' ? romanParts(c, key, minorSystem) : chordParts(c, key)).text;
+/** 依設定取得級數（settings: { minorSystem, numeralStyle }） */
+export const numeralParts = (c, key, s = {}) => romanParts(c, key, s.minorSystem || 'vi', s.numeralStyle || 'number');
+
+/** 依設定的文字：letter → C/E；roman → 1/3；both → 1/3 (C/E) */
+export function chordText(c, key, s = {}) {
+  if (isNC(c)) return 'N.C.';
+  if (s.notation === 'roman') return numeralParts(c, key, s).text;
+  if (s.notation === 'both') return numeralParts(c, key, s).text + ' ' + chordParts(c, key).text;
+  return chordParts(c, key).text;
 }
 
 export function transposeChord(c, semis) {
