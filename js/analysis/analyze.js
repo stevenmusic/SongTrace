@@ -56,7 +56,7 @@ export function analyzeFeatures(feat, onProgress = () => {}, { melody = false } 
   const sections = detectSections({ bf, bars, chords, key, beatsPerBar });
   // 重複的段落（例如每次副歌）互相參考：一次聽不清楚的拍子，用其他次的聲音補足
   if (REPEAT.a) {
-    const mixed = shareRepeats(bf, bars, sections);
+    const mixed = shareRepeats(bf, bars, sections, beatsPerBar);
     if (mixed) chords.splice(0, chords.length, ...decodeChords(mixed, { bars, beatsPerBar, music }));
   }
   detectModulations(sections, bars, withLengths(chords, bf.length), keyBf, key);
@@ -67,7 +67,7 @@ export function analyzeFeatures(feat, onProgress = () => {}, { melody = false } 
       const k = sec.key || key, a = bars[sec.startBar] ?? 0, b = sec.endBar < bars.length ? bars[sec.endBar] : bf.length;
       for (let i = sec.startBar === 0 ? 0 : a; i < b && i < bf.length; i++) beatKey[i] = { tonic: pcOf(k.tonic), mode: k.mode };
     }
-    const src = (REPEAT.a && shareRepeats(bf, bars, sections)) || bf;
+    const src = (REPEAT.a && shareRepeats(bf, bars, sections, beatsPerBar)) || bf;
     chords.splice(0, chords.length, ...decodeChords(src, { bars, beatsPerBar, music, keyAt: i => beatKey[i] || { tonic: pcOf(key.tonic), mode: key.mode } }));
   }
   onProgress({ stage: '完成', progress: 1 });
@@ -149,8 +149,52 @@ function outsideShare(events, from, to, tonic, mode) {
  * 同一組（連動）且長度相同的段落，逐拍把半音特徵和同組平均混合。
  * 回傳新的特徵陣列；沒有可用的重複段落時回傳 null。
  */
-export const REPEAT = { a: 0.5 };
-export function shareRepeats(bf, bars, sections) {
+/**
+ * 重複的地方互相參考：一次聽不清楚的拍子，用其他次的聲音補足。
+ * mode 'bars'：每一小節去整首歌找「聲音最像的其他小節」（同一拍位一起比，高音＋低音），
+ *   相似度 ≥ sim 的最多 max 個，把它們同一拍的特徵加權平均後，和自己的混合（自己佔 1 - a）。
+ *   不依賴段落切得對不對：晴天主歌的兩小節循環（Em7 Cadd9 | G D/F#）出現十幾次，
+ *   同類小節彼此相似度 85～96%，不同類 50～70%。
+ * mode 'sections'：舊做法，只有段落名稱相同、長度也一樣才互相參考。
+ */
+export const REPEAT = { a: 0.5, mode: 'bars', sim: 0.85, max: 16 };
+export function shareRepeats(bf, bars, sections, beatsPerBar = 4) {
+  return REPEAT.mode === 'bars' ? shareSimilarBars(bf, bars, beatsPerBar) : shareSections(bf, bars, sections);
+}
+
+function shareSimilarBars(bf, bars, bpb) {
+  const full = bars.filter((b, k) => b + bpb <= bf.length && (k + 1 >= bars.length || bars[k + 1] - b === bpb));
+  if (full.length < 2) return null;
+  const vec = full.map(b => {
+    const v = [];
+    for (let i = 0; i < bpb; i++) v.push(...bf[b + i].treble, ...bf[b + i].bass);
+    const n = Math.hypot(...v) || 1;
+    return v.map(x => x / n);
+  });
+  const out = bf.map(x => ({ ...x }));
+  let any = false;
+  full.forEach((b, k) => {
+    const nb = [];
+    full.forEach((c, j) => {
+      if (j === k) return;
+      let d = 0; for (let x = 0; x < vec[k].length; x++) d += vec[k][x] * vec[j][x];
+      if (d >= REPEAT.sim) nb.push([c, d]);
+    });
+    if (!nb.length) return;
+    any = true;
+    nb.sort((x, y) => y[1] - x[1]); nb.length = Math.min(nb.length, REPEAT.max);
+    const W = nb.reduce((s, x) => s + x[1], 0), w = REPEAT.a;
+    for (let i = 0; i < bpb; i++) {
+      const tr = new Array(12).fill(0), bs = new Array(12).fill(0);
+      for (const [c, d] of nb) for (let p = 0; p < 12; p++) { tr[p] += d / W * bf[c + i].treble[p]; bs[p] += d / W * bf[c + i].bass[p]; }
+      const o = bf[b + i];
+      out[b + i] = { ...o, treble: o.treble.map((v, p) => (1 - w) * v + w * tr[p]), bass: o.bass.map((v, p) => (1 - w) * v + w * bs[p]) };
+    }
+  });
+  return any ? out : null;
+}
+
+function shareSections(bf, bars, sections) {
   const startBeat = k => (k < bars.length ? bars[k] : bf.length);
   const groups = new Map();
   for (const sec of sections) {
