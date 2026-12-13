@@ -1,13 +1,17 @@
 // 把音檔解碼成 22050Hz 單聲道（分析用）。iPhone 記憶體有限，所以直接用低取樣率解碼。
 import { resample, ANALYSIS_SR } from '../analysis/resample.js';
 export { ANALYSIS_SR, resample };
+const SEP_SR = 44100; // 人聲分離模型的取樣率
 
-export async function decodeToMono(blob, { maxSeconds = Infinity } = {}) {
+/**
+ * stereo：另外回傳 44.1kHz 的左右聲道（人聲分離模型要用）。這時用 44.1kHz 解碼，單聲道再自己降到 22050Hz。
+ */
+export async function decodeToMono(blob, { maxSeconds = Infinity, stereo = false } = {}) {
   const data = await blob.arrayBuffer();
   let buffer;
   try {
-    // OfflineAudioContext 會在解碼時直接重新取樣到 22050Hz，省下一半以上記憶體
-    const ctx = new OfflineAudioContext(1, 1, ANALYSIS_SR);
+    // OfflineAudioContext 會在解碼時直接重新取樣，省記憶體（不需要分離人聲時直接解成 22050Hz）
+    const ctx = stereo ? new OfflineAudioContext(2, 1, SEP_SR) : new OfflineAudioContext(1, 1, ANALYSIS_SR);
     buffer = await decode(ctx, data);
   } catch (e) {
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -25,7 +29,12 @@ export async function decodeToMono(blob, { maxSeconds = Infinity } = {}) {
     for (let i = 0; i < len; i++) mono[i] += d[i] / ch;
   }
   const signal = sr === ANALYSIS_SR ? mono : resample(mono, sr, ANALYSIS_SR);
-  return { signal, sampleRate: ANALYSIS_SR, duration };
+  let chans = null;
+  if (stereo) {
+    const pick = c => { const d = buffer.getChannelData(Math.min(c, ch - 1)).slice(0, len); return sr === SEP_SR ? d : resample(d, sr, SEP_SR); };
+    chans = [pick(0), pick(1)];
+  }
+  return { signal, sampleRate: ANALYSIS_SR, duration, stereo: chans };
 }
 
 function decode(ctx, data) {

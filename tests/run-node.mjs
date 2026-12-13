@@ -13,6 +13,19 @@ for (const r of runUnitTests()) {
   console.log(r.ok ? '✓' : '✗', r.name, r.ok ? '' : '— ' + r.error);
   if (!r.ok) fail++;
 }
+// 人聲分離的前後處理：模型若回傳「全部都是人聲」（遮罩 = 1），還原出來要等於原本兩聲道的平均（11kHz 以下）
+{
+  const { separateVocals, SEP } = await import('../js/analysis/separate.js');
+  const n = SEP.sr * 3, L = new Float32Array(n), R = new Float32Array(n);
+  for (let i = 0; i < n; i++) { L[i] = Math.sin(2 * Math.PI * 440 * i / SEP.sr); R[i] = 0.5 * Math.sin(2 * Math.PI * 1234 * i / SEP.sr); }
+  let calls = 0;
+  const v = await separateVocals([L, R], async x => { calls++; return x; });
+  let err = 0, ref = 0;
+  for (let i = SEP.n; i < n - SEP.n; i++) { const m = (L[i] + R[i]) / 2; err += (v[i] - m) ** 2; ref += m * m; }
+  const ok = v.length === n && calls === 1 && Math.sqrt(err / ref) < 1e-3;
+  console.log(ok ? '✓' : '✗', '人聲分離：遮罩 = 1 時還原成原本的聲音', ok ? '' : `— 誤差 ${Math.sqrt(err / ref)}`);
+  if (!ok) fail++;
+}
 console.log('');
 let sum = 0;
 for (const spec of SONGS) {

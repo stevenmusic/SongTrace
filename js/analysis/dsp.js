@@ -65,6 +65,13 @@ export function stft(signal, n, hop, onFrame, onProgress) {
   return frames;
 }
 
+/** 人聲和混音的音量比（整首） */
+export function vocalRatio(v, x) {
+  let a = 0, b = 0;
+  for (let i = 0; i < x.length; i += 4) { a += v[i] * v[i]; b += x[i] * x[i]; }
+  return b > 0 ? Math.sqrt(a / b) : 0;
+}
+
 /** 估計調音偏差（以半音為單位，-0.5 ~ 0.5），用前 90 秒的頻譜峰值 */
 export function estimateTuning(signal, sr) {
   const n = 8192, hop = 4096;
@@ -93,7 +100,12 @@ export function estimateTuning(signal, sr) {
  * 計算分析需要的所有特徵。
  * onset：拍點強度（約 43 格/秒）；treble / bass：每格 12 個半音能量（約 10.8 格/秒）
  */
-export function computeFeatures(signal, sr, onProgress = () => {}, { melody = false, vocalNotch = true } = {}) {
+/**
+ * vocals：分離出來的人聲（和 signal 同取樣率、同長度）。有的話旋律只從人聲抓（伴奏不會被寫進旋律）；
+ * 和弦仍然用完整混音（扣人聲泛音的部分不變，是和弦測試驗證過的設定）。
+ */
+export const VOCAL_MIN = 0.03;   // 人聲音量 / 混音音量低於這個值 = 純音樂（沒有人唱），改從混音抓主旋律
+export function computeFeatures(signal, sr, onProgress = () => {}, { melody = false, vocalNotch = true, vocals = null } = {}) {
   // ---- 1. 拍點強度（spectral flux）----
   const nA = 2048, hopA = 512;
   const framesA = Math.ceil(signal.length / hopA);
@@ -119,7 +131,13 @@ export function computeFeatures(signal, sr, onProgress = () => {}, { melody = fa
   // ---- 1b. 人聲音高（逐格），之後從和弦頻譜中扣掉人聲的泛音 ----
   // 兩條音高線：旋律用（音域中心 D4，男聲低音也抓得到）；扣人聲用（中心 A4，和弦辨識是用這個設定驗證的。
   // 中心放低時，沒有人聲的歌會把吉他的中音域當成人聲扣掉，和弦變不準）
-  const track = sal && melody ? trackPitch(sal.data, framesA) : null;
+  let melSal = sal, useVocals = false;
+  if (melody && vocals && vocalRatio(vocals, signal) >= VOCAL_MIN) {
+    useVocals = true;
+    melSal = new SalienceAccumulator(sr, nA, framesA);
+    stft(vocals, nA, hopA, (f, mag) => melSal.frame(f, mag));
+  }
+  const track = melSal && melody ? trackPitch(melSal.data, framesA) : null;
   const notchTrack = sal && vocalNotch ? trackPitch(sal.data, framesA, { center: NOTCH_CENTER }) : null;
   const vox = notchTrack ? voiceLike(notchTrack) : null;
 
@@ -167,7 +185,7 @@ export function computeFeatures(signal, sr, onProgress = () => {}, { melody = fa
   }, p => onProgress(0.45 + 0.55 * p));
 
   return {
-    onset, lowOnset, onsetRate: sr / hopA, salience: melody && sal ? sal.data : null, pitchTrack: melody ? track : null,
+    onset, lowOnset, onsetRate: sr / hopA, salience: melody && melSal ? melSal.data : null, pitchTrack: melody ? track : null, fromVocals: useVocals,
     treble, trebleRaw, bass, rms, chromaRate: sr / hopB,
     tuning, duration: signal.length / sr,
   };

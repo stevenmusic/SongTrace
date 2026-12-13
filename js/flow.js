@@ -119,7 +119,8 @@ async function analyzeProject(project, blob, { melodyOnly = false } = {}) {
     try {
       set(0.01, '解碼音檔…');
       const maxSeconds = entitlement.maxSeconds;
-      const { signal, sampleRate, duration } = await decodeToMono(blob, { maxSeconds });
+      const melody = entitlement.paid || melodyOnly;
+      const { signal, sampleRate, duration, stereo } = await decodeToMono(blob, { maxSeconds, stereo: melody });
       if (cancelled) return;
       if (signal.length < sampleRate * 4) throw new Error('音檔太短（至少需要 4 秒）');
       set(0.05, '準備分析…');
@@ -128,6 +129,7 @@ async function analyzeProject(project, blob, { melodyOnly = false } = {}) {
       worker.onmessage = async e => {
         const m = e.data;
         if (m.type === 'progress') set(0.05 + 0.95 * m.progress, m.stage + '…');
+        else if (m.type === 'warn') console.warn(m.message);
         else if (m.type === 'error') { worker.terminate(); toast('分析失敗：' + errMsg(m.message), 5000); done(false); }
         else if (m.type === 'done') {
           worker.terminate();
@@ -156,7 +158,7 @@ async function analyzeProject(project, blob, { melodyOnly = false } = {}) {
       };
       worker.onerror = e => { e?.preventDefault?.(); toast('分析失敗：' + errMsg(e), 5000); done(false); };
       // 傳遞所有權，不複製記憶體
-      worker.postMessage({ signal, sampleRate, options: { melody: entitlement.paid || melodyOnly } }, [signal.buffer]);
+      worker.postMessage({ signal, sampleRate, stereo, options: { melody } }, [signal.buffer, ...(stereo || []).map(c => c.buffer)]);
     } catch (e) {
       toast(errMsg(e, '分析失敗'), 5000);
       done(false);

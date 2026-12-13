@@ -11,14 +11,20 @@ import { detectSections } from './segments.js';
 import { extractMelody } from './melody.js';
 import { resample, ANALYSIS_SR } from './resample.js';
 
-export function analyzeSignal(signal, sr, onProgress = () => {}, { melody = false, keepTrack = false } = {}) {
+/** vocals：分離出來的人聲（和 signal 同取樣率），有的話旋律只從人聲抓 */
+export function analyzeSignal(signal, sr, onProgress = () => {}, { melody = false, keepTrack = false, vocals = null } = {}) {
   const stage = (name, a, b) => p => onProgress({ stage: name, progress: a + (b - a) * p });
   // 一律在 22050Hz 分析（門檻都是在這個取樣率調的；不同裝置的結果才會一樣）
-  if (sr !== ANALYSIS_SR) { signal = resample(signal, sr, ANALYSIS_SR); sr = ANALYSIS_SR; }
-  const feat = computeFeatures(signal, sr, stage(melody ? '計算頻譜與音高' : '計算頻譜', 0, 0.75), { melody });
+  if (sr !== ANALYSIS_SR) {
+    signal = resample(signal, sr, ANALYSIS_SR);
+    if (vocals) vocals = resample(vocals, sr, ANALYSIS_SR);
+    sr = ANALYSIS_SR;
+  }
+  if (vocals && vocals.length !== signal.length) { const v = new Float32Array(signal.length); v.set(vocals.subarray(0, signal.length)); vocals = v; }
+  const feat = computeFeatures(signal, sr, stage(melody ? '計算頻譜與音高' : '計算頻譜', 0, 0.75), { melody, vocals });
   const out = analyzeFeatures(feat, onProgress, { melody });
   // 測試用：留下逐格的音高軌跡
-  if (keepTrack && feat.pitchTrack) out.track = { pitch: feat.pitchTrack.pitch, rate: feat.onsetRate, tuning: feat.tuning };
+  if (keepTrack && feat.pitchTrack) out.track = { pitch: feat.pitchTrack.pitch, rate: feat.onsetRate, tuning: feat.tuning, fromVocals: feat.fromVocals };
   return out;
 }
 

@@ -35,7 +35,8 @@
 
 ```
 index.html, css/, sw.js, manifest.webmanifest   PWA 外殼
-js/analysis/     分析演算法（全部自製，無第三方套件）
+js/analysis/     分析演算法（自製；唯一例外是人聲分離模型，見下方）
+models/          人聲分離模型（Spleeter，MIT）
 js/theory/       樂理：拼寫、級數、轉調、簡譜、和弦指法、鋼琴編曲
 js/model/        作品資料、復原紀錄、本機存檔
 js/ui/           畫面
@@ -52,6 +53,11 @@ tests/           和弦命中率測試（tests/run.html 可在 iPad 執行）
 
 第三方套件與素材：
 - OpenSheetMusicDisplay 2.0.0（BSD-3-Clause，可商用）：五線譜繪製，放在 `vendor/`（讀不到才用 jsDelivr CDN）。用 2.0.0 是因為 ScrollScore 的記譜規則是針對這一版寫的
+- 人聲分離（抓旋律前先把人聲從混音裡分出來，伴奏才不會被寫進旋律）：
+  - 模型：Deezer Spleeter 2stems 的人聲模型（MIT），ONNX 版由 sherpa-onnx 轉換（Apache-2.0），`models/spleeter-vocals.onnx`（39MB）
+  - 執行：onnxruntime-web 1.31.1（MIT），`vendor/ort/`（15MB）
+  - 第一次抓旋律時下載，之後存在手機上（App 更新也不用重新下載）；下載失敗會自動改用完整混音抓旋律
+  - 前後處理（頻譜、遮罩、還原）是自己寫的：`js/analysis/separate.js`
 - 鋼琴取樣（從 ScrollScore 的 `piano/` 讀取，不放進本專案）：
   - Salamander Grand Piano V3，Alexander Holm，CC BY 3.0（可商用，需標示出處）
   - Accurate-Salamander Grand Piano V6.2，Chisato Yamauchi（同 CC BY 3.0）
