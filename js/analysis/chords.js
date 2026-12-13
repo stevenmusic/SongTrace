@@ -132,7 +132,7 @@ export function emissionScores(bf) {
  * opts.fixed：Map(拍 → 狀態索引或 -1)，使用者改過的拍子固定不動
  */
 /** 換和弦的代價：小節第一拍最便宜、第三拍其次、第二四拍（弱拍）最貴 */
-export const TRANS = { none: 2.2, bar: 1.4, strong: 2.4, weak: 5.5 };
+export const TRANS = { none: 2.2, bar: 1.4, strong: 2.4, weak: 4.5 };
 export function viterbi(S, { barPos = () => null, beatsPerBar = 4, fixed = null } = {}) {
   const n = S.length, K = N_STATE + 1;
   if (!n) return [];

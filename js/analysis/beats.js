@@ -83,7 +83,7 @@ export function trackBeats(o, period, { tightness = 100 } = {}) {
   return trimBeats(beats, local);
 }
 
-export const HALF = { minBpm: 52, ratio: 1.7, side: 1.3, kickRatio: 1.1, minBeats: 32 };
+export const HALF = { minBpm: 52, ratio: 1.7, side: 1.3, kickRatio: 1.1, minBeats: 32, minBlocks: 4, agree: 0.6 };
 /**
  * 檢查是不是半速：每拍附近的「小鼓」（全頻減低頻的起音）與「大鼓」（低頻起音）強度，依拍子位置（除以 4 的餘數）平均。
  * 小鼓集中在其中一個位置 a（比 a+2 強很多），大鼓在 a+2 比 a 強 → 回傳 a（真正的拍子是 a、a+2…）；否則回傳 null。
@@ -92,18 +92,29 @@ function halfTimeCheck(feat, frames, fps) {
   if (frames.length < HALF.minBeats) return null;
   const on = normalizeOnset(feat.onset, fps), lo = normalizeOnset(feat.lowOnset, fps);
   const w = Math.max(1, Math.round(fps * 0.035));
-  const sn = [0, 0, 0, 0], kk = [0, 0, 0, 0];
+  const sn = [0, 0, 0, 0], kk = [0, 0, 0, 0], per = [];
   frames.forEach((f, i) => {
     let a = 0, b = 0;
     for (let k = Math.max(0, f - w); k <= Math.min(on.length - 1, f + w); k++) { a = Math.max(a, on[k] - lo[k]); b = Math.max(b, lo[k]); }
+    per.push(Math.max(0, a));
     sn[i % 4] += Math.max(0, a); kk[i % 4] += b;
   });
   let top = 0;
   for (let p = 1; p < 4; p++) if (sn[p] > sn[top]) top = p;
   const opp = (top + 2) % 4, side = Math.max(sn[(top + 1) % 4], sn[(top + 3) % 4]);
   // 一般速度：小鼓在 1、3 位置一樣強（2、4 拍）；半速：只有一個位置特別強
-  if (sn[top] > HALF.ratio * sn[opp] && sn[top] > HALF.side * side && kk[opp] > HALF.kickRatio * kk[top]) return top % 2;
-  return null;
+  if (!(sn[top] > HALF.ratio * sn[opp] && sn[top] > HALF.side * side && kk[opp] > HALF.kickRatio * kk[top])) return null;
+  // 還要整首穩定：每 16 拍一段，多數段落都是同一個位置最強（巴薩諾瓦、爵士吉他的重音會換位置，不能減半）
+  let blocks = 0, agree = 0;
+  for (let s = 0; s + 16 <= per.length; s += 16) {
+    const p = [0, 0, 0, 0];
+    for (let i = s; i < s + 16; i++) p[i % 4] += per[i];
+    let t = 0; for (let k = 1; k < 4; k++) if (p[k] > p[t]) t = k;
+    blocks++;
+    if (t === top && p[t] > HALF.ratio * p[(t + 2) % 4]) agree++;
+  }
+  if (blocks < HALF.minBlocks || agree < HALF.agree * blocks) return null;
+  return top % 2;
 }
 
 /** 去掉開頭和結尾太弱（例如靜音）的拍點 */
