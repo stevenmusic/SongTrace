@@ -405,3 +405,9 @@ input.text, textarea.text {
 .steps li { margin: 0 0 12px; line-height: 1.6; }
 .steps .row { margin: 6px 0 0; }
 .pending-link { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+
+/* 鋼琴伴奏 */
+.piano-controls { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.piano-controls .seg button { min-width: 72px; }
+.piano-controls p { margin: 0; }
+.piano-controls .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }

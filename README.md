@@ -28,16 +28,17 @@
 - 點音符修改音高、長度、歌詞；貼上整首歌詞自動一字一音
 - 吉他／烏克麗麗／曼陀林和弦圖（自製指法產生器）、曲首和弦總表、移調夾建議
 - MusicXML 匯出含旋律、歌詞；PDF 可印簡譜、五線譜或和弦譜
+- 鋼琴伴奏（初級／中級／高級）：依和弦與旋律自動編寫大譜表；可跟原曲一起播放（或只聽鋼琴）、匯出鋼琴譜 MusicXML 與 MIDI（速度跟原曲對齊，可放進 GarageBand）
 
 ## 檔案結構
 
 ```
 index.html, css/, sw.js, manifest.webmanifest   PWA 外殼
 js/analysis/     分析演算法（全部自製，無第三方套件）
-js/theory/       樂理：拼寫、級數、轉調、簡譜、和弦指法
+js/theory/       樂理：拼寫、級數、轉調、簡譜、和弦指法、鋼琴編曲
 js/model/        作品資料、復原紀錄、本機存檔
 js/ui/           畫面
-js/export/       MusicXML、PDF
+js/export/       MusicXML（旋律譜、鋼琴譜）、MIDI、PDF
 js/license-config.js  付費設定（Worker 網址、公鑰、Gumroad 網址）
 license/         授權：worker.js（Cloudflare）、mtk-license.js（共用前端模組）、keygen.html、admin.html
 docs/設定教學.md  只用 iPad 設定 Gumroad 與 Cloudflare
@@ -57,12 +58,14 @@ tests/           和弦命中率測試（tests/run.html 可在 iPad 執行）
 ## 資料結構
 
 `doc.melody`：`[{ s, d, p, l }]`（開始格、長度格、MIDI 音高、歌詞；一格 = 十六分音符）
-`doc.arrangements`：移調夾、和弦圖選的按法；之後的鋼琴伴奏也放這裡
+`doc.arrangements`：移調夾、和弦圖選的按法
+鋼琴伴奏不存檔，每次依目前的和弦與旋律即時產生（改和弦、改旋律、轉調都會跟著更新）
 
 ## 開發者測試（需要電腦）
 
 ```
 node tests/run-node.mjs           # 樂理單元測試 + 合成歌曲的和弦／旋律命中率
+node tests/bench.mjs              # 擬真合成曲（鼓、人聲、殘響）的準確度基準
 node license/worker.test.mjs      # 授權 Worker
 node license/mtk-license.test.mjs # 前端授權模組 + Worker 整合
 ```

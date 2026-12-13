@@ -103,7 +103,7 @@ export function splitTicks(n, startOff = 0) {
   return out;
 }
 
-function typeXML(d) {
+export function typeXML(d) {
   const [type, dots] = TYPES[d];
   return `<type>${type}</type>` + '<dot/>'.repeat(dots);
 }

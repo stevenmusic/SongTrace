@@ -64,7 +64,7 @@ export async function renderSheet(project, packedFeatures) {
     notationSeg.replaceChildren(...[['letter', 'C'], ['roman', one], ['both', one + '+C']].map(([v, t]) =>
       h('button', { class: s.notation === v ? 'on' : '', 'aria-label': { letter: '英文和弦', roman: '級數', both: '級數加英文' }[v], onclick: () => setSetting('notation', v) }, t)));
     const view = currentView();
-    viewSeg.replaceChildren(...[['chords', '和弦'], ['jianpu', '簡譜'], ['staff', '五線']].map(([v, t]) =>
+    viewSeg.replaceChildren(...[['chords', '和弦'], ['jianpu', '簡譜'], ['staff', '五線'], ['piano', '鋼琴']].map(([v, t]) =>
       h('button', { class: view === v ? 'on' : '', onclick: () => pickView(v) }, t)));
     modeSeg.replaceChildren(
       h('button', { class: state.mode === 'play' ? 'on' : '', onclick: () => { state.mode = 'play'; renderToolbar(); } }, '▶ 聆聽'),
@@ -88,7 +88,7 @@ export async function renderSheet(project, packedFeatures) {
       ),
       h('div', { class: 'legend' }, h('span', null, h('span', { class: 'chip' }), ' AI 沒把握的和弦'),
         h('span', null, state.mode === 'edit'
-          ? (currentView() === 'chords' ? '點小節可以修改和弦' : currentView() === 'jianpu' ? '點音符改旋律與歌詞，點上方和弦改和弦' : '五線譜只供檢視；修改請切到簡譜或和弦')
+          ? (currentView() === 'chords' ? '點小節可以修改和弦' : currentView() === 'jianpu' ? '點音符改旋律與歌詞，點上方和弦改和弦' : currentView() === 'piano' ? '鋼琴譜依和弦與旋律自動編寫；改和弦或旋律後會跟著更新' : '五線譜只供檢視；修改請切到簡譜或和弦')
           : (currentView() === 'chords' ? '點小節從那裡播放' : '點音符從那裡播放'))),
     );
     banner.replaceChildren(...[project.preview && h('div', { class: 'banner no-print' },
@@ -106,7 +106,7 @@ export async function renderSheet(project, packedFeatures) {
   }
   function pickView(v) {
     if (v !== 'chords' && !entitlement.paid) {
-      toast('簡譜與五線譜是付費功能');
+      toast('簡譜、五線譜與鋼琴伴奏是付費功能');
       sheetHooks.openPaywall?.();
       return;
     }
@@ -141,10 +141,11 @@ export async function renderSheet(project, packedFeatures) {
     let r;
     if (view === 'jianpu') { r = renderJianpu(ed, getSettings(), opts); ctx.noteEls = r.noteEls; }
     else if (view === 'staff' && sheetHooks.renderStaff) r = sheetHooks.renderStaff(ctx, opts);
+    else if (view === 'piano' && sheetHooks.renderPiano) r = sheetHooks.renderPiano(ctx, opts);
     else r = renderLeadSheet(ed, getSettings(), opts);
     barEls = r.barEls;
     ctx.barEls = barEls;
-    sheetWrap.replaceChildren(...[entitlement.paid ? summaryBlock(ed) : null, r.el].filter(Boolean));
+    sheetWrap.replaceChildren(...[entitlement.paid && view !== 'piano' ? summaryBlock(ed) : null, r.el].filter(Boolean));
     if (state.playingBar != null) barEls.get(state.playingBar)?.classList.add('playing');
   }
   ctx.render = render;

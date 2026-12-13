@@ -5,18 +5,21 @@ import { store } from '../model/store.js';
 import { Player } from '../audio/player.js';
 import { openAlign } from './align.js';
 import { renderStaff } from './staff.js';
+import { renderPianoView, pianoEvents } from './piano-view.js';
+import { PianoSynth } from '../audio/piano-synth.js';
 import { openNoteEditor, openLyricsPanel } from './note-editor.js';
 import { openSectionMenu, openKeyPicker } from './section-menu.js';
 import { toMusicXML } from '../export/musicxml.js';
 import { shareFile, safeName } from '../export/share.js';
 import { entitlement } from '../entitlement.js';
-import { getSettings } from '../settings.js';
+import { getSettings, onSettingsChange } from '../settings.js';
 import { timeToTick, tickTime } from '../analysis/melody.js';
 
 const RATES = [1, 0.85, 0.75, 0.6, 0.5];
 
 sheetHooks.openAlign = ctx => openAlign(ctx);
 sheetHooks.renderStaff = (ctx, opts) => renderStaff(ctx, opts);
+sheetHooks.renderPiano = (ctx, opts) => renderPianoView(ctx, opts);
 sheetHooks.openNoteEditor = (ctx, note, piece) => openNoteEditor(ctx, { s: note ? note.s : piece.s, len: piece.len });
 sheetHooks.editMelodyAt = (ctx, bar, beat) => {
   const k = beat * 4;
@@ -66,7 +69,23 @@ sheetHooks.mount = (ctx, { bottom }) => {
   const onScroll = () => { lastUserScroll = Date.now(); };
   window.addEventListener('touchmove', onScroll, { passive: true });
 
-  const playBtn = h('button', { class: 'play-btn', 'aria-label': '播放', onclick: () => player && (player.paused ? player.play() : player.pause()) }, '▶');
+  // ---- 鋼琴伴奏試聽：跟著原曲播放器的時間走 ----
+  const synth = new PianoSynth();
+  ctx.synthUnlock = () => { if (pianoOn()) synth.unlock(); };
+  const pianoOn = () => entitlement.paid && getSettings().view === 'piano' && getSettings().pianoSound;
+  function syncPiano(force = false) {
+    if (!player) return;
+    const s = getSettings();
+    player.audio.muted = entitlement.paid && s.view === 'piano' && !s.pianoOriginal;
+    if (player.paused || !pianoOn()) { if (synth.running) synth.stop(); return; }
+    const drift = Math.abs(synth.songTime() - player.currentTime);
+    if (force || !synth.running || synth.rate !== player.rate || drift > 0.25) synth.start(pianoEvents(ctx), player.currentTime, player.rate);
+  }
+  ctx.syncPiano = syncPiano;
+  const offPianoSettings = onSettingsChange(name => { if (['view', 'pianoSound', 'pianoOriginal', 'pianoLevel'].includes(name)) syncPiano(true); });
+  const offPianoEdit = ed.onChange(() => { if (synth.running) syncPiano(true); });
+
+  const playBtn = h('button', { class: 'play-btn', 'aria-label': '播放', onclick: () => { ctx.synthUnlock(); player && (player.paused ? player.play() : player.pause()); } }, '▶');
   const time = h('span', { class: 'time' }, '0:00');
   const abBtn = h('button', { class: 'chip-btn', onclick: () => toggleAB() }, 'A-B');
   const rateBtn = h('button', { class: 'chip-btn', onclick: () => cycleRate() }, '原速');
@@ -96,6 +115,7 @@ sheetHooks.mount = (ctx, { bottom }) => {
     hint.classList.toggle('hidden', !state.abStep);
     hint.textContent = state.abStep === 1 ? '點選循環的「起點」小節' : '點選循環的「終點」小節';
     if (!player.paused) startFollow(); else time.textContent = fmtTime(player.currentTime);
+    syncPiano();
   }
 
   function startFollow() {
@@ -110,6 +130,7 @@ sheetHooks.mount = (ctx, { bottom }) => {
       for (let k = 0; k < bars.length && bars[k] <= beat; k++) bar = k;
       if (t < ed.doc.beats[0]) bar = null;
       highlightNote(t);
+      if (synth.running && Math.abs(synth.songTime() - t) > 0.25) syncPiano(true); // A-B 循環跳回起點
       if (bar !== lastBar) {
         ctx.barEls?.get(lastBar)?.classList.remove('playing');
         const el = ctx.barEls?.get(bar);
@@ -164,6 +185,7 @@ sheetHooks.mount = (ctx, { bottom }) => {
 
   sheetHooks.onPlayBar = (c, bar) => {
     if (!player) return;
+    ctx.synthUnlock();
     if (state.abStep === 1) { state.abFirst = bar; state.abStep = 2; update(); ctx.barEls.get(bar)?.classList.add('inloop'); return; }
     if (state.abStep === 2) {
       const a = Math.min(state.abFirst, bar), b = Math.max(state.abFirst, bar);
@@ -176,12 +198,13 @@ sheetHooks.mount = (ctx, { bottom }) => {
     }
     player.playFrom(barStartTime(bar));
   };
-  sheetHooks.onPlayTick = (c, tick) => { player?.playFrom(tickTime(ed.doc.beats, tick)); };
+  sheetHooks.onPlayTick = (c, tick) => { ctx.synthUnlock(); player?.playFrom(tickTime(ed.doc.beats, tick)); };
 
   return {
     destroy() {
       cancelAnimationFrame(raf);
       window.removeEventListener('touchmove', onScroll);
+      synth.stop(); offPianoSettings(); offPianoEdit?.();
       player?.destroy();
       ctx.player = null;
     },

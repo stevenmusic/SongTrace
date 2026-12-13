@@ -24,8 +24,8 @@ export function loadOSMD() {
 // 同樣的內容不重畫（OSMD 繪製一首歌要一兩秒）
 let cache = { key: '', el: null };
 
-export function renderStaff(ctx, { width }) {
-  const xml = toMusicXML(ctx.ed, ctx.project.name);
+export function renderStaff(ctx, { width, xml = null }) {
+  xml ??= toMusicXML(ctx.ed, ctx.project.name);
   const key = xml.replace(/<encoding-date>.*?<\/encoding-date>/, '') + '|' + Math.round(width / 50);
   const barEls = new Map();
   if (cache.key === key && cache.el) return { el: cache.el, barEls };

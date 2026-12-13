@@ -9,6 +9,10 @@ import { parseMediaLink } from '../js/import/link.js';
 import { trimSilence } from '../js/audio/decode.js';
 import { toMusicXML } from '../js/export/musicxml.js';
 import { readLeadSheet } from './lib/musicxml-read.js';
+import { arrangePiano, pianoSource } from '../js/theory/piano.js';
+import { toPianoXML } from '../js/export/piano-xml.js';
+import { toMidi } from '../js/export/midi.js';
+import { chordTones } from '../js/theory/chord.js';
 import { scoreBeats } from './lib/score.js';
 
 const K = (tonic, mode = 'major') => ({ tonic, mode });
@@ -161,6 +165,54 @@ export const unitTests = [
     eq(back.beats.length, ed.doc.beats.length);
     const s = scoreBeats(back.beats, ed.doc.chords.length ? expand(ed) : []);
     eq(s.majmin, 1);
+  }],
+  ['鋼琴伴奏三種程度：音不重疊、左手在右手下方、低音是和弦音', () => {
+    const ed = demoEditor();
+    ed.doc.melody = [{ s: 0, d: 4, p: 64 }, { s: 4, d: 2, p: 62 }, { s: 6, d: 1, p: 60 }, { s: 8, d: 8, p: 67 }, { s: 36, d: 4, p: 69 }];
+    ed.setChord(8, C(5, 'maj', 9)); // F/A
+    for (const lv of ['easy', 'mid', 'hard']) {
+      const a = arrangePiano(pianoSource(ed), lv);
+      for (const hand of [a.rh, a.lh]) hand.forEach((n, i) => { if (i && n.s < hand[i - 1].s + hand[i - 1].d) throw new Error(lv + ' 音重疊'); });
+      for (const x of a.lh) {
+        const r = a.rh.find(y => y.s <= x.s && x.s < y.s + y.d);
+        if (r && Math.max(...x.ps) >= Math.min(...r.ps)) throw new Error(lv + ' 左手高過右手');
+        const tones = chordTones(ed.chordAt(Math.floor(x.s / 4)));
+        if (!x.ps.every(p => tones.includes(p % 12))) throw new Error(lv + ' 左手不是和弦音');
+      }
+      // 旋律一定在右手最上面
+      const top = a.rh.find(n => n.s === 8);
+      eq(Math.max(...top.ps) % 12, 7);
+    }
+    // 轉位：F/A 的第一個低音是 A
+    const lh = arrangePiano(pianoSource(ed), 'mid').lh.find(n => n.s === 32);
+    eq(lh.ps[0] % 12, 9);
+  }],
+  ['鋼琴譜 MusicXML：兩個譜表的每小節長度正確', () => {
+    const ed = demoEditor();
+    ed.doc.melody = [{ s: 2, d: 7, p: 72 }, { s: 14, d: 6, p: 71 }];
+    const xml = toPianoXML(ed, 'demo', arrangePiano(pianoSource(ed), 'hard'), '高級');
+    const measures = xml.split('<measure ').slice(1);
+    eq(measures.length, 16);
+    for (const m of measures) {
+      for (const staff of [1, 2]) {
+        let sum = 0;
+        for (const n of m.split('<note>').slice(1)) {
+          if (n.startsWith('<chord/>') || !n.includes(`<staff>${staff}</staff>`)) continue;
+          sum += +n.match(/<duration>(\d+)<\/duration>/)[1];
+        }
+        eq(sum, 16);
+      }
+    }
+  }],
+  ['MIDI：檔頭、音軌數、第一個音的時間跟著原曲拍點', () => {
+    const beats = [1.5, 2, 2.5, 3];
+    const m = toMidi([{ name: 'RH', notes: [{ s: 0, d: 4, ps: [60, 64] }] }], beats);
+    eq(String.fromCharCode(...m.slice(0, 4)), 'MThd');
+    eq(m[11], 2); // 速度軌 + 1 個音軌
+    // 開頭 1.5 秒用一拍（480 tick）表示：第一個音從 tick 480 開始
+    const tr = m.slice(14 + 8 + ((m[18] << 24) | (m[19] << 16) | (m[20] << 8) | m[21]));
+    const i = tr.indexOf(0x90);
+    eq(((tr[i - 2] & 0x7f) << 7) | tr[i - 1], 480);
   }],
 ];
 
