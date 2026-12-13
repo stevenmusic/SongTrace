@@ -68,6 +68,18 @@ sheetHooks.mount = (ctx, { bottom }) => {
   let raf = 0, lastUserScroll = 0, lastBar = null;
   const onScroll = () => { lastUserScroll = Date.now(); };
   window.addEventListener('touchmove', onScroll, { passive: true });
+  // 電腦：滑鼠滾輪、觸控板、鍵盤捲動也算使用者在看別處，暫停自動跟隨
+  window.addEventListener('wheel', onScroll, { passive: true });
+  const onKey = e => {
+    if (/^(Arrow(Up|Down)|Page(Up|Down)|Home|End)$/.test(e.key)) onScroll();
+    // 電腦：空白鍵播放／暫停（打字中或開著面板時不攔）
+    if (e.key === ' ' && !e.metaKey && !e.ctrlKey && !e.altKey && !document.querySelector('.panel')
+      && !/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target?.tagName || '') && !e.target?.isContentEditable) {
+      e.preventDefault();
+      playBtn.click();
+    }
+  };
+  window.addEventListener('keydown', onKey);
 
   // ---- 鋼琴伴奏試聽：跟著原曲播放器的時間走 ----
   const synth = new PianoSynth();
@@ -124,12 +136,33 @@ sheetHooks.mount = (ctx, { bottom }) => {
     syncPiano();
   }
 
+  let lastTimeText = '';
+  // 播放時譜面跟著捲：只在目前小節快要被上方列／播放列擋住時才捲，
+  // 捲到上方列下面約三分之一的位置（不是正中間），讓接下來幾行都看得到
+  function followBar(el) {
+    const r = el.getBoundingClientRect();
+    let top = 0;
+    for (const sel of ['.topbar', '.toolbar']) {
+      const b = el.closest('.screen')?.querySelector(sel)?.getBoundingClientRect();
+      if (b && b.bottom > top && b.top <= 1) top = b.bottom;
+    }
+    const playerEl = el.closest('.screen')?.querySelector('.player');
+    const bottom = playerEl ? playerEl.getBoundingClientRect().top : window.innerHeight;
+    if (r.top >= top + 8 && r.bottom <= bottom - 8) return;
+    const room = bottom - top;
+    const target = top + Math.max(8, Math.min(room * 0.3, room - r.height - 8));
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    window.scrollBy({ top: r.top - target, behavior: reduce ? 'instant' : 'smooth' });
+  }
+
   function startFollow() {
     cancelAnimationFrame(raf);
     const tick = () => {
       if (!player || player.paused) return;
       const t = player.currentTime;
-      time.textContent = fmtTime(t);
+      // 時間文字有變才更新，避免每一格畫面都重排
+      const ts = fmtTime(t);
+      if (ts !== lastTimeText) { time.textContent = ts; lastTimeText = ts; }
       const beat = ed.beatAtTime(t);
       const bars = ed.doc.bars;
       let bar = -1;
@@ -143,10 +176,7 @@ sheetHooks.mount = (ctx, { bottom }) => {
         el?.classList.add('playing');
         state.playingBar = bar;
         lastBar = bar;
-        if (el && Date.now() - lastUserScroll > 2500) {
-          const r = el.getBoundingClientRect();
-          if (r.top < 140 || r.bottom > window.innerHeight - 120) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-        }
+        if (el && Date.now() - lastUserScroll > 2500) followBar(el);
       }
       raf = requestAnimationFrame(tick);
     };
@@ -210,6 +240,8 @@ sheetHooks.mount = (ctx, { bottom }) => {
     destroy() {
       cancelAnimationFrame(raf);
       window.removeEventListener('touchmove', onScroll);
+      window.removeEventListener('wheel', onScroll);
+      window.removeEventListener('keydown', onKey);
       synth.stop(); offPianoSettings(); offPianoEdit?.();
       player?.destroy();
       ctx.player = null;
