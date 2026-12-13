@@ -117,7 +117,8 @@ export function computeFeatures(signal, sr, onProgress = () => {}, { melody = fa
   }, p => onProgress(0.4 * p));
 
   // ---- 1b. 人聲音高（逐格），之後從和弦頻譜中扣掉人聲的泛音 ----
-  const vox = sal && vocalNotch ? voiceLike(trackPitch(sal.data, framesA)) : null;
+  const track = sal ? trackPitch(sal.data, framesA) : null;
+  const vox = track && vocalNotch ? voiceLike(track) : null;
 
   // ---- 2. 調音 ----
   const tuning = estimateTuning(signal, sr);
@@ -162,7 +163,7 @@ export function computeFeatures(signal, sr, onProgress = () => {}, { melody = fa
   }, p => onProgress(0.45 + 0.55 * p));
 
   return {
-    onset, lowOnset, onsetRate: sr / hopA, salience: sal ? sal.data : null,
+    onset, lowOnset, onsetRate: sr / hopA, salience: melody && sal ? sal.data : null, pitchTrack: melody ? track : null,
     treble, bass, rms, chromaRate: sr / hopB,
     tuning, duration: signal.length / sr,
   };

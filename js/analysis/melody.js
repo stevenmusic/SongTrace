@@ -233,7 +233,7 @@ export function voiceLike(track) {
 export function extractMelody(feat, beats) {
   if (!feat.salience) return [];
   const frames = feat.salience.length / N_BINS;
-  const track = trackPitch(feat.salience, frames);
+  const track = feat.pitchTrack || trackPitch(feat.salience, frames);
   return notesFromTrack(track, feat.onsetRate, beats, feat.tuning);
 }
 
