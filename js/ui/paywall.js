@@ -58,12 +58,14 @@ export function licenseSection(closeSettings) {
   const s = licenseState.status || { paid: false };
   if (!s.paid) {
     return h('div', null,
-      h('div', { class: 'label' }, '會員'),
-      h('p', { style: { margin: '0 0 8px' } }, '目前是免費版。', s.message ? h('span', { class: 'err' }, ' ' + s.message) : null),
+      h('h4', null, '會員'),
+      // 「尚未設定授權伺服器」是給開發者看的，不顯示給使用者
+      h('p', { class: 'set-hint', style: { margin: '0 0 10px' } }, '目前是免費版，只分析前 60 秒。',
+        s.message && s.reason !== 'not_configured' ? h('span', { class: 'err' }, ' ' + s.message) : null),
       h('button', { class: 'btn primary block', onclick: () => { closeSettings(); openPaywall(); } }, '升級完整版／輸入授權碼'));
   }
   return h('div', null,
-    h('div', { class: 'label' }, '會員'),
+    h('h4', null, '會員'),
     h('p', { style: { margin: '0 0 4px' } }, `完整版（${s.plan === 'lifetime' ? '永久' : '月費會員'}）${s.email ? ' · ' + s.email : ''}`),
     h('p', { class: 'small muted', style: { margin: '0 0 8px' } },
       `授權碼 ${lic.maskedKey}`, h('br'),

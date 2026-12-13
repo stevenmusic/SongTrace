@@ -469,3 +469,21 @@ input.text, textarea.text {
   .sheet-layout { display: block !important; }
   .sheet-side { position: static !important; max-height: none !important; overflow: visible !important; border: 0 !important; padding: 0 !important; background: none !important; }
 }
+
+/* ---------- 設定面板：分組、標籤在左、選項等寬 ---------- */
+.settings h3 { margin-bottom: 8px; }
+.set-group { border-top: 1px solid var(--line); padding: 12px 0 6px; }
+.set-group h4 { margin: 0 0 8px; font-size: 14px; font-weight: 700; color: var(--text-2); letter-spacing: .02em; }
+.settings { --set-lab: 76px; }
+.set-row { display: flex; align-items: center; gap: 12px; margin: 0 0 10px; }
+.set-label { flex: 0 0 var(--set-lab); font-weight: 600; white-space: nowrap; }
+.set-row > :last-child { flex: 1; min-width: 0; }
+.seg.seg-fill { display: flex; width: 100%; }
+.seg.seg-fill button { flex: 1 1 0; min-width: 0; padding: 0 6px; white-space: nowrap; }
+.set-row .sizer { gap: 8px; }
+.set-hint { margin: -2px 0 6px calc(var(--set-lab) + 12px); font-size: 14px; color: var(--text-2); line-height: 1.45; }
+.set-group > div > .set-hint { margin-left: 0; }
+.set-about { border-top: 1px solid var(--line); padding: 10px 0; font-size: 14px; color: var(--text-2); }
+.set-about summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
+.set-about p { margin: 6px 0; line-height: 1.5; }
+@media (max-width: 360px) { .settings { --set-lab: 68px; } .set-row { gap: 8px; } }

@@ -3,7 +3,7 @@ import { h, openPanel } from './dom.js';
 import { getSettings, setSetting } from '../settings.js';
 
 function seg(options, current, onPick) {
-  const wrap = h('div', { class: 'seg' });
+  const wrap = h('div', { class: 'seg seg-fill' });
   const render = val => {
     wrap.replaceChildren(...options.map(([v, label]) =>
       h('button', { class: v === val ? 'on' : '', onclick: () => { onPick(v); render(v); } }, label)));
@@ -24,22 +24,33 @@ export function chordSizeControl() {
 
 export function openSettings({ extra } = {}) {
   const s = getSettings();
-  openPanel(close => h('div', null,
+  // 小調系統只顯示目前選的那一種的說明，一行就好
+  const minorHint = h('p', { class: 'set-hint' });
+  const MINOR_HINT = { vi: '小調歌用關係大調算級數：A 小調的 Am 寫 vi。', i: '以小調主音為 i：Am 寫 i，C 寫 III。' };
+  const showMinor = v => { minorHint.textContent = MINOR_HINT[v] || ''; };
+  showMinor(s.minorSystem);
+  const row = (label, control) => h('div', { class: 'set-row' }, h('div', { class: 'set-label' }, label), control);
+  openPanel(close => h('div', { class: 'settings' },
     h('h3', null, '設定'),
-    h('div', { class: 'label' }, '外觀'),
-    seg([['light', '淺色'], ['dark', '深色'], ['auto', '跟隨系統']], s.theme, v => setSetting('theme', v)),
-    h('div', { class: 'label' }, '和弦字級'),
-    chordSizeControl(),
-    h('div', { class: 'label' }, '顯示方式'),
-    seg([['letter', '英文和弦'], ['roman', '級數'], ['both', '一起顯示']], s.notation, v => setSetting('notation', v)),
-    h('div', { class: 'label' }, '級數寫法'),
-    seg([['number', '數字（1 2m7 5⁷）'], ['roman', '羅馬（I ii7 V7）']], s.numeralStyle, v => setSetting('numeralStyle', v)),
-    h('div', { class: 'label' }, '小調的級數'),
-    seg([['vi', 'vi 系統（Am = vi）'], ['i', 'i 系統（Am = i）']], s.minorSystem, v => setSetting('minorSystem', v)),
-    h('p', { class: 'muted small' }, 'vi 系統：小調歌曲用關係大調來算級數（A 小調的 Am 寫 vi）。i 系統：以小調主音為 i（Am 寫 i，C 寫 III）。'),
-    extra ? extra(close) : null,
-    h('p', { class: 'muted small credits' },
-      '鋼琴音色：Salamander Grand Piano V3（Alexander Holm，CC BY 3.0）、Accurate-Salamander V6.2（Chisato Yamauchi，CC BY 3.0），ScrollScore 調整版；殘響：Detmold SRIR（CC BY 4.0）。五線譜：OpenSheetMusicDisplay（BSD-3）、Bravura 字型（SIL OFL）。'),
+    h('section', { class: 'set-group' },
+      h('h4', null, '外觀'),
+      row('主題', seg([['light', '淺色'], ['dark', '深色'], ['auto', '系統']], s.theme, v => setSetting('theme', v))),
+      row('和弦字級', chordSizeControl()),
+    ),
+    h('section', { class: 'set-group' },
+      h('h4', null, '和弦寫法'),
+      row('顯示', seg([['letter', '英文'], ['roman', '級數'], ['both', '兩者']], s.notation, v => setSetting('notation', v))),
+      row('級數', seg([['number', '1 2m 5⁷'], ['roman', 'I ii V⁷']], s.numeralStyle, v => setSetting('numeralStyle', v))),
+      row('小調', seg([['vi', 'Am = vi'], ['i', 'Am = i']], s.minorSystem, v => { setSetting('minorSystem', v); showMinor(v); })),
+      minorHint,
+    ),
+    extra ? h('section', { class: 'set-group' }, extra(close)) : null,
+    h('details', { class: 'set-about' },
+      h('summary', null, '關於與授權'),
+      h('p', null, '鋼琴音色：Salamander Grand Piano V3（Alexander Holm，CC BY 3.0）、Accurate-Salamander V6.2（Chisato Yamauchi，CC BY 3.0），ScrollScore 調整版。'),
+      h('p', null, '殘響：Detmold SRIR（CC BY 4.0）。'),
+      h('p', null, '五線譜：OpenSheetMusicDisplay（BSD-3）、Bravura 字型（SIL OFL）。'),
+    ),
     h('div', { class: 'row end' }, h('button', { class: 'btn primary', onclick: close }, '完成')),
   ));
 }
