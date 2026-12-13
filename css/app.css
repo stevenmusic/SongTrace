@@ -396,3 +396,12 @@ input.text, textarea.text {
 }
 /* 小節開頭的連結線（接前一小節）：短一點，不要伸進時間欄 */
 .jp-body > .jp-group:first-child > .jp-note.tie:first-child::before { left: -6px; width: 50%; }
+
+/* ---------- 影音連結匯入 ---------- */
+.bar > .indeterminate { width: 35%; animation: slide 1.2s ease-in-out infinite; }
+@keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+.link-info p { margin: 8px 0; }
+.steps { padding-left: 22px; margin: 8px 0; }
+.steps li { margin: 0 0 12px; line-height: 1.6; }
+.steps .row { margin: 6px 0 0; }
+.pending-link { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }

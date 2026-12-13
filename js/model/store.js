@@ -38,7 +38,7 @@ export const store = {
   async listProjects() {
     const all = await tx('projects', 'readonly', s => s.getAll());
     return all
-      .map(p => ({ id: p.id, name: p.name, updatedAt: p.updatedAt, duration: p.audio?.duration, preview: p.preview, key: p.doc?.key }))
+      .map(p => ({ id: p.id, name: p.name, updatedAt: p.updatedAt, duration: p.audio?.duration, preview: p.preview, key: p.doc?.key, source: p.source }))
       .sort((a, b) => b.updatedAt - a.updatedAt);
   },
   getProject: id => tx('projects', 'readonly', s => s.get(id)),

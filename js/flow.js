@@ -2,7 +2,8 @@
 import { go, nav } from './app.js';
 import { h, toast } from './ui/dom.js';
 import { store, newId } from './model/store.js';
-import { decodeToMono } from './audio/decode.js';
+import { decodeToMono, videoToAudio } from './audio/decode.js';
+import { isVideoFile } from './import/link.js';
 import { entitlement } from './entitlement.js';
 import { renderSheet } from './ui/sheet.js';
 import { remapMelody } from './analysis/melody.js';
@@ -12,14 +13,26 @@ export const flow = {
   settingsExtra: null,
   licenseBanner: null,
 
-  async newProject(file) {
+  /** source：影音平台連結（{ url, platform, platformName }），name：預設名稱 */
+  async newProject(file, { source = null, name: givenName = null } = {}) {
     const id = newId();
-    const name = file.name.replace(/\.[^.]+$/, '') || '未命名';
+    const name = givenName || file.name.replace(/\.[^.]+$/, '') || '未命名';
     try {
-      await store.putAudio(id, file);
+      // 影片（螢幕錄影）先轉成只有聲音的檔案，只存聲音
+      let audioBlob = file;
+      if (isVideoFile(file)) {
+        await go(() => ({ el: h('div', { class: 'screen' },
+          h('div', { class: 'topbar' }, h('h1', null, name)),
+          h('div', { class: 'content' }, h('div', { class: 'center-col progress-wrap' },
+            h('h2', null, '讀取影片的聲音…'),
+            h('p', { class: 'muted' }, '影片只在這台裝置處理，處理完只保留聲音。'),
+            h('div', { class: 'bar' }, h('div', { class: 'indeterminate' }))))) }));
+        audioBlob = await videoToAudio(file);
+      }
+      await store.putAudio(id, audioBlob);
       const now = Date.now();
-      const project = { id, name, createdAt: now, updatedAt: now, audio: { fileName: file.name, type: file.type }, doc: null };
-      const ok = await analyzeProject(project, file);
+      const project = { id, name, createdAt: now, updatedAt: now, audio: { fileName: file.name, type: audioBlob.type }, doc: null, ...(source ? { source } : {}) };
+      const ok = await analyzeProject(project, audioBlob);
       if (!ok) { await store.deleteProject(id); return nav.home(); }
       flow.openProject(id);
     } catch (e) {

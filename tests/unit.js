@@ -5,6 +5,8 @@ import { Editor, lyricTokens } from '../js/model/project.js';
 import { jianpuNote, chooseTonicMidi, barPieces } from '../js/theory/jianpu.js';
 import { remapMelody, notesFromTrack } from '../js/analysis/melody.js';
 import { voicings, capoSuggestions } from '../js/theory/fretboard.js';
+import { parseMediaLink } from '../js/import/link.js';
+import { trimSilence } from '../js/audio/decode.js';
 import { toMusicXML } from '../js/export/musicxml.js';
 import { readLeadSheet } from './lib/musicxml-read.js';
 import { scoreBeats } from './lib/score.js';
@@ -103,6 +105,21 @@ export const unitTests = [
   ['移調夾：Eb Bb Cm Ab 建議夾第 3 格（C 調指法）', () => {
     const doc = { beats: new Array(64).fill(0), chords: [[3, 'maj'], [10, 'maj'], [0, 'min'], [8, 'maj']].map(([root, q], i) => ({ b: i * 16, root, q, bass: null })) };
     eq(capoSuggestions(doc)[0].capo, 3);
+  }],
+  ['影音連結：從分享文字找出網址並辨識平台', () => {
+    const a = parseMediaLink('推薦這首 https://youtu.be/abcDEF12345?si=x 很好聽');
+    eq(a.platform + ' ' + a.url, 'youtube https://www.youtube.com/watch?v=abcDEF12345');
+    eq(parseMediaLink('https://www.youtube.com/shorts/abcDEF12345').videoId, 'abcDEF12345');
+    eq(parseMediaLink('https://music.youtube.com/watch?v=abcDEF12345').platform, 'ytmusic');
+    eq(parseMediaLink('https://www.bilibili.com/video/BV1xx411c7mD').platformName, 'Bilibili');
+    eq(parseMediaLink('https://open.spotify.com/track/1').drm, true);
+    eq(parseMediaLink('沒有網址'), null);
+  }],
+  ['螢幕錄影：剪掉前後的靜音', () => {
+    const sr = 1000, x = new Float32Array(10 * sr);
+    for (let i = 3 * sr; i < 8 * sr; i++) x[i] = Math.sin(i / 3) * 0.5;
+    const [a, b] = trimSilence(x, sr);
+    eq(Math.abs(a - 2.7 * sr) <= 60 && Math.abs(b - 8.3 * sr) <= 60, true);
   }],
   ['調號升降數', () => { eq(keyFifths(K('Eb')), -3); eq(keyFifths(K('C#', 'minor')), 4); eq(keyFifths(K('F#')), 6); }],
   ['Ebm 的關係大調是 Gb', () => eq(relativeMajor(K('Eb', 'minor')).tonic, 'Gb')],

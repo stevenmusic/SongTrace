@@ -6,6 +6,7 @@ import { initLicense } from './license-glue.js';
 import { openPaywall, licenseSection } from './ui/paywall.js';
 import { sheetHooks } from './ui/sheet-hooks.js';
 import { flow } from './flow.js';
+import { openLinkImport } from './ui/link-import.js';
 import { entitlement, FREE_SECONDS } from './entitlement.js';
 import { h } from './ui/dom.js';
 
@@ -39,4 +40,16 @@ flow.licenseBanner = () => entitlement.paid ? null : h('div', { class: 'banner' 
   h('div', { class: 'grow' }, `免費版：只分析前 ${FREE_SECONDS} 秒、不能匯出。`),
   h('button', { class: 'btn primary', onclick: openPaywall }, '升級'));
 
-initLicense().finally(() => nav.home());
+// Android 從 YouTube 等 App「分享」到 SongTrace 時，連結會放在網址參數裡
+function sharedLink() {
+  const q = new URLSearchParams(location.search);
+  const t = [q.get('url'), q.get('text'), q.get('title')].filter(Boolean).join(' ');
+  if (t) history.replaceState(null, '', location.pathname);
+  return t;
+}
+
+initLicense().finally(async () => {
+  const shared = sharedLink();
+  await nav.home();
+  if (shared) openLinkImport(shared);
+});

@@ -3,8 +3,10 @@ import { h, toast, confirmDialog, fmtDate, fmtTime } from './dom.js';
 import { store } from '../model/store.js';
 import { openSettings } from './settings-panel.js';
 import { flow } from '../flow.js';
+import { openLinkImport, pendingBanner } from './link-import.js';
+import { isVideoFile } from '../import/link.js';
 
-const ACCEPT = 'audio/*,.mp3,.m4a,.wav,.aac,.mp4';
+const ACCEPT = 'audio/*,video/*,.mp3,.m4a,.wav,.aac,.mp4,.mov,.m4v';
 
 export async function renderHome() {
   const fileInput = h('input', { type: 'file', accept: ACCEPT, class: 'hidden' });
@@ -12,8 +14,8 @@ export async function renderHome() {
     const f = fileInput.files[0];
     fileInput.value = '';
     if (!f) return;
-    if (!/\.(mp3|m4a|wav|aac|mp4)$/i.test(f.name) && !/^audio\//.test(f.type)) {
-      toast('只支援 mp3、m4a、wav 音檔');
+    if (!/\.(mp3|m4a|wav|aac)$/i.test(f.name) && !/^audio\//.test(f.type) && !isVideoFile(f)) {
+      toast('只支援 mp3、m4a、wav 音檔，或 mov、mp4 影片');
       return;
     }
     flow.newProject(f);
@@ -21,6 +23,10 @@ export async function renderHome() {
 
   const list = h('ul', { class: 'list' });
   const listWrap = h('div', null, h('div', { class: 'section-title' }, '我的作品'), list);
+
+  const pendingWrap = h('div');
+  const refreshPending = () => pendingWrap.replaceChildren(...[pendingBanner(refreshPending)].filter(Boolean));
+  refreshPending();
 
   async function refresh() {
     let items = [];
@@ -36,6 +42,7 @@ export async function renderHome() {
           fmtDate(p.updatedAt),
           p.duration ? fmtTime(p.duration) : null,
           p.preview ? '免費版前 60 秒' : null,
+          p.source ? '🔗 ' + p.source.platformName : null,
         ].filter(Boolean).join(' · ')),
       ),
       h('button', {
@@ -57,11 +64,13 @@ export async function renderHome() {
     h('div', { class: 'content' },
       h('div', { class: 'center-col' },
         flow.licenseBanner ? flow.licenseBanner() : null,
+        pendingWrap,
         h('div', { class: 'hero' },
           h('h2', null, '聽歌記譜'),
           h('p', null, '上傳音檔，自動轉出和弦譜，轉錯可以直接改。'),
-          h('button', { class: 'btn primary big block', onclick: () => fileInput.click() }, '＋ 上傳音檔'),
-          h('p', { class: 'muted small', style: { marginTop: '10px' } }, '支援 mp3、m4a、wav。音檔只存在這台裝置，不會上傳。'),
+          h('button', { class: 'btn primary big block', onclick: () => fileInput.click() }, '＋ 上傳音檔或影片'),
+          h('button', { class: 'btn big block', style: { marginTop: '10px' }, onclick: () => openLinkImport() }, '🔗 從 YouTube 等影音連結匯入'),
+          h('p', { class: 'muted small', style: { marginTop: '10px' } }, '支援 mp3、m4a、wav，以及螢幕錄影的 mov、mp4。檔案只存在這台裝置，不會上傳。'),
         ),
         listWrap,
         fileInput,

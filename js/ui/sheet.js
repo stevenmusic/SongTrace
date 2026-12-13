@@ -166,6 +166,7 @@ export async function renderSheet(project, packedFeatures) {
       }] : null,
       ['🎼', '匯出 MusicXML', () => sheetHooks.exportMusicXML?.(ctx)],
       ['📄', '匯出 PDF（列印）', () => sheetHooks.exportPDF?.(ctx)],
+      project.source ? ['▶️', `開啟原影片（${project.source.platformName}）`, () => window.open(project.source.url, '_blank', 'noopener')] : null,
       ['✏️', '重新命名', () => rename()],
       ['🤖', '回到 AI 最初的結果', async () => {
         if (await confirmDialog('回到 AI 最初的結果？（之後仍可按「復原」找回目前的版本）', { ok: '回到原始結果' })) ed.resetToOriginal();
