@@ -11,7 +11,7 @@ export const N_BINS = (MIDI_HI - MIDI_LO) * PER_SEMI + 1;
 const HARMONICS = 8, ALPHA = 0.8, MAX_PEAKS = 40;
 export const TICKS_PER_BEAT = 4;
 // 追蹤參數：跳音成本、有／無旋律切換成本、無旋律門檻（相對強度）、音域偏好（中心與寬度）
-export const P = { jump: -1, sw: -1.5, unv: 0.25, c: 69, sd: 15 };
+export const P = { jump: -2, sw: -1.5, unv: 0.3, c: 69, sd: 15, glideSec: 0.16, glideSpread: 2.5 };
 
 /** 一格一格累加顯著度（在算拍點的 STFT 迴圈裡順便做，不用再跑一次 FFT） */
 export class SalienceAccumulator {
@@ -160,7 +160,7 @@ export function notesFromTrack({ pitch, strength }, rate, beats, tuning = 0) {
       if (f < a + Math.max(1, len / 3)) head.push(strength[f]);
       if (f >= b - Math.max(1, len / 3)) tail.push(strength[f]);
     }
-    ticks.push({ p: Math.round(median(ps) - tuning), head: Math.max(...head, 0), tail: Math.max(...tail, 0), str: median(st) });
+    ticks.push({ p: Math.round(median(ps) - tuning), head: Math.max(...head, 0), tail: Math.max(...tail, 0), str: median(st), spread: Math.max(...ps) - Math.min(...ps) });
   }
   // 合併成音符：同音高且連續就延長，除非出現明顯的新起音（同音反覆）
   let notes = [];
@@ -170,15 +170,16 @@ export function notesFromTrack({ pitch, strength }, rate, beats, tuning = 0) {
     const prevT = ticks[k - 1];
     const reattack = prevT && t.head > 1.35 * prevT.tail && t.head > 0.25;
     if (cur && cur.p === t.p && cur.s + cur.d === k && !reattack) { cur.d++; cur.str = Math.max(cur.str, t.str); return; }
-    cur = { s: k, d: 1, p: t.p, str: t.str };
+    cur = { s: k, d: 1, p: t.p, str: t.str, spread: t.spread };
     notes.push(cur);
   });
   // 一格的滑音：和相鄰音只差 1～2 半音且緊貼，併入前一個音
   const tickSec = (beats.length > 1 ? (beats[beats.length - 1] - beats[0]) / (beats.length - 1) : 0.5) / TICKS_PER_BEAT;
-  if (tickSec < 0.16) {
+  if (tickSec < P.glideSec) {
     notes = notes.filter((n, i) => {
       const p = notes[i - 1], q = notes[i + 1];
-      if (n.d !== 1 || !p || p.s + p.d !== n.s) return true;
+      // 音高在這一格內明顯滑動才算滑音（真正的十六分音符音高是穩的）
+      if (n.d !== 1 || !p || p.s + p.d !== n.s || n.spread < P.glideSpread) return true;
       const glide = Math.abs(n.p - p.p) <= 2 && (!q || n.s + 1 !== q.s || Math.abs(q.p - n.p) <= 2);
       if (glide) { p.d += 1; return false; }
       return true;
@@ -200,6 +201,32 @@ export function notesFromTrack({ pitch, strength }, rate, beats, tuning = 0) {
   // 太弱的單格音當成雜訊
   notes = notes.filter(n => !(n.d === 1 && n.str < 0.2));
   return notes.map(({ s, d, p }) => ({ s, d, p }));
+}
+
+/**
+ * 只留下「像人聲」的音高：人聲有抖音、滑音，音高會小幅度連續變動；
+ * 鋼琴、吉他的音高是平的（換音時一次跳一個半音以上）。
+ */
+export const VOICE = { win: 8, minSteps: 1 };
+export function voiceLike(track) {
+  const { pitch, strength } = track;
+  const n = pitch.length;
+  const small = new Uint8Array(n);
+  for (let i = 1; i < n; i++) {
+    if (!pitch[i] || !pitch[i - 1]) continue;
+    const d = Math.abs(pitch[i] - pitch[i - 1]);
+    if (d > 0.1 && d < 0.75) small[i] = 1;
+  }
+  // 前綴和，快速計算視窗內的小幅度變動次數
+  const cum = new Int32Array(n + 1);
+  for (let i = 0; i < n; i++) cum[i + 1] = cum[i] + small[i];
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    if (!pitch[i]) continue;
+    const lo = Math.max(0, i - VOICE.win), hi = Math.min(n, i + VOICE.win + 1);
+    if (cum[hi] - cum[lo] >= VOICE.minSteps) out[i] = pitch[i];
+  }
+  return { pitch: out, strength };
 }
 
 /** 從特徵抽出旋律（feat.salience 由 computeFeatures({ melody: true }) 產生） */

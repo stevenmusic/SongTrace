@@ -104,7 +104,7 @@ export function detectBeats(feat) {
   const o = normalizeOnset(feat.onset, fps);
   const period = estimateTempo(o, fps);
   let frames = trackBeats(o, period);
-  let times = frames.map(f => f / fps);
+  let times = smoothBeats(frames.map(f => f / fps));
   if (times.length < 2) {
     times = [];
     for (let t = 0; t < feat.duration; t += period / fps) times.push(t);
@@ -115,6 +115,27 @@ export function detectBeats(feat) {
   while (times[0] - ibi >= Math.max(0, soundStart - ibi * 0.5)) times.unshift(times[0] - ibi);
   while (times[times.length - 1] + ibi <= soundEnd) times.push(times[times.length - 1] + ibi);
   return { times: times.map(t => Math.round(t * 1000) / 1000), bpm: bpmOf(times) };
+}
+
+/**
+ * 拍點以格為單位（約 23 毫秒）且會隨鼓點左右晃動。
+ * 用前後幾拍做局部直線回歸，把拍點拉回平穩的節拍格線（仍保留漸快漸慢）。
+ */
+export const SMOOTH = { win: 4, mix: 1 };
+function smoothBeats(times) {
+  const n = times.length, W = SMOOTH.win;
+  if (n < 2 * W + 1 || !W) return times;
+  return times.map((t, i) => {
+    const a = Math.max(0, Math.min(n - 2 * W - 1, i - W)), b = a + 2 * W;
+    let sx = 0, sy = 0, sxx = 0, sxy = 0;
+    const m = b - a + 1;
+    for (let j = a; j <= b; j++) { sx += j; sy += times[j]; sxx += j * j; sxy += j * times[j]; }
+    const k = (m * sxy - sx * sy) / (m * sxx - sx * sx);
+    const fit = (sy - k * sx) / m + k * i;
+    // 偏離太多（可能是真的變速或停頓）就不動
+    if (Math.abs(fit - t) > 0.25 * k) return t;
+    return t + SMOOTH.mix * (fit - t);
+  });
 }
 
 /** BPM：拍點時間對拍數做線性回歸（比中位數準） */

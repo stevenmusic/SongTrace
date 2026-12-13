@@ -1,6 +1,6 @@
 // 基本訊號處理：FFT、短時傅立葉轉換、拍點強度、半音（chroma）特徵
 // 全部自己實作，不使用任何第三方套件。
-import { SalienceAccumulator, trackPitch } from './melody.js';
+import { SalienceAccumulator, trackPitch, voiceLike } from './melody.js';
 
 export function makeFFT(n) {
   const bits = Math.log2(n);
@@ -172,32 +172,6 @@ export function computeFeatures(signal, sr, onProgress = () => {}, { melody = fa
  * 人聲的基音與泛音所在的頻率格（標 1）。center：對應的拍點格位置，half：前後要看幾格。
  * 人聲有抖音、滑音，所以把視窗中央那段時間出現過的音高都算進去。
  */
-/**
- * 只留下「像人聲」的音高：人聲有抖音、滑音，音高會小幅度連續變動；
- * 鋼琴、吉他的音高是平的（換音時一次跳一個半音以上）。
- */
-export const VOICE = { win: 8, minSteps: 1 };
-function voiceLike(track) {
-  const { pitch, strength } = track;
-  const n = pitch.length;
-  const small = new Uint8Array(n);
-  for (let i = 1; i < n; i++) {
-    if (!pitch[i] || !pitch[i - 1]) continue;
-    const d = Math.abs(pitch[i] - pitch[i - 1]);
-    if (d > 0.1 && d < 0.75) small[i] = 1;
-  }
-  // 前綴和，快速計算視窗內的小幅度變動次數
-  const cum = new Int32Array(n + 1);
-  for (let i = 0; i < n; i++) cum[i + 1] = cum[i] + small[i];
-  const out = new Float32Array(n);
-  for (let i = 0; i < n; i++) {
-    if (!pitch[i]) continue;
-    const lo = Math.max(0, i - VOICE.win), hi = Math.min(n, i + VOICE.win + 1);
-    if (cum[hi] - cum[lo] >= VOICE.minSteps) out[i] = pitch[i];
-  }
-  return { pitch: out, strength };
-}
-
 export const NOTCH = { harmonics: 12, cents: 70, minStrength: 0.15 };
 function notchMask(vox, center, half, sr, n, buf) {
   buf.fill(0);
