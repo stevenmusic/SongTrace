@@ -32,6 +32,11 @@ export function analyzeSignal(signal, sr, onProgress = () => {}, { melody = fals
   const keyBf = feat.trebleRaw ? beatFeatures({ ...feat, treble: feat.trebleRaw }, times) : bf;
   const { key } = detectKey(withLengths(chords, bf.length), keyBf);
   const sections = detectSections({ bf, bars, chords, key, beatsPerBar });
+  // 重複的段落（例如每次副歌）互相參考：一次聽不清楚的拍子，用其他次的聲音補足
+  if (REPEAT.a) {
+    const mixed = shareRepeats(bf, bars, sections);
+    if (mixed) chords.splice(0, chords.length, ...decodeChords(mixed, { bars, beatsPerBar }));
+  }
   detectModulations(sections, bars, withLengths(chords, bf.length), keyBf, key);
   onProgress({ stage: '完成', progress: 1 });
   return {
@@ -86,4 +91,40 @@ function outsideShare(events, from, to, tonic, mode) {
     if (chordTones(e).some(pc => !scale.includes(pc))) out += t - s;
   }
   return all ? out / all : 0;
+}
+
+/**
+ * 同一組（連動）且長度相同的段落，逐拍把半音特徵和同組平均混合。
+ * 回傳新的特徵陣列；沒有可用的重複段落時回傳 null。
+ */
+export const REPEAT = { a: 0.5 };
+export function shareRepeats(bf, bars, sections) {
+  const startBeat = k => (k < bars.length ? bars[k] : bf.length);
+  const groups = new Map();
+  for (const sec of sections) {
+    const a = startBeat(sec.startBar), b = Math.min(bf.length, startBeat(sec.endBar));
+    if (b - a < 4) continue;
+    const key = sec.group + ':' + (b - a);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(a);
+  }
+  let out = null;
+  for (const [key, starts] of groups) {
+    if (starts.length < 2) continue;
+    const len = +key.split(':').pop();
+    out ??= bf.map(x => ({ ...x }));
+    for (let i = 0; i < len; i++) {
+      const tr = new Array(12).fill(0), bs = new Array(12).fill(0);
+      for (const a of starts) for (let p = 0; p < 12; p++) { tr[p] += bf[a + i].treble[p] / starts.length; bs[p] += bf[a + i].bass[p] / starts.length; }
+      for (const a of starts) {
+        const o = bf[a + i];
+        out[a + i] = {
+          ...o,
+          treble: o.treble.map((v, p) => (1 - REPEAT.a) * v + REPEAT.a * tr[p]),
+          bass: o.bass.map((v, p) => (1 - REPEAT.a) * v + REPEAT.a * bs[p]),
+        };
+      }
+    }
+  }
+  return out;
 }

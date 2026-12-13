@@ -3,7 +3,7 @@ import { QUALITIES } from '../theory/chord.js';
 
 // 辨識用的和弦種類（太多種會互相混淆，其他種類由使用者手動選）
 const STATE_Q = ['maj', 'min', '7', 'm7', 'maj7', 'sus4', 'dim'];
-export const PRIOR = { maj: 0, min: 0, '7': -0.035, m7: -0.04, maj7: -0.05, sus4: -0.11, dim: -0.09, bassW: 0.22 };
+export const PRIOR = { maj: 0, min: 0, '7': -0.035, m7: -0.04, maj7: -0.05, sus4: -0.11, dim: -0.09, bassW: 0.22, inv3: 0.75, inv5: 0.6 };
 export const STATES = [];
 for (const q of STATE_Q) for (let r = 0; r < 12; r++) STATES.push({ root: r, q });
 const N_STATE = STATES.length; // 最後一個是 N.C.
@@ -107,7 +107,7 @@ export function emissionScores(bf) {
       const st = STATES[s];
       // 低音落在根音最好；落在三音或五音（轉位）也算部分符合
       const iv = QUALITIES[st.q].iv;
-      const bassFit = bmax ? Math.max(b.bass[st.root], 0.75 * b.bass[(st.root + iv[1]) % 12], 0.6 * b.bass[(st.root + iv[2]) % 12]) / bmax : 0;
+      const bassFit = bmax ? Math.max(b.bass[st.root], PRIOR.inv3 * b.bass[(st.root + iv[1]) % 12], PRIOR.inv5 * b.bass[(st.root + iv[2]) % 12]) / bmax : 0;
       row[s] = c + PRIOR.bassW * bassFit + PRIOR[st.q];
     }
     // N.C.：幾乎沒有聲音時才會勝出
