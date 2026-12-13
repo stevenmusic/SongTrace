@@ -3,7 +3,7 @@ import { applySettings } from '../js/settings.js';
 import { runUnitTests } from './unit.js';
 import { decodeToMono } from '../js/audio/decode.js';
 import { readLeadSheet } from './lib/musicxml-read.js';
-import { predictedBeats, scoreBeats } from './lib/score.js';
+import { predictedBeats, scoreBeats, scoreMelody } from './lib/score.js';
 
 applySettings();
 const $ = id => document.getElementById(id);
@@ -32,7 +32,7 @@ async function loadCases() {
 
 function renderCases(results = {}) {
   const prev = JSON.parse(localStorage.getItem(HISTORY) || '{}');
-  $('cases').innerHTML = '<table><tr><th>歌曲</th><th>音檔</th><th>命中率</th><th>上次</th><th>BPM</th></tr>'
+  $('cases').innerHTML = '<table><tr><th>歌曲</th><th>音檔</th><th>和弦命中率</th><th>上次</th><th>旋律</th><th>BPM</th></tr>'
     + cases.map((c, i) => {
       const r = results[i];
       const last = prev[c.name];
@@ -45,6 +45,7 @@ function renderCases(results = {}) {
       return `<tr><td>${c.name}</td><td>${has ? '✓' : '<span class="bad">未選</span>'}</td>
         <td>${r ? (r.error ? `<span class="bad">${r.error}</span>` : r.running ? r.running : `<b>${(r.majmin * 100).toFixed(1)}%</b>${diff}`) : '—'}</td>
         <td>${last != null ? (last * 100).toFixed(1) + '%' : '—'}</td>
+        <td>${r && r.mel ? (r.mel.pitch * 100).toFixed(1) + '%' : '—'}</td>
         <td>${r && r.bpm ? r.bpm : '—'}</td></tr>`;
     }).join('') + '</table>';
 }
@@ -94,7 +95,7 @@ $('adhocRun').onclick = async () => {
   if (!xf || !af) { $('adhoc').textContent = '請先選 MusicXML 和音檔'; return; }
   try {
     const r = await evaluate(af, await xf.text(), p => { $('adhoc').textContent = `分析中 ${Math.round(p * 100)}%`; });
-    $('adhoc').innerHTML = `<div class="big">${(r.majmin * 100).toFixed(1)}%</div>根音正確 ${(r.root * 100).toFixed(1)}%　·　BPM ${r.bpm}　·　拍數 AI ${r.predBeats} / 答案 ${r.refBeats}`
+    $('adhoc').innerHTML = `<div class="big">${(r.majmin * 100).toFixed(1)}%</div>根音正確 ${(r.root * 100).toFixed(1)}%${r.mel ? `　·　旋律音高 ${(r.mel.pitch * 100).toFixed(1)}%（不計八度 ${(r.mel.chroma * 100).toFixed(1)}%）` : ''}　·　BPM ${r.bpm}　·　拍數 AI ${r.predBeats} / 答案 ${r.refBeats}`
       + (r.ratio > 1.6 || r.ratio < 0.6 ? '<div class="bad">拍數差很多，AI 可能把速度判成兩倍或一半</div>' : '');
   } catch (e) { $('adhoc').textContent = '錯誤：' + e.message; }
 };
@@ -104,7 +105,8 @@ async function evaluate(audioBlob, xmlText, onProgress) {
   const { signal, sampleRate } = await decodeToMono(audioBlob);
   const doc = await analyzeInWorker(signal, sampleRate, onProgress);
   const s = scoreBeats(ref.beats, predictedBeats(doc));
-  return { ...s, bpm: Math.round(doc.bpm) };
+  const mel = ref.melody.length ? scoreMelody(ref.melody, doc.melody || [], s.pairs) : null;
+  return { ...s, pairs: null, mel, bpm: Math.round(doc.bpm) };
 }
 
 function analyzeInWorker(signal, sampleRate, onProgress) {
@@ -117,7 +119,7 @@ function analyzeInWorker(signal, sampleRate, onProgress) {
       else if (m.type === 'error') { w.terminate(); reject(new Error(m.message)); }
     };
     w.onerror = e => { w.terminate(); reject(new Error(e.message || '分析失敗')); };
-    w.postMessage({ signal, sampleRate }, [signal.buffer]);
+    w.postMessage({ signal, sampleRate, options: { melody: true } }, [signal.buffer]);
   });
 }
 

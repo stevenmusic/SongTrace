@@ -14,6 +14,7 @@ export function referenceXML(spec, song) {
   const doc = {
     beats: song.beats, bpm: spec.bpm, beatsPerBar: song.beatsPerBar,
     bars: song.barStarts, chords, key: defaultKey(0, 'major'),
+    melody: (song.notes || []).map(({ s, d, p }) => ({ s, d, p })),
     sections: song.sections.map((s, i) => ({ id: 's' + i, label: s.label, group: s.label, startBar: s.startBar, endBar: s.endBar, key: null })),
   };
   return toMusicXML(new Editor({ id: 'ref', doc, original: doc }, null), spec.name);

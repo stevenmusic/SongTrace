@@ -1,6 +1,6 @@
-// 匯出 MusicXML 4.0（partwise）。和弦用 <harmony>，音符位置放休止符，MuseScore 可直接開啟。
+// 匯出 MusicXML 4.0（partwise）。和弦用 <harmony>，旋律（含歌詞）用 <note>，沒有旋律的地方放休止符。MuseScore 可直接開啟。
 import { QUALITIES, EXTENSIONS, chordParts, normExt, isNC } from '../theory/chord.js';
-import { parseName, keyFifths } from '../theory/notes.js';
+import { parseName, keyFifths, spellPc, mod12 } from '../theory/notes.js';
 
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const STEPS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
@@ -34,7 +34,7 @@ export function toMusicXML(ed, title) {
     const isPickup = bar.pickup;
     const attrs = [];
     const firstOfSection = sec && sectionStartIdx.get(sec.id) === idx;
-    if (idx === 0) attrs.push('<divisions>1</divisions>');
+    if (idx === 0) attrs.push('<divisions>4</divisions>');
     if (!curKey || curKey.tonic !== key.tonic || curKey.mode !== key.mode) {
       attrs.push(`<key><fifths>${keyFifths(key)}</fifths><mode>${key.mode}</mode></key>`);
       curKey = key;
@@ -56,14 +56,8 @@ export function toMusicXML(ed, title) {
     if (firstOfSection) {
       out.push(`      <direction placement="above"><direction-type><rehearsal>${esc(sec.label)}</rehearsal></direction-type></direction>`);
     }
-    // 小節內的和弦與休止符
-    const pts = [bar.start];
-    for (const e of doc.chords) if (e.b > bar.start && e.b < bar.end) pts.push(e.b);
-    pts.forEach((b, i) => {
-      const next = i + 1 < pts.length ? pts[i + 1] : bar.end;
-      out.push('      ' + harmonyXML(ed.chordAt(b), key));
-      for (const d of splitDur(next - b)) out.push('      ' + restXML(d));
-    });
+    // 小節內的和弦、旋律（沒有旋律的地方放休止符）。divisions = 4：一格 = 十六分音符
+    for (const line of measureBody(ed, bar, key)) out.push('      ' + line);
     if (idx === bars.length - 1) out.push('      <barline location="right"><bar-style>light-heavy</bar-style></barline>');
     out.push('    </measure>');
   });
@@ -72,8 +66,9 @@ export function toMusicXML(ed, title) {
   return out.join('\n');
 }
 
-export function harmonyXML(c, key) {
-  if (isNC(c)) return '<harmony><root><root-step text="">C</root-step></root><kind text="N.C.">none</kind></harmony>';
+export function harmonyXML(c, key, offset = 0) {
+  const off = offset ? `<offset>${offset}</offset>` : '';
+  if (isNC(c)) return '<harmony><root><root-step text="">C</root-step></root><kind text="N.C.">none</kind>' + off + '</harmony>';
   const p = chordParts(c, key);
   const r = parseName(p.root);
   const q = QUALITIES[c.q];
@@ -89,20 +84,96 @@ export function harmonyXML(c, key) {
   for (const [value, alter] of degs) {
     x += `<degree><degree-value>${value}</degree-value><degree-alter>${alter}</degree-alter><degree-type>add</degree-type></degree>`;
   }
-  return x + '</harmony>';
+  return x + off + '</harmony>';
 }
 
-/** 拍數拆成標準音符長度（4=全音符、3=附點二分、2=二分、1=四分） */
-function splitDur(n) {
+const TYPES = { 1: ['16th', 0], 2: ['eighth', 0], 3: ['eighth', 1], 4: ['quarter', 0], 6: ['quarter', 1], 7: ['quarter', 2], 8: ['half', 0], 12: ['half', 1], 14: ['half', 2], 16: ['whole', 0] };
+
+/** 格數拆成標準音符長度（從拍子位置開始，盡量對齊拍點） */
+export function splitTicks(n, startOff = 0) {
   const out = [];
+  let off = startOff;
   while (n > 0) {
-    const d = n >= 4 ? 4 : n >= 3 ? 3 : n >= 2 ? 2 : 1;
-    out.push(d); n -= d;
+    let d;
+    if (off % 4 !== 0) d = Math.min(n, 4 - (off % 4));
+    else d = [16, 12, 8, 6, 4, 3, 2, 1].find(x => x <= n);
+    if (!TYPES[d]) d = [4, 3, 2, 1].find(x => x <= d);
+    out.push(d); n -= d; off += d;
   }
   return out;
 }
 
+function typeXML(d) {
+  const [type, dots] = TYPES[d];
+  return `<type>${type}</type>` + '<dot/>'.repeat(dots);
+}
+
 function restXML(d) {
-  const type = { 4: 'whole', 3: 'half', 2: 'half', 1: 'quarter' }[d];
-  return `<note><rest/><duration>${d}</duration><voice>1</voice><type>${type}</type>${d === 3 ? '<dot/>' : ''}</note>`;
+  return `<note><rest/><duration>${d}</duration><voice>1</voice>${typeXML(d)}</note>`;
+}
+
+/** MIDI 音高 → <pitch>，依調號拼寫（Eb 調寫 Ab 不寫 G#） */
+export function pitchXML(p, key) {
+  const name = spellPc(mod12(p), key);
+  const r = parseName(name);
+  const octave = Math.floor((p - r.alter) / 12) - 1;
+  return '<pitch><step>' + STEPS[r.letter] + '</step>' + (r.alter ? `<alter>${r.alter}</alter>` : '') + `<octave>${octave}</octave></pitch>`;
+}
+
+function noteXML(p, d, key, { tieStart, tieStop, lyric }) {
+  let x = '<note>' + pitchXML(p, key) + `<duration>${d}</duration>`;
+  if (tieStop) x += '<tie type="stop"/>';
+  if (tieStart) x += '<tie type="start"/>';
+  x += '<voice>1</voice>' + typeXML(d);
+  if (tieStart || tieStop) x += '<notations>' + (tieStop ? '<tied type="stop"/>' : '') + (tieStart ? '<tied type="start"/>' : '') + '</notations>';
+  if (lyric) x += `<lyric number="1"><syllabic>single</syllabic><text>${esc(lyric)}</text></lyric>`;
+  return x + '</note>';
+}
+
+/** 一個小節的內容：和弦記號 + 音符／休止符 */
+function measureBody(ed, bar, key) {
+  const doc = ed.doc;
+  const a = bar.start * 4, b = bar.end * 4;
+  // 換和弦的位置（格）
+  const changes = [bar.start];
+  for (const e of doc.chords) if (e.b > bar.start && e.b < bar.end) changes.push(e.b);
+  const chordTicks = changes.map(x => x * 4);
+  // 旋律片段；休止符在換和弦處切開
+  const segs = [];
+  let t = a;
+  const pushRest = (s, e) => {
+    const cuts = [s, ...chordTicks.filter(c => c > s && c < e), e];
+    for (let i = 0; i + 1 < cuts.length; i++) segs.push({ s: cuts[i], e: cuts[i + 1], p: null });
+  };
+  const melody = (doc.melody || []).slice().sort((x, y) => x.s - y.s);
+  for (const n of melody) {
+    if (n.s + n.d <= a || n.s >= b) continue;
+    const s = Math.max(a, n.s), e = Math.min(b, n.s + n.d);
+    if (s < t) continue; // 重疊的音（不應該發生）略過
+    if (s > t) pushRest(t, s);
+    segs.push({ s, e, p: n.p, tieIn: n.s < a, tieOut: n.s + n.d > b, lyric: n.s >= a ? n.l : null });
+    t = e;
+  }
+  if (t < b) pushRest(t, b);
+
+  const lines = [];
+  let ci = 0;
+  for (const seg of segs) {
+    // 落在這個片段內的和弦：片段開頭的直接放，中間的用 offset
+    while (ci < chordTicks.length && chordTicks[ci] < seg.e) {
+      const off = chordTicks[ci] - seg.s;
+      lines.push(harmonyXML(ed.chordAt(changes[ci]), key, off > 0 ? off : 0));
+      ci++;
+    }
+    const parts = splitTicks(seg.e - seg.s, seg.s - a);
+    parts.forEach((d, i) => {
+      if (seg.p == null) { lines.push(restXML(d)); return; }
+      lines.push(noteXML(seg.p, d, key, {
+        tieStop: i > 0 || (i === 0 && seg.tieIn),
+        tieStart: i < parts.length - 1 || (i === parts.length - 1 && seg.tieOut),
+        lyric: i === 0 ? seg.lyric : null,
+      }));
+    });
+  }
+  return lines;
 }

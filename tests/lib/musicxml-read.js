@@ -51,9 +51,11 @@ export function readLeadSheet(xmlText) {
   let divisions = 1;
   let current = null;
   const beats = [];
+  const melody = []; // [{ s, d, p }]，格 = 十六分音符，從第一拍算起
   let measures = 0;
   for (const meas of kids(part, 'measure')) {
     measures++;
+    const base = beats.length * 4;
     let pos = 0, maxPos = 0;
     const changes = []; // [位置(divisions), 和弦]
     for (const el of meas.children) {
@@ -65,7 +67,18 @@ export function readLeadSheet(xmlText) {
         changes.push([pos + off, harmonyToChord(el)]);
       } else if (el.name === 'note') {
         if (kid(el, 'chord') || kid(el, 'grace')) continue;
-        pos += +(txt(el, 'duration') || 0);
+        const dur = +(txt(el, 'duration') || 0);
+        const pitch = kid(el, 'pitch');
+        const voice = txt(el, 'voice') || '1';
+        if (pitch && voice === '1') {
+          const p = 12 * (+txt(pitch, 'octave') + 1) + pcOf(txt(pitch, 'step')) + Math.round(+(txt(pitch, 'alter') || 0));
+          const s = base + Math.round(pos * 4 / divisions), d = Math.max(1, Math.round(dur * 4 / divisions));
+          const tieStop = kids(el, 'tie').some(t => t.attrs?.type === 'stop');
+          const prev = melody[melody.length - 1];
+          if (tieStop && prev && prev.p === p && prev.s + prev.d === s) prev.d += d;
+          else melody.push({ s, d, p });
+        }
+        pos += dur;
       } else if (el.name === 'backup') {
         pos -= +(txt(el, 'duration') || 0);
       } else if (el.name === 'forward') {
@@ -82,7 +95,7 @@ export function readLeadSheet(xmlText) {
       beats.push(current);
     }
   }
-  return { beats, measures, title };
+  return { beats, measures, title, melody };
 }
 
 function harmonyToChord(h) {

@@ -96,7 +96,7 @@ export function makeSong(spec) {
         const pool = half === 0 && rand() < 0.75 ? c.iv.map(x => (c.root + x) % 12) : scale;
         const pc = pool[Math.floor(rand() * pool.length)];
         add(t0 + half * dur / 2, tone(midiF(72 + pc), dur * 0.5, [1, 0.4, 0.2, 0.1], 4), 0.22 * melody * g);
-        notes.push({ s: i * 4 + half * 2, d: 2, p: 72 + pc, t0: t0 + half * dur / 2, t1: t0 + dur });
+        notes.push({ s: i * 4 + half * 2, d: 2, p: 72 + pc, t0: t0 + half * dur / 2, t1: t0 + (half + 1) * dur / 2 });
       }
     }
     // 貝斯：根音（或指定低音），每拍

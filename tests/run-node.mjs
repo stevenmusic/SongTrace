@@ -4,7 +4,7 @@ import { runUnitTests } from './unit.js';
 import { makeSong, SONGS } from './synth.mjs';
 import { analyzeSignal } from '../js/analysis/analyze.js';
 import { readLeadSheet } from './lib/musicxml-read.js';
-import { predictedBeats, scoreBeats } from './lib/score.js';
+import { predictedBeats, scoreBeats, scoreMelody } from './lib/score.js';
 import { referenceXML } from './synth-ref.mjs';
 import { scoreMelodyTimed } from './lib/melody-score.js';
 
@@ -23,7 +23,9 @@ for (const spec of SONGS) {
   sum += s.majmin;
   let mel = '';
   if (song.notes.length) {
-    const m = scoreMelodyTimed(song.notes, doc.melody, doc.beats);
+    const m = scoreMelody(ref.melody, doc.melody, s.pairs);
+    const mt = scoreMelodyTimed(song.notes, doc.melody, doc.beats);
+    if (Math.abs(mt.pitch - m.pitch) > 0.05) console.log('  （依時間比對 ' + (mt.pitch * 100).toFixed(1) + '%）');
     mel = `  旋律音高 ${(m.pitch * 100).toFixed(1)}%（不計八度 ${(m.chroma * 100).toFixed(1)}%，休止誤判 ${(m.falseAlarm * 100).toFixed(1)}%）`;
   }
   console.log(`${spec.name.padEnd(20)} 和弦命中率 ${(s.majmin * 100).toFixed(1)}%  根音 ${(s.root * 100).toFixed(1)}%  BPM ${doc.bpm}（正確 ${spec.bpm}）${mel}`);
