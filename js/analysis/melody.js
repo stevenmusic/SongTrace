@@ -75,7 +75,7 @@ const binMidi = j => MIDI_LO + j / PER_SEMI;
  */
 /** center：音域偏好的中心（MIDI）。旋律用 P.c；從和弦頻譜扣掉人聲用 NOTCH_CENTER（和弦辨識的所有測試都是在這個設定下驗證的） */
 export const NOTCH_CENTER = 69;
-export function trackPitch(sal, frames, { center = P.c } = {}) {
+export function trackPitch(sal, frames, { center = P.c, refine = false } = {}) {
   const B = N_BINS;
   // 全曲參考強度：每格最大值的第 80 百分位
   const maxes = new Float32Array(frames);
@@ -119,7 +119,15 @@ export function trackPitch(sal, frames, { center = P.c } = {}) {
   let s = 0;
   for (let j = 1; j <= B; j++) if (prev[j] > prev[s]) s = j;
   for (let t = frames - 1; t >= 0; t--) {
-    if (s < B) { pitch[t] = binMidi(s); strength[t] = sal[t * B + s] / G; }
+    if (s < B) {
+      // refine：用相鄰兩格的顯著度做拋物線內插，音高不再只有 20 cents 一階（偏 ±0.4 半音的音才不會隨機捨入）
+      let d = 0;
+      if (refine && s > 0 && s < B - 1) {
+        const a = sal[t * B + s - 1], b = sal[t * B + s], c = sal[t * B + s + 1], den = a - 2 * b + c;
+        if (den < 0) d = Math.max(-0.5, Math.min(0.5, 0.5 * (a - c) / den));
+      }
+      pitch[t] = binMidi(s + d); strength[t] = sal[t * B + s] / G;
+    }
     s = back[t * (B + 1) + s];
   }
   fixOctave(pitch, sal, frames);
@@ -180,9 +188,175 @@ const SYLL_LAG = 0.03; // 子音的谷底之後，母音（音高）大約 30 �
 const median = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
 
 /** 寫成音符的規則：一格內有音高的比例至少 voiced 才算有音；和附近音符中位數差超過 octFix 半音就移八度；強度低於 weak 的單格音當雜訊 */
-export const NOTE = { voiced: 0.5, octFix: 9, weak: 0.2, wobble: 0, fill: 2 };
+export const NOTE = { mode: 'seg', refine: 1, voiced: 0.5, octFix: 9, weak: 0.2, wobble: 0, fill: 2 };
+
+/**
+ * 切音符（mode 'seg'）：先決定「哪裡是一個音」，最後才對到拍子格線。
+ * 舊做法（mode 'tick'）是每個十六分音符格各自取音高、四捨五入，音高一變就切一個新音：
+ * 人聲的抖音、滑進滑出（±半音）會被切成一堆一格的碎音，同一個音高連唱好幾個字又會黏成一個長音。
+ * 新做法：
+ *   1. 一段連續有聲音的地方，找最可能的「整數半音」序列：每格的代價是實際音高離這個半音多遠（平方，最多 cap），
+ *      換音要付 sw；字的開頭（子音造成的音量谷底）附近換音只要付 swSyl。
+ *      → 抖音、短暫的滑音不值得換音；真的唱到別的音、而且唱夠久，或是新的字，才換。
+ *   2. 同一個音高唱了好幾個字（「你翹課的」四個 G）：在字的開頭切開。
+ *   3. 太短的片段（不到 minSec 秒：滑進下一個音、句尾掉下來）併到相鄰的音。
+ *   4. 每段的音高取中段（去掉開頭 1/4 的滑音）的中位數，最後依拍點時間對到十六分音符格。
+ */
+export const SEGN = { sw: 3, swSyl: 0.3, cap: 4, gap: 2, minSec: 0.06, sylWin: 2, mel: 0.75, melSec: 0.12, strong: 5, onsetBefore: 0.15, onsetAfter: 0.05, self: 1, strDip: 3, strScale: 1 };
+function segmentNotes(pitch, strength, rate, beats, tuning, syllables, dips) {
+  const frames = pitch.length;
+  // 歌手自己的音準中心：調音偏差是從伴奏估的，但歌手常常整首偏低（或偏高）一點，
+  // 偏 0.4 個半音的音四捨五入時就會被寫成隔壁的音。用穩定長音（前後 0.15 秒內晃動 < 0.3 半音）的偏差中位數修正。
+  if (SEGN.self) {
+    const dev = [], w = Math.max(2, Math.round(0.075 * rate));
+    for (let f = w; f < frames - w; f++) {
+      if (!pitch[f] || !pitch[f - w] || !pitch[f + w]) continue;
+      let lo = Infinity, hi = -Infinity;
+      for (let k = f - w; k <= f + w; k++) { if (!pitch[k]) { lo = -Infinity; break; } lo = Math.min(lo, pitch[k]); hi = Math.max(hi, pitch[k]); }
+      if (hi - lo < 0.3) { const q = pitch[f] - tuning; dev.push(q - Math.round(q)); }
+    }
+    if (dev.length > 50) tuning += Math.max(-0.3, Math.min(0.3, median(dev)));
+  }
+  // sylF：附近有字的開頭（換音便宜）；sylAt：確定是新的字（谷底夠深 ≥ strong dB）→ 新的一組，同音高也切開。
+  // 淺的谷底（滑進音高時母音變化、抖音造成的音量起伏）只讓換音便宜，不當成新的字
+  const sylF = new Uint8Array(frames + 1);
+  const sylAt = new Uint8Array(frames + 1);
+  const sylT = syllables ? syllables.map(t => t + SYLL_LAG) : [];
+  if (syllables) syllables.forEach((t, i) => {
+    const f = Math.round((t + SYLL_LAG) * rate);
+    if (f >= 0 && f < frames && (!dips || dips[i] >= SEGN.strong)) sylAt[f] = 1;
+    for (let k = f - SEGN.sylWin; k <= f + SEGN.sylWin; k++) if (k >= 0 && k < frames) sylF[k] = 1;
+  });
+  const tickSec = (beats.length > 1 ? (beats[beats.length - 1] - beats[0]) / (beats.length - 1) : 0.5) / TICKS_PER_BEAT;
+  const segs = [];
+  for (let a = 0; a < frames;) {
+    if (!pitch[a]) { a++; continue; }
+    // 一段連續有聲音（中間短暫斷掉 gap 格以內算同一段）
+    let b = a + 1, miss = 0;
+    while (b < frames && (pitch[b] || ++miss <= SEGN.gap)) { if (pitch[b]) miss = 0; b++; }
+    while (b > a && !pitch[b - 1]) b--;
+    let lo = Infinity, hi = -Infinity;
+    for (let f = a; f < b; f++) if (pitch[f]) { const q = pitch[f] - tuning; if (q < lo) lo = q; if (q > hi) hi = q; }
+    const s0 = Math.floor(lo) - 1, S = Math.ceil(hi) + 2 - s0, L = b - a;
+    const cost = new Float64Array(S), next = new Float64Array(S), back = new Int16Array(L * S);
+    let last = null;
+    for (let i = 0; i < L; i++) {
+      const f = a + i, q = pitch[f] ? pitch[f] - tuning : null;
+      if (q != null) last = q;
+      const x = q ?? last;
+      const sw = sylF[f] ? SEGN.swSyl : SEGN.sw;
+      let best = 0;
+      if (i) for (let k = 1; k < S; k++) if (cost[k] < cost[best]) best = k;
+      for (let k = 0; k < S; k++) {
+        const e = Math.min(SEGN.cap, (x - (s0 + k)) ** 2);
+        if (!i) { next[k] = e; continue; }
+        let v = cost[k], arg = k;
+        if (cost[best] + sw < v) { v = cost[best] + sw; arg = best; }
+        next[k] = v + e; back[i * S + k] = arg;
+      }
+      cost.set(next);
+    }
+    let k = 0; for (let j = 1; j < S; j++) if (cost[j] < cost[k]) k = j;
+    const st = new Int16Array(L);
+    for (let i = L - 1; i >= 0; i--) { st[i] = k; if (i) k = back[i * S + k]; }
+    // 狀態一樣的連續片段；同一音高中間遇到字的開頭也切開
+    let run = [];
+    for (let i = 0; i < L;) {
+      let j = i + 1;
+      while (j < L && st[j] === st[i] && !(sylAt[a + j] && j - i >= 2)) j++;
+      run.push({ fa: a + i, fb: a + j, p: s0 + st[i], syl: !!sylAt[a + i] || i === 0 });
+      i = j;
+    }
+    // 一個字一個音：以字的開頭分組（一段聲音的開頭也算），同一個字裡的第二個音要唱夠久（≥ mel 格、≥ melSec 秒）才算轉音，
+    // 太短的（滑進來、抖音、句尾掉下來）併到同一個字裡比較長的相鄰片段；字的第一個片段太短就併到後面（保留字的開頭）
+    const minF = Math.max(2, Math.round(SEGN.minSec * rate));
+    const minMel = Math.max(minF, Math.round(Math.max(SEGN.melSec, SEGN.mel * tickSec) * rate));
+    const out = [];
+    for (let i = 0; i < run.length;) {
+      let j = i + 1;
+      while (j < run.length && !run[j].syl) j++;
+      const g = run.slice(i, j);
+      for (let changed = true; changed && g.length > 1;) {
+        changed = false;
+        let w = -1;
+        for (let x = 0; x < g.length; x++) if (g[x].fb - g[x].fa < minMel && (w < 0 || g[x].fb - g[x].fa < g[w].fb - g[w].fa)) w = x;
+        if (w < 0) break;
+        const r = g[w], prev = g[w - 1], nxt = g[w + 1];
+        const toNext = nxt && (!prev || w === 0 || nxt.fb - nxt.fa > prev.fb - prev.fa);
+        if (toNext) { nxt.fa = r.fa; nxt.syl = nxt.syl || r.syl; } else prev.fb = r.fb;
+        g.splice(w, 1); changed = true;
+      }
+      out.push(...g);
+      i = j;
+    }
+    // 整個字都太短（不到 minF）：併到前一個字（多半是雜訊或子音）
+    run = out.filter((r, i) => { if (r.fb - r.fa >= minF || !i) return true; out[i - 1].fb = r.fb; return false; });
+    // 音高：去掉開頭 1/4（滑音）的中位數；強度：中位數
+    for (const r of run) {
+      const ps = [], ss = [];
+      const from = r.fa + Math.floor((r.fb - r.fa) / 4);
+      for (let f = from; f < r.fb; f++) if (pitch[f]) { ps.push(pitch[f] - tuning); ss.push(strength[f]); }
+      if (ps.length) r.p = Math.round(median(ps));
+      r.str = ss.length ? median(ss) : 0;
+      segs.push(r);
+    }
+    a = b;
+  }
+  // 對到十六分音符格
+  const notes = [];
+  // 起點：音高要等子音過了才穩定，比真正開始唱晚；片段開頭附近（前 onsetBefore 秒～後 onsetAfter 秒）有字的開頭就用它
+  let si = 0;
+  for (const r of segs) {
+    let t0 = r.fa / rate;
+    if (r.syl) {
+      while (si < sylT.length && sylT[si] < t0 - SEGN.onsetBefore) si++;
+      let best = null;
+      for (let k = si; k < sylT.length && sylT[k] <= t0 + SEGN.onsetAfter; k++) if (best == null || Math.abs(sylT[k] - t0) < Math.abs(best - t0)) best = sylT[k];
+      if (best != null) t0 = best;
+    }
+    const s = Math.round(timeToTick(beats, t0)), e = Math.round(timeToTick(beats, r.fb / rate));
+    let d = e - s;
+    if (d < 1) { if ((r.fb - r.fa) / rate < 0.5 * tickSec) continue; d = 1; }
+    const prev = notes[notes.length - 1];
+    if (prev && prev.s + prev.d > s) {
+      if (prev.s >= s) { if (prev.d >= d) continue; notes.pop(); }
+      else prev.d = s - prev.s;
+    }
+    notes.push({ s, d, p: r.p, str: r.str });
+  }
+  return notes;
+}
+
+/**
+ * 沒有分離人聲時的「字的開頭」：用旋律本身的強度（顯著度）找谷底——同樣的道理，換字時聲音會先小一下。
+ * 回傳 { times, dips }（dB）。
+ */
+function strengthOnsets(pitch, strength, rate) {
+  const n = strength.length, ls = new Float32Array(n);
+  for (let f = 0; f < n; f++) ls[f] = pitch[f] && strength[f] > 0 ? 20 * Math.log10(strength[f]) : -60;
+  const w = Math.max(2, Math.round(SYL_WIN * rate)), times = [], dips = [];
+  for (let f = 1; f < n - 1; f++) {
+    if (!pitch[f] || ls[f] > ls[f - 1] || ls[f] > ls[f + 1]) continue;
+    let l = -Infinity, r = -Infinity;
+    for (let k = Math.max(0, f - w); k < f; k++) l = Math.max(l, ls[k]);
+    for (let k = f + 1; k <= Math.min(n - 1, f + w); k++) r = Math.max(r, ls[k]);
+    const dip = Math.min(l, r) - ls[f];
+    if (dip < SEGN.strDip) continue;
+    const t = f / rate - SYLL_LAG;
+    if (times.length && t - times[times.length - 1] < SYL_WIN) { if (dip > dips[dips.length - 1]) { times[times.length - 1] = t; dips[dips.length - 1] = dip; } continue; }
+    times.push(t); dips.push(dip);
+  }
+  return { times, dips };
+}
+const SYL_WIN = 0.12;
+
 /** 旋律線 → 依拍點量化的音符 */
-export function notesFromTrack({ pitch, strength }, rate, beats, tuning = 0, { syllables = null } = {}) {
+export function notesFromTrack({ pitch, strength }, rate, beats, tuning = 0, { syllables = null, syllableDip = null } = {}) {
+  if (NOTE.mode === 'seg') {
+    let sy = syllables, dp = syllableDip;
+    if (!sy && SEGN.strDip) { const o = strengthOnsets(pitch, strength, rate); sy = o.times; dp = o.dips.map(d => d * SEGN.strScale); }
+    return finishNotes(segmentNotes(pitch, strength, rate, beats, tuning, sy, dp), beats, syllables);
+  }
   const frames = pitch.length;
   const nTicks = beats.length * TICKS_PER_BEAT;
   const ticks = [];
@@ -258,6 +432,11 @@ export function notesFromTrack({ pitch, strength }, rate, beats, tuning = 0, { s
       n.d = k - n.s;
     }
   }
+  return finishNotes(notes, beats, syllables);
+}
+
+/** 共用的收尾：標字的開頭、八度修正、去掉太弱的單格音、補字間小空隙 */
+function finishNotes(notes, beats, syllables) {
   // 字的開頭落在這個音的開頭（前後一格內）→ 標 y（貼歌詞時：這個音多半是新的字，不是拖腔）
   if (syllables) for (const n of notes) {
     if (syllables.some(t => Math.abs(timeToTick(beats, t + SYLL_LAG) - n.s) <= 1)) n.y = 1;
@@ -315,8 +494,8 @@ export function voiceLike(track) {
 export function extractMelody(feat, beats) {
   if (!feat.salience) return [];
   const frames = feat.salience.length / N_BINS;
-  const track = feat.pitchTrack || trackPitch(feat.salience, frames);
-  return notesFromTrack(track, feat.onsetRate, beats, feat.tuning, { syllables: feat.syllables });
+  const track = feat.pitchTrack || trackPitch(feat.salience, frames, { refine: NOTE.mode === 'seg' && !!NOTE.refine });
+  return notesFromTrack(track, feat.onsetRate, beats, feat.tuning, { syllables: feat.syllables, syllableDip: feat.syllableDip });
 }
 
 /**

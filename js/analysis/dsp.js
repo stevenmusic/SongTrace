@@ -1,6 +1,6 @@
 // 基本訊號處理：FFT、短時傅立葉轉換、拍點強度、半音（chroma）特徵
 // 全部自己實作，不使用任何第三方套件。
-import { SalienceAccumulator, trackPitch, voiceLike, NOTCH_CENTER, N_BINS, MIDI_LO } from './melody.js';
+import { SalienceAccumulator, trackPitch, voiceLike, NOTCH_CENTER, N_BINS, MIDI_LO, NOTE } from './melody.js';
 const PER_SEMI_BINS = 5;
 
 export function makeFFT(n) {
@@ -72,8 +72,9 @@ export function stft(signal, n, hop, onFrame, onProgress) {
  * 某一格的音量比前後 120 毫秒內的最大值低 SYL.dip dB 以上、而且是附近最低點 → 新的字從這裡開始。
  * （m、n、l 開頭的字音量只掉 5dB 左右，抓不到；這種字靠音高變化或歌詞對齊時再補。）
  */
-export const SYL = { dip: 8, win: 0.12, floor: 30 };
-export function syllableOnsets(v, sr) {
+export const SYL = { dip: 4, win: 0.12, floor: 30 };
+/** dips（可選）：每個字開頭的音量谷底有多深（dB），越深越確定是新的字 */
+export function syllableOnsets(v, sr, dips = null) {
   const n = 1024, hop = 256, kHi = Math.floor(2500 * n / sr);
   const lo = [];
   stft(v, n, hop, (f, mag) => { let a = 0; for (let k = 2; k <= kHi; k++) a += mag[k] * mag[k]; lo.push(10 * Math.log10(a + 1e-9)); });
@@ -84,10 +85,14 @@ export function syllableOnsets(v, sr) {
     if (lo[f] > lo[f - 1] || lo[f] > lo[f + 1]) continue;              // 只看谷底
     const left = maxIn(f - w, f), right = maxIn(f + 1, f + w + 1);
     if (right < top - SYL.floor) continue;                               // 後面要真的有唱
-    if (Math.min(left, right) - lo[f] < SYL.dip) continue;
+    const dip = Math.min(left, right) - lo[f];
+    if (dip < SYL.dip) continue;
     const t = (f * hop) / sr;
-    if (out.length && t - out[out.length - 1] < SYL.win) continue;       // 同一個子音只算一次
-    out.push(t);
+    if (out.length && t - out[out.length - 1] < SYL.win) {               // 同一個子音只算一次（留比較深的）
+      if (dips && dip > dips[dips.length - 1]) { out[out.length - 1] = t; dips[dips.length - 1] = dip; }
+      continue;
+    }
+    out.push(t); if (dips) dips.push(dip);
   }
   return out;
 }
@@ -177,10 +182,11 @@ export function computeFeatures(signal, sr, onProgress = () => {}, { melody = fa
     melSal = new SalienceAccumulator(sr, nA, framesA);
     stft(vocals, nA, hopA, (f, mag) => melSal.frame(f, mag));
   }
-  const track = melSal && melody ? trackPitch(melSal.data, framesA) : null;
-  const syllables = useVocals ? syllableOnsets(vocals, sr) : null;
+  const track = melSal && melody ? trackPitch(melSal.data, framesA, { refine: NOTE.mode === 'seg' && !!NOTE.refine }) : null;
+  const syllableDip = useVocals ? [] : null;
+  const syllables = useVocals ? syllableOnsets(vocals, sr, syllableDip) : null;
   // 沒人唱的地方（前奏、間奏）：從混音抓樂器的主旋律，附上「有多突出」，之後只留下夠清楚的小節
-  const instTrack = useVocals ? withDominance(trackPitch(sal.data, framesA), sal.data, framesA) : null;
+  const instTrack = useVocals ? withDominance(trackPitch(sal.data, framesA, { refine: NOTE.mode === 'seg' && !!NOTE.refine }), sal.data, framesA) : null;
   const notchTrack = sal && vocalNotch ? trackPitch(sal.data, framesA, { center: NOTCH_CENTER }) : null;
   const vox = notchTrack ? voiceLike(notchTrack) : null;
 
@@ -260,7 +266,7 @@ export function computeFeatures(signal, sr, onProgress = () => {}, { melody = fa
   }
 
   return {
-    onset, lowOnset, onsetRate: sr / hopA, salience: melody && melSal ? melSal.data : null, pitchTrack: melody ? track : null, fromVocals: useVocals, syllables, instTrack,
+    onset, lowOnset, onsetRate: sr / hopA, salience: melody && melSal ? melSal.data : null, pitchTrack: melody ? track : null, fromVocals: useVocals, syllables, syllableDip, instTrack,
     treble, trebleRaw, trebleNotch, bass, rms, chromaRate: sr / hopB,
     tuning, duration: signal.length / sr,
   };
