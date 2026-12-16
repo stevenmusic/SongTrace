@@ -106,4 +106,8 @@ node license/mtk-license.test.mjs # 前端授權模組 + Worker 整合
 
 合成資料不等於真實歌曲的準確度；請依相同標註與固定測試集比較版本。
 
-鋼琴樂器辨識預設使用推薦的 Basic Pitch（本機 ONNX）實驗模式，保留 DSP 選項；模型失敗時明確提示並自動改用 DSP。可在同一作品中臨時選擇另一條本機音軌進行分析，不改動原曲或上傳音訊。`node tests/basic-pitch.mjs` 可驗證模型、切窗、音符時間與基線；桌面畫面回歸測試可另外安裝 Playwright/Chromium 後執行 `node tests/desktop-ui.cjs`。
+鋼琴樂器辨識預設使用推薦的 Basic Pitch（本機 ONNX）實驗模式，保留 DSP 選項；模型失敗時明確提示並自動改用 DSP。木吉他亦可選用模型實驗模式。可在同一作品中臨時選擇另一條本機音軌進行分析，不改動原曲或上傳音訊。`node tests/basic-pitch.mjs` 可驗證模型、切窗、音符時間與基線；桌面畫面回歸測試可另外安裝 Playwright/Chromium 後執行 `node tests/desktop-ui.cjs`。
+
+實錄基準與來源見 [探索性實錄測試](docs/real-recording-benchmark.md)。使用自己的 WAV 和 {"beats":[...],"downbeats":[...]} 秒數標註執行 `node tests/real-beats.mjs audio.wav annotations.json 30`，便能比較前 30 秒的絕對時間拍點／第一拍 F1。
+
+鼓組重疊擊打及實錄評估見 [鼓組辨識驗證](docs/drum-evaluation.md)。小節第一拍的證據不足時會提示待確認，可在小節線工具手動調整；暫用格線不會被當成已驗證的速度或第一拍標在匯出的譜上。

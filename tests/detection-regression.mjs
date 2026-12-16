@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { analyzeFeatures, analyzeSignal, unpackFeatures } from '../js/analysis/analyze.js';
 import { isNC } from '../js/theory/chord.js';
 import { scoreBeatTimes } from './lib/beat-score.js';
+import { Editor } from '../js/model/project.js';
+import { toMusicXML } from '../js/export/musicxml.js';
 
 const sr = 22050;
 function clicks(bpm, { start = 0.37, seconds = 15, pitches = [] } = {}) {
@@ -23,8 +25,16 @@ function clicks(bpm, { start = 0.37, seconds = 15, pitches = [] } = {}) {
 
 const silence = analyzeSignal(new Float32Array(sr * 8), sr).doc;
 assert.equal(silence.tempo.reliable, false);
+assert.equal(silence.meter.needsReview, true);
 assert.equal(silence.bpm, 120, '維持編輯用格線，不把暫用速度當成偵測結果');
 assert.ok(silence.chords.every(isNC));
+const ed = new Editor({ id:'silent', name:'silent', doc:JSON.parse(JSON.stringify(silence)), original:silence });
+const xml = toMusicXML(ed, 'silent');
+assert(xml.includes('速度待確認') && xml.includes('第一拍待確認'), '不可把暫用格線當成確定的速度或拍號匯出');
+ed.setFirstDownbeat(1);
+assert.equal(ed.doc.meter.needsReview, false);
+ed.undo();
+assert.equal(ed.doc.meter.needsReview, true);
 
 // 非負起音的平均值不能被當成週期：固定種子的白雜訊不應顯示可靠 BPM。
 let rng = 709;
@@ -39,6 +49,7 @@ for (const bpm of [45, 120]) {
   const { samples, beats } = clicks(bpm);
   const { doc, features } = analyzeSignal(samples, sr);
   assert.ok(doc.tempo.reliable);
+  assert.equal(doc.meter.needsReview, true, '等強點擊無法唯一決定小節第一拍');
   assert.ok(Math.abs(doc.bpm - bpm) < 1, `tempo: ${doc.bpm} / ${bpm}`);
   assert.ok(scoreBeatTimes(beats, doc.beats).f1 > 0.93, '拍點未經平移也需對準');
   assert.ok(doc.chords.every(isNC), '可辨識鼓的拍點，但寬頻瞬態不應出現和弦');

@@ -73,5 +73,44 @@ function verify(mode, actual, expected, tolerance = 0.05) {
   assert.equal(new TextDecoder().decode(midi.slice(0, 4)), 'MThd');
   assert(midi.some((b, i) => b === 0x99 && midi[i + 1] === 36));
 }
+// Synthetic percussion with varying snare spectral tilt, quieter hats, and overlapping ride decay.
+for (const snareColor of [.25, .42, .60]) {
+  const x = new Float32Array(sr * 5);
+  let rand = 521;
+  const hit = (at, kind, velocity = 1) => {
+    let prev = 0, lp = 0, sm = 0;
+    for (let i = 0; i < sr * .32; i++) {
+      const t = i / sr;
+      rand = (Math.imul(1664525, rand) + 1013904223) >>> 0;
+      const noise = rand / 2 ** 31 - 1;
+      lp += snareColor * (noise - lp);
+      sm += .4 * (noise - sm);
+      const sample = kind === 'kick' ? .72 * Math.sin(2 * Math.PI * (75 * t - 60 * t * t)) * Math.exp(-30 * t)
+        : kind === 'snare' ? (.75 * lp + .065 * noise + .05 * Math.sin(2 * Math.PI * 184 * t)) * Math.exp(-25 * t)
+        : kind === 'tom' ? (.60 * Math.sin(2 * Math.PI * (233 * t - 94 * t * t)) + .06 * noise) * Math.exp(-19 * t)
+        : kind === 'ride' ? .17 * (noise - sm) * Math.exp(-12 * t)
+        : .28 * (noise - prev) * Math.exp(-51 * t);
+      x[Math.round(at * sr) + i] += velocity * sample;
+      prev = noise;
+    }
+  };
+  hit(.18, 'kick'); hit(.52, 'snare'); hit(.87, 'hat'); hit(1.22, 'tom'); hit(1.56, 'ride');
+  hit(1.95, 'kick'); hit(1.95, 'hat', .8);
+  hit(2.36, 'snare'); hit(2.36, 'hat', .48);
+  hit(2.75, 'snare'); hit(2.75, 'hat', .82);
+  hit(3.12, 'tom'); hit(3.12, 'hat', .76);
+  hit(3.54, 'ride', .7); hit(3.64, 'hat', .65);
+  hit(4.05, 'kick'); hit(4.05, 'snare'); hit(4.05, 'hat', .95);
+  const ref = [
+   [.18,'kick'], [.52,'snare'], [.87,'cymbal'], [1.22,'tom'], [1.56,'cymbal'],
+   [1.95,'kick'], [1.95,'cymbal'], [2.36,'snare'], [2.36,'cymbal'],
+   [2.75,'snare'], [2.75,'cymbal'], [3.12,'tom'], [3.12,'cymbal'],
+   [3.54,'cymbal'], [3.64,'cymbal'], [4.05,'kick'], [4.05,'snare'], [4.05,'cymbal'],
+  ];
+  const got = detectInstrument(x, sr, 'drums');
+  const within = (a, b) => a.type === b[1] && Math.abs(a.t - b[0]) <= .03;
+  assert(got.every(a => ref.some(b => within(a, b))), 'independent high-band evidence must not add a stray hit');
+  assert(ref.filter(b => got.some(a => within(a, b))).length >= 17, 'simultaneous drum/cymbal and decay fixture');
+}
 for (const mode of ['piano', 'drums', 'guitar', 'bass']) assert.deepEqual(detectInstrument(new Float32Array(sr), sr, mode), []);
 console.log('✓ 樂器辨識：鋼琴多音和弦與同音重彈、鼓組起音、吉他撥弦、貝斯低音與八度、靜音');

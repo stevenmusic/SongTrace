@@ -48,11 +48,19 @@ export function detectMeter(bf, beatTimes, feat) {
     }
     const best = scores.indexOf(Math.max(...scores));
     const mean = scores.reduce((a, b) => a + b, 0) / bpb;
-    return { best, contrast: scores[best] / (mean || 1) };
+    const ordered = scores.slice().sort((a, b) => b - a);
+    const contrast = scores[best] / (mean || 1);
+    const margin = (ordered[0] - (ordered[1] || 0)) / (mean || 1);
+    return { best, contrast, margin };
   }
   const m4 = evalMeter(4), m3 = evalMeter(3);
-  if (m3.contrast > m4.contrast * 1.25 && m3.contrast > 1.4) return { beatsPerBar: 3, first: m3.best };
-  return { beatsPerBar: 4, first: m4.best };
+  const beatsPerBar = m3.contrast > m4.contrast * 1.25 && m3.contrast > 1.4 ? 3 : 4;
+  const chosen = beatsPerBar === 3 ? m3 : m4;
+  // 目前只比較 3/4、4/4。近似等強的候選相位（例如單純等速點擊）
+  // 並不能證明第一拍的位置。保留舊格線以免破壞編輯，但標記為待核對。
+  // 這是保守的證據門檻，不是統計機率，也不代表已支援複拍子。
+  const ambiguous = bf.length < beatsPerBar * 2 || chosen.contrast < 1.12 || chosen.margin < .12;
+  return { beatsPerBar, first: chosen.best, ambiguous };
 }
 
 /** 依第一拍與拍號產生所有小節線（每小節第一拍的拍號索引） */

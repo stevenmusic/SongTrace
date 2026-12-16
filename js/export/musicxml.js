@@ -76,7 +76,8 @@ export function tempoDirection(doc) {
   const direction = doc.tempo?.reliable === false
     ? '<words>速度待確認（暫用格線）</words>'
     : `<metronome><beat-unit>quarter</beat-unit><per-minute>${bpm}</per-minute></metronome>`;
-  return `      <direction placement="above"><direction-type>${direction}</direction-type><sound tempo="${bpm}"/></direction>`;
+  const meter = doc.meter?.needsReview ? '<direction-type><words>第一拍待確認</words></direction-type>' : '';
+  return `      <direction placement="above"><direction-type>${direction}</direction-type>${meter}<sound tempo="${bpm}"/></direction>`;
 }
 
 export function harmonyXML(c, key, offset = 0) {

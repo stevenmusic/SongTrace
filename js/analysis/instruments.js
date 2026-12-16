@@ -170,8 +170,8 @@ function sharpenAttack(x, sr, e) {
 
 function drums(signal, sr, progress) {
   const n = 1024, hop = Math.max(1, Math.round(sr * 0.008)), dt = hop / sr;
-  const bands = [[28, 148], [148, 530], [530, 3200], [3200, Math.min(10500, sr / 2)]];
-  const all = [], last = [0, 0, 0, 0], peaks = [0, 0, 0, 0];
+  const bands = [[28, 148], [148, 530], [530, 3200], [3200, Math.min(10500, sr / 2)], [6500, Math.min(10500, sr / 2)]];
+  const all = [], last = [0, 0, 0, 0, 0], peaks = [0, 0, 0, 0, 0];
   stft(signal, n, hop, (f, mag) => {
     const E = bands.map(([a, b]) => {
       let sum = 0;
@@ -206,15 +206,20 @@ function drums(signal, sr, progress) {
       if (!best || v < 3.5 * local / Math.max(1, count)) continue;
       // Use nearby evidence together: a kick's attack and body can peak on
       // different FFT frames, as can a snare's snappy high frequencies.
-      const [low, body, edge, air] = a.map((_, k) => {
+      const [low, body, edge, air, high] = a.map((_, k) => {
         let best = 0;
         for (let q = Math.max(0, f - radius); q < Math.min(all.length, f + radius + 1); q++) best = Math.max(best, all[q][k]);
         return best;
       });
       if (j === 0 && (low < body * 1.34 || low < edge * 0.68)) continue;
       if (j === 1 && (low > body * 1.30 || edge > body * 0.64 || (air > body * 0.45 && low > body * 0.76))) continue;
-      if (j === 2 && (low > edge * 5 || body > edge * 2.54 || air > edge * 2.4)) continue;
-      if (j === 3 && (edge > air * 0.74 || low > air * 6.0 || body > air * 2.3)) continue;
+      // A light metallic hit lacks the lower head/ shell attack of a snare.
+      const upperOnly = edge < air * 0.66 && Math.max(low, body) < air * 0.12;
+      if (j === 2 && (low > edge * 5 || body > edge * 2.54 || air > edge * 2.4 || upperOnly)) continue;
+      // Look for independent upper-band energy instead of requiring a hat to
+      // dominate the simultaneous low/mid attack from a kick, tom or snare.
+      const brightAttack = high > air * 0.68 && edge < air * 0.95;
+      if (j === 3 && (edge > air * 0.74 || low > air * 6.0 || body > air * 2.3) && !brightAttack) continue;
       hold[j] = f;
       const type = types[j], t = Math.min(signal.length / sr, Math.max(0, (f - 1) * dt));
       out.push({ t, d: 0.065, type, p: PERCUSSION[type] });

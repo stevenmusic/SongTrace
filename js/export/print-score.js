@@ -49,7 +49,7 @@ export async function printScore(ctx, settings, { xml = null, suffix = '' } = {}
         : renderLeadSheet(ctx.ed, printSettings, { width: WIDTH });
       root.append(h('header', { class: 'pdf-heading' },
         h('h1', null, title),
-        h('p', null, `${keyLabelZh(doc.key)} · ${doc.tempo?.reliable === false ? '速度待確認' : '♩ = ' + Math.round(doc.bpm)} · ${doc.beatsPerBar}/4 拍`)));
+        h('p', null, `${keyLabelZh(doc.key)} · ${doc.tempo?.reliable === false ? '速度待確認' : '♩ = ' + Math.round(doc.bpm)} · ${doc.beatsPerBar}/4 拍${doc.meter?.needsReview ? '（第一拍待確認）' : ''}`)));
       const summary = summaryBlock(ctx.ed);
       if (summary) root.append(summary);
       root.append(score.el);

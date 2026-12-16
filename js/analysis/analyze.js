@@ -36,7 +36,8 @@ export function analyzeFeatures(feat, onProgress = () => {}, { melody = false } 
   const { times, bpm, tempo } = detectBeats(feat);
   onProgress({ stage: '找小節線', progress: 0.82 });
   const rawBf = beatFeatures(feat, times);
-  const { beatsPerBar, first } = detectMeter(rawBf, times, feat);
+  const { beatsPerBar, first, ambiguous } = detectMeter(rawBf, times, feat);
+  const meter = { needsReview: ambiguous || !tempo.reliable };
   const bars = makeBars(first, times.length, beatsPerBar);
   let mel = [];
   if (melody) {
@@ -99,7 +100,7 @@ export function analyzeFeatures(feat, onProgress = () => {}, { melody = false } 
   }
   onProgress({ stage: '完成', progress: 1 });
   return {
-    doc: { beats: times, bpm, tempo, beatsPerBar, bars, chords, key, sections, melody: mel, noMusic, musicStart: noMusic.length && noMusic[0][0] <= times[0] ? noMusic[0][1] : 0 },
+    doc: { beats: times, bpm, tempo, meter, beatsPerBar, bars, chords, key, sections, melody: mel, noMusic, musicStart: noMusic.length && noMusic[0][0] <= times[0] ? noMusic[0][1] : 0 },
     features: packFeatures(feat),
   };
 }

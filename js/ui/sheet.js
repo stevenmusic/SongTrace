@@ -103,7 +103,7 @@ export async function renderSheet(project, packedFeatures) {
       h('div', { class: 'info' },
         h('span', null, '調：', h('button', { onclick: () => sheetHooks.openKeyPicker?.(ctx) }, keyLabelZh(d.key))),
         h('span', null, h('button', { 'aria-label': '調整速度', onclick: () => openTempo() }, d.tempo?.reliable === false ? '速度待確認' : `♩ = ${Math.round(d.bpm)}`), d.tempo?.reliable === false ? h('small', { class: 'muted' }, '（暫用格線）') : null),
-        h('span', null, `${d.beatsPerBar}/4 拍`),
+        h('span', null, d.meter?.needsReview ? h('button', { title: '拍號或第一拍仍需核對', onclick: () => sheetHooks.openAlign?.(ctx) }, `${d.beatsPerBar}/4（第一拍待確認）`) : `${d.beatsPerBar}/4 拍`),
         entitlement.paid && d.melody.some(n => !n.i) ? h('button', { class: 'no-print',
           onclick: () => sheetHooks.openLyrics?.(ctx) }, d.lyrics ? '編輯歌詞' : '自動配詞') : null,
         d.transpose ? h('span', null, `已轉調 ${d.transpose > 0 ? '+' : ''}${d.transpose}`) : null,

@@ -258,6 +258,7 @@ export class Editor {
       const bpb = doc.beatsPerBar;
       const oldBars = doc.bars.length;
       doc.bars = makeBars(beat % bpb, doc.beats.length, bpb);
+      doc.meter = { needsReview: false, manual: true };
       this.fixSections(doc, oldBars);
       this.realign(doc);
     }, { kind: 'bars' });
@@ -283,6 +284,7 @@ export class Editor {
       const first = doc.bars[0] ?? 0;
       const oldBars = doc.bars.length;
       doc.beatsPerBar = bpb;
+      doc.meter = { needsReview: false, manual: true };
       doc.bars = makeBars(first % bpb, doc.beats.length, bpb);
       this.fixSections(doc, oldBars, true);
       this.realign(doc);

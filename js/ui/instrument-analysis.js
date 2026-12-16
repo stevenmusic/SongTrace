@@ -15,6 +15,7 @@ const PAGE_SIZE = 50;
 sheetHooks.openInstrumentAnalysis = ctx => {
   let active = null, closed = false, output = [], outputMode = 'piano', mode = 'piano', page = 0;
   let outputSource = null, outputMethod = 'dsp', stemURL = '', stemPlayer = null;
+  const preferred = { piano: true, guitar: false };
   const body = h('div');
   const cancel = () => {
     active?.worker?.terminate();
@@ -26,13 +27,16 @@ sheetHooks.openInstrumentAnalysis = ctx => {
   };
   const close = openPanel(body, { onClose: () => { closed = true; cancel(); releaseStem(); } });
   const method = h('input', { type: 'checkbox', checked: true });
-  const methodLabel = h('label', { class: 'check' }, method, '鋼琴模型（推薦，實驗）');
+  const methodText = h('span', null, '鋼琴模型（推薦，實驗）');
+  const methodLabel = h('label', { class: 'check' }, method, methodText);
   const source = h('input', { type: 'file', id: 'instrument-analysis-source', accept: 'audio/*,.mp3,.m4a,.wav,.flac,.ogg,.aac',
     onchange: () => clearResults() });
   const clearSource = h('button', { class: 'btn', onclick: () => { source.value = ''; clearResults(); } }, '改用作品原音');
   const select = h('select', { class: 'text', id: 'instrument-analysis-mode', onchange: e => {
     mode = e.currentTarget.value;
-    methodLabel.classList.toggle('hidden', mode !== 'piano');
+    methodLabel.classList.toggle('hidden', !Object.hasOwn(preferred, mode));
+    method.checked = !!preferred[mode];
+    methodText.textContent = mode === 'guitar' ? '木吉他模型（實驗）' : '鋼琴模型（推薦，實驗）';
     if (!active) clearResults();
   } }, INSTRUMENT_MODES.map(m => h('option', { value: m.id }, m.label)));
   const status = h('p', { class: 'muted', role: 'status' });
@@ -42,7 +46,7 @@ sheetHooks.openInstrumentAnalysis = ctx => {
     output = []; outputSource = null;
     clearSource.classList.toggle('hidden', !source.files.length);
   }
-  method.addEventListener('change', clearResults);
+  method.addEventListener('change', () => { preferred[mode] = method.checked; clearResults(); });
   const start = h('button', { class: 'btn primary', onclick: () => run() }, '辨識');
   const stop = h('button', { class: 'btn hidden', onclick: () => {
     cancel(); setBusy(false); status.textContent = '已取消辨識';
@@ -56,7 +60,7 @@ sheetHooks.openInstrumentAnalysis = ctx => {
     const name = INSTRUMENT_MODES.find(m => m.id === outputMode).label;
     const list = output.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
     result.replaceChildren(h('p', null, `${name}：${output.length} ${outputMode === 'drums' ? '次擊打' : '個音符'}（估計）`),
-      h('p', { class: 'muted small' }, `${outputMethod === 'model' ? '鋼琴模型（實驗）' : '訊號分析'} · ${outputSource ? outputSource.name : '作品原音'}`),
+      h('p', { class: 'muted small' }, `${outputMethod === 'model' ? ((outputMode === 'guitar' ? '木吉他' : '鋼琴') + '模型（實驗）') : '訊號分析'} · ${outputSource ? outputSource.name : '作品原音'}`),
       ...(output.length ? [
         h('div', { class: 'row' },
           h('button', { class: 'btn', onclick: async () => {
@@ -99,7 +103,7 @@ sheetHooks.openInstrumentAnalysis = ctx => {
     setBusy(true);
     clearResults();
     const selectedSource = source.files[0] || null;
-    const selectedMethod = mode === 'piano' && method.checked ? 'model' : 'dsp';
+    const selectedMethod = preferred[mode] ? 'model' : 'dsp';
     status.textContent = selectedSource ? '正在讀取選取的音軌…' : '正在讀取原始音檔…';
     try {
       const blob = selectedSource || await store.getAudio(ctx.project.id);
@@ -120,7 +124,7 @@ sheetHooks.openInstrumentAnalysis = ctx => {
         if (data.type === 'progress') status.textContent = `${data.stage || '分析中'}… ${Math.round(data.p * 100)}%`;
         if (data.type === 'error') fail(data.message);
         if (data.type === 'done') {
-          cancel(); setBusy(false); status.textContent = data.fallback ? '鋼琴模型無法使用，已改用訊號分析完成。' : '辨識完成';
+          cancel(); setBusy(false); status.textContent = data.fallback ? `${runMode === 'guitar' ? '吉他' : '鋼琴'}模型無法使用，已改用訊號分析完成。` : '辨識完成';
           output = data.events; outputMode = runMode; outputSource = selectedSource; outputMethod = data.method; page = 0; paintResults();
         }
       };
