@@ -105,3 +105,5 @@ node license/mtk-license.test.mjs # 前端授權模組 + Worker 整合
 - `node tests/accuracy.mjs --vocals`（依絕對時間評分節拍、第一拍、和弦及旋律；需較長時間）
 
 合成資料不等於真實歌曲的準確度；請依相同標註與固定測試集比較版本。
+
+鋼琴樂器辨識預設使用推薦的 Basic Pitch（本機 ONNX）實驗模式，保留 DSP 選項；模型失敗時明確提示並自動改用 DSP。可在同一作品中臨時選擇另一條本機音軌進行分析，不改動原曲或上傳音訊。`node tests/basic-pitch.mjs` 可驗證模型、切窗、音符時間與基線；桌面畫面回歸測試可另外安裝 Playwright/Chromium 後執行 `node tests/desktop-ui.cjs`。

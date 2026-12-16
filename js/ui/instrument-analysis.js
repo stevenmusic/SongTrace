@@ -14,24 +14,41 @@ const PAGE_SIZE = 50;
 
 sheetHooks.openInstrumentAnalysis = ctx => {
   let active = null, closed = false, output = [], outputMode = 'piano', mode = 'piano', page = 0;
+  let outputSource = null, outputMethod = 'dsp', stemURL = '', stemPlayer = null;
   const body = h('div');
   const cancel = () => {
     active?.worker?.terminate();
     active = null;
   };
-  const close = openPanel(body, { onClose: () => { closed = true; cancel(); } });
+  const releaseStem = () => {
+    if (stemPlayer) { stemPlayer.pause(); stemPlayer.removeAttribute('src'); stemPlayer.load(); stemPlayer = null; }
+    if (stemURL) { URL.revokeObjectURL(stemURL); stemURL = ''; }
+  };
+  const close = openPanel(body, { onClose: () => { closed = true; cancel(); releaseStem(); } });
+  const method = h('input', { type: 'checkbox', checked: true });
+  const methodLabel = h('label', { class: 'check' }, method, '鋼琴模型（推薦，實驗）');
+  const source = h('input', { type: 'file', id: 'instrument-analysis-source', accept: 'audio/*,.mp3,.m4a,.wav,.flac,.ogg,.aac',
+    onchange: () => clearResults() });
+  const clearSource = h('button', { class: 'btn', onclick: () => { source.value = ''; clearResults(); } }, '改用作品原音');
   const select = h('select', { class: 'text', id: 'instrument-analysis-mode', onchange: e => {
     mode = e.currentTarget.value;
-    if (!active) { status.textContent = ''; result.replaceChildren(); }
+    methodLabel.classList.toggle('hidden', mode !== 'piano');
+    if (!active) clearResults();
   } }, INSTRUMENT_MODES.map(m => h('option', { value: m.id }, m.label)));
   const status = h('p', { class: 'muted', role: 'status' });
   const result = h('div');
+  function clearResults() {
+    status.textContent = ''; result.replaceChildren(); releaseStem();
+    output = []; outputSource = null;
+    clearSource.classList.toggle('hidden', !source.files.length);
+  }
+  method.addEventListener('change', clearResults);
   const start = h('button', { class: 'btn primary', onclick: () => run() }, '辨識');
   const stop = h('button', { class: 'btn hidden', onclick: () => {
     cancel(); setBusy(false); status.textContent = '已取消辨識';
   } }, '取消辨識');
   function setBusy(on) {
-    select.disabled = start.disabled = on;
+    select.disabled = source.disabled = clearSource.disabled = method.disabled = start.disabled = on;
     stop.classList.toggle('hidden', !on);
   }
   function paintResults() {
@@ -39,6 +56,7 @@ sheetHooks.openInstrumentAnalysis = ctx => {
     const name = INSTRUMENT_MODES.find(m => m.id === outputMode).label;
     const list = output.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
     result.replaceChildren(h('p', null, `${name}：${output.length} ${outputMode === 'drums' ? '次擊打' : '個音符'}（估計）`),
+      h('p', { class: 'muted small' }, `${outputMethod === 'model' ? '鋼琴模型（實驗）' : '訊號分析'} · ${outputSource ? outputSource.name : '作品原音'}`),
       ...(output.length ? [
         h('div', { class: 'row' },
           h('button', { class: 'btn', onclick: async () => {
@@ -51,6 +69,18 @@ sheetHooks.openInstrumentAnalysis = ctx => {
           } }, '匯出辨識 MIDI')),
         h('ul', { class: 'menu-list' }, list.map(e =>
           h('li', null, h('button', { onclick: () => {
+            if (outputSource) {
+              try {
+                ctx.player?.pause();
+                if (!stemPlayer) {
+                  stemURL = URL.createObjectURL(outputSource);
+                  stemPlayer = new Audio(stemURL);
+                }
+                stemPlayer.currentTime = e.t;
+                stemPlayer.play().catch(() => toast('無法播放選取的音軌'));
+              } catch { toast('無法播放選取的音軌'); }
+              return;
+            }
             if (!ctx.player) { toast('無法播放原音'); return; }
             ctx.player.playFrom(e.t);
           } }, e.type ? GROUPS[e.type] : noteName(e.p),
@@ -67,10 +97,12 @@ sheetHooks.openInstrumentAnalysis = ctx => {
     const job = { worker: null };
     active = job;
     setBusy(true);
-    result.replaceChildren();
-    status.textContent = '正在讀取原始音檔…';
+    clearResults();
+    const selectedSource = source.files[0] || null;
+    const selectedMethod = mode === 'piano' && method.checked ? 'model' : 'dsp';
+    status.textContent = selectedSource ? '正在讀取選取的音軌…' : '正在讀取原始音檔…';
     try {
-      const blob = await store.getAudio(ctx.project.id);
+      const blob = selectedSource || await store.getAudio(ctx.project.id);
       if (closed || active !== job) return;
       if (!blob) throw new Error('作品沒有原音檔');
       const { signal, sampleRate } = await decodeToMono(blob, { maxSeconds: entitlement.maxSeconds });
@@ -85,14 +117,14 @@ sheetHooks.openInstrumentAnalysis = ctx => {
       worker.onerror = e => fail(e.message || '無法啟動辨識');
       worker.onmessage = ({ data }) => {
         if (closed || active !== job) return;
-        if (data.type === 'progress') status.textContent = `分析中… ${Math.round(data.p * 100)}%`;
+        if (data.type === 'progress') status.textContent = `${data.stage || '分析中'}… ${Math.round(data.p * 100)}%`;
         if (data.type === 'error') fail(data.message);
         if (data.type === 'done') {
-          cancel(); setBusy(false); status.textContent = '辨識完成';
-          output = data.events; outputMode = runMode; page = 0; paintResults();
+          cancel(); setBusy(false); status.textContent = data.fallback ? '鋼琴模型無法使用，已改用訊號分析完成。' : '辨識完成';
+          output = data.events; outputMode = runMode; outputSource = selectedSource; outputMethod = data.method; page = 0; paintResults();
         }
       };
-      worker.postMessage({ signal, sampleRate, mode: runMode }, [signal.buffer]);
+      worker.postMessage({ signal, sampleRate, mode: runMode, method: selectedMethod }, [signal.buffer]);
     } catch (err) {
       if (closed || active !== job) return;
       cancel(); setBusy(false); status.textContent = '辨識失敗：' + errMsg(err);
@@ -100,10 +132,13 @@ sheetHooks.openInstrumentAnalysis = ctx => {
   }
   body.append(
     h('h3', null, '樂器辨識'),
-    h('p', { class: 'muted' }, '使用單獨樂器的錄音或分離後的音軌效果最好。不是從整首歌分離樂器，不會取代已編輯的和弦、旋律或歌詞。'),
+    h('p', { class: 'muted' }, '可用作品原音估計，或選自己的單樂器／已分離音軌以提高準確度。SongTrace 不會分離樂器；音檔不會上傳，也不會取代作品原音或樂譜。'),
     h('label', { class: 'field', for: 'instrument-analysis-mode' }, '樂器'),
-    select,
-    h('div', { class: 'row' }, start, stop, h('button', { class: 'btn', onclick: close }, '關閉')),
+    select, methodLabel,
+    h('label', { class: 'field', for: 'instrument-analysis-source' }, '另選本機音軌（選填）'),
+    source,
+    h('div', { class: 'row' }, start, stop, clearSource, h('button', { class: 'btn', onclick: close }, '關閉')),
     status, result,
   );
+  clearResults();
 };

@@ -66,9 +66,9 @@ function verify(mode, actual, expected, tolerance = 0.05) {
       prev = noise;
     }
   };
-  hit(0.22, 'kick'); hit(0.53, 'cymbal'); hit(0.80, 'snare'); hit(1.11, 'kick');
+  hit(0.22, 'kick'); hit(0.53, 'cymbal'); hit(0.80, 'snare'); hit(1.11, 'kick'); hit(1.11, 'cymbal');
   const got = detectInstrument(x, sr, 'drums');
-  verify('drums', got, [[36, 0.22], [42, 0.53], [38, 0.8], [36, 1.11]]);
+  verify('drums', got, [[36, 0.22], [42, 0.53], [38, 0.8], [36, 1.11], [42, 1.11]]);
   const midi = toDetectedMidi(got, 'drums', 'Drum fixture');
   assert.equal(new TextDecoder().decode(midi.slice(0, 4)), 'MThd');
   assert(midi.some((b, i) => b === 0x99 && midi[i + 1] === 36));
