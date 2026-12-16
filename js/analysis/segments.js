@@ -310,7 +310,11 @@ export function detectSections({ bf, bars, chords, key = null, melody = null }) 
   // 最後一次副歌之後的段落 → Outro（尾奏）：Bridge 是夾在副歌之間、接回副歌的段落，最後一次副歌之後就不是了
   // （晴天最後副歌後面 G Cadd9 Am7 C D 的尾奏原本叫 Bridge）
   const lastChorus = labels.lastIndexOf('Chorus');
-  if (lastChorus >= 0) for (let i = lastChorus + 1; i < labels.length; i++) labels[i] = 'Outro';
+  if (lastChorus >= 0) for (let i = lastChorus + 1; i < labels.length; i++) {
+    // 副歌之後仍有重複主歌時，保留已辨識的主歌。
+    if (labels[i] === 'Verse' && cnt.get(family[i]) > 1 && sungOf(...spans[i]) > 0.25) continue;
+    labels[i] = 'Outro';
+  }
   const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
   return merged.map((s, i) => ({
     id: sectionId(), label: labels[i], group: letters[linkGroup[i] % 26] + (linkGroup[i] >= 26 ? linkGroup[i] : ''),
@@ -358,7 +362,14 @@ function nameGroups(segs, group, F) {
     const idx = group.map((x, i) => (x === gi ? i : -1)).filter(i => i >= 0);
     info.push({ gi, idx, count: idx.length, energy: idx.reduce((s, i) => s + energy[i], 0) / idx.length });
   }
-  const repeated = info.filter(x => x.count >= 2);
+  // 有人聲資料時，優先從有唱的重複段挑副歌，避免響亮的前奏、間奏搶走名稱。
+  const sung = segs.map(([a, b]) => {
+    if (F[a].sung == null) return null;
+    let sum = 0;
+    for (let k = a; k < b; k++) sum += F[k].sung;
+    return sum / (b - a) > 0.25;
+  });
+  const repeated = info.filter(x => x.count >= 2 && (!sung.includes(true) || x.idx.filter(i => sung[i]).length >= 2));
   const name = new Array(ng).fill(null);
   if (repeated.length) {
     // 副歌：能量較高、重複較多；差不多時取較晚出現的那組
@@ -378,9 +389,10 @@ function nameGroups(segs, group, F) {
   return segs.map(([x, y], i) => {
     const gi = group[i];
     if (name[gi]) return name[gi];
-    if (i === 0 && y - x <= 8) return 'Intro';
+    if (i === 0 && sung[i] !== true && y - x <= 8) return 'Intro';
     if (i === segs.length - 1 && i > 0 && y - x <= 8) return 'Outro';
     if (firstChorus < 0 || i < firstChorus) return 'Verse';
+    if (sung[i]) return 'Bridge';
     return energy[i] < 0.5 ? 'Interlude' : 'Bridge';
   });
 }

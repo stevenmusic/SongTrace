@@ -75,7 +75,7 @@ const binMidi = j => MIDI_LO + j / PER_SEMI;
  */
 /** center：音域偏好的中心（MIDI）。旋律用 P.c；從和弦頻譜扣掉人聲用 NOTCH_CENTER（和弦辨識的所有測試都是在這個設定下驗證的） */
 export const NOTCH_CENTER = 69;
-export function trackPitch(sal, frames, { center = P.c, refine = false } = {}) {
+export function trackPitch(sal, frames, { center = P.c, sd = P.sd, refine = false } = {}) {
   const B = N_BINS;
   // 全曲參考強度：每格最大值的第 80 百分位
   const maxes = new Float32Array(frames);
@@ -83,7 +83,7 @@ export function trackPitch(sal, frames, { center = P.c, refine = false } = {}) {
   const sorted = Array.from(maxes).filter(x => x > 0).sort((a, b) => a - b);
   const G = sorted.length ? sorted[Math.floor(sorted.length * 0.8)] : 1;
   const prior = new Float32Array(B);
-  for (let j = 0; j < B; j++) { const z = (binMidi(j) - center) / P.sd; prior[j] = -0.5 * z * z; }
+  for (let j = 0; j < B; j++) { const z = (binMidi(j) - center) / sd; prior[j] = -0.5 * z * z; }
   const EPS = 0.02, UNV = Math.log(P.unv + EPS);
   const R = 2 * PER_SEMI, STEP = 0.3 / PER_SEMI, JUMP = P.jump, SWITCH = P.sw;
 
@@ -270,35 +270,54 @@ function segmentNotes(pitch, strength, rate, beats, tuning, syllables, dips) {
     // 一個字一個音：以字的開頭分組（一段聲音的開頭也算），同一個字裡的第二個音要唱夠久（≥ mel 格、≥ melSec 秒）才算轉音，
     // 太短的（滑進來、抖音、句尾掉下來）併到同一個字裡比較長的相鄰片段；字的第一個片段太短就併到後面（保留字的開頭）
     const minF = Math.max(2, Math.round(SEGN.minSec * rate));
-    const minMel = Math.max(minF, Math.round(Math.max(SEGN.melSec, SEGN.mel * tickSec) * rate));
     const out = [];
     for (let i = 0; i < run.length;) {
       let j = i + 1;
       while (j < run.length && !run[j].syl) j++;
       const g = run.slice(i, j);
-      for (let changed = true; changed && g.length > 1;) {
-        changed = false;
-        let w = -1;
-        for (let x = 0; x < g.length; x++) if (g[x].fb - g[x].fa < minMel && (w < 0 || g[x].fb - g[x].fa < g[w].fb - g[w].fa)) w = x;
-        if (w < 0) break;
-        const r = g[w], prev = g[w - 1], nxt = g[w + 1];
-        const toNext = nxt && (!prev || w === 0 || nxt.fb - nxt.fa > prev.fb - prev.fa);
-        if (toNext) { nxt.fa = r.fa; nxt.syl = nxt.syl || r.syl; } else prev.fb = r.fb;
-        g.splice(w, 1); changed = true;
+      // 以原本唱穩的時間判斷，不能把吸收的滑音算進下一個轉音。
+      // 同字內鄰音短暫繞回、滑過或收尾，至少要有約一格半才另記。
+      const len = r => r.fb - r.fa;
+      const keep = g.filter((r, k) => {
+        const left = g[k - 1], right = g[k + 1];
+        const near = q => q && Math.abs(q.p - r.p) <= 2;
+        // 快速連續跑音沒有較長主音時，保留原來的切分。
+        const anchor = q => near(q) && len(q) >= 1.5 * len(r);
+        const ornament = (anchor(left) && (!right || near(right))) || (anchor(right) && (!left || near(left)));
+        const ticks = ornament ? 1.5 : SEGN.mel;
+        const seconds = Math.min(0.24, ticks * tickSec);
+        return len(r) >= Math.ceil(Math.max(SEGN.melSec, seconds) * rate - 1e-8);
+      });
+      // 整字都很短時保留最久的音，不丟字。
+      if (!keep.length) keep.push(g.reduce((a, b) => len(a) >= len(b) ? a : b));
+      // 併入的片段只延長時值，不參與主音的音高估計。
+      for (const r of keep) { r.coreStart = r.fa; r.coreEnd = r.fb; }
+      const first = g[0].fa, end = g[g.length - 1].fb;
+      // 跨過被略掉的碎音時，把空隙留給較長的一側。
+      for (let k = 1; k < keep.length; k++) {
+        const l = keep[k - 1], r = keep[k];
+        if (len(l) >= len(r)) l.fb = r.fa;
+        else r.fa = l.fb;
       }
-      out.push(...g);
+      keep[0].fa = first;
+      keep[0].syl = true;
+      keep[keep.length - 1].fb = end;
+      const prev = out[out.length - 1];
+      if (prev && end - first < minF) prev.fb = end;
+      else out.push(...keep);
       i = j;
     }
-    // 整個字都太短（不到 minF）：併到前一個字（多半是雜訊或子音）
-    run = out.filter((r, i) => { if (r.fb - r.fa >= minF || !i) return true; out[i - 1].fb = r.fb; return false; });
+    run = out;
     // 音高：去掉開頭 1/4（滑音）的中位數；強度：中位數
     for (const r of run) {
       const ps = [], ss = [];
-      const from = r.fa + Math.floor((r.fb - r.fa) / 4);
-      for (let f = from; f < r.fb; f++) if (pitch[f]) { ps.push(pitch[f] - tuning); ss.push(strength[f]); }
+      const from = r.coreStart + Math.floor((r.coreEnd - r.coreStart) / 4);
+      for (let f = from; f < r.coreEnd; f++) if (pitch[f]) { ps.push(pitch[f] - tuning); ss.push(strength[f]); }
       if (ps.length) r.p = Math.round(median(ps));
       r.str = ss.length ? median(ss) : 0;
-      segs.push(r);
+      const prev = segs[segs.length - 1];
+      if (!r.syl && prev && prev.fb === r.fa && prev.p === r.p) prev.fb = r.fb;
+      else segs.push(r);
     }
     a = b;
   }
@@ -490,12 +509,33 @@ export function voiceLike(track) {
   return { pitch: out, strength };
 }
 
+// 混音的低音太突出時，第一條軌跡可能一直跟著貝斯走。只在這種情況
+// 另找高音聲部，且必須有足夠多與低音無關的音，避免把泛音當成旋律。
+function mixedLead(sal, frames, track) {
+  let voiced = 0, low = 0;
+  for (const p of track.pitch) if (p) { voiced++; if (p < 52) low++; }
+  if (voiced < frames * 0.25 || low < voiced * 0.55) return track;
+  const high = trackPitch(sal, frames, { center: 76, sd: 9, refine: !!NOTE.refine });
+  let clear = 0, overlap = 0, independent = 0;
+  for (let i = 0; i < frames; i++) {
+    const p = high.pitch[i], bass = track.pitch[i];
+    if (p < 69) continue;
+    clear++;
+    if (!bass || bass >= 52) continue;
+    overlap++;
+    const iv = Math.round(p - bass) % 12;
+    if (iv !== 0 && iv !== 7 && iv !== 4) independent++;
+  }
+  return clear >= voiced * 0.55 && overlap >= low * 0.3 && independent > overlap * 0.25 ? high : track;
+}
+
 /** 從特徵抽出旋律（feat.salience 由 computeFeatures({ melody: true }) 產生） */
 export function extractMelody(feat, beats) {
   if (!feat.salience) return [];
   const frames = feat.salience.length / N_BINS;
   const track = feat.pitchTrack || trackPitch(feat.salience, frames, { refine: NOTE.mode === 'seg' && !!NOTE.refine });
-  return notesFromTrack(track, feat.onsetRate, beats, feat.tuning, { syllables: feat.syllables, syllableDip: feat.syllableDip });
+  const lead = feat.fromVocals || !frames ? track : mixedLead(feat.salience, frames, track);
+  return notesFromTrack(lead, feat.onsetRate, beats, feat.tuning, { syllables: feat.syllables, syllableDip: feat.syllableDip });
 }
 
 /**

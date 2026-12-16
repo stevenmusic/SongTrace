@@ -227,7 +227,7 @@ function shareSimilarBars(bf, bars, bpb) {
  *   1. 和弦骨架（每個和弦的拍位、根音、大小調）完全一樣的小節算同一組。
  *      低音：組裡多數寫成轉位（D/F#），而這一小節那幾拍最強的低音也是它，就一起寫成轉位。
  *   2. 組裡再依「聲音相似」分成幾群；每群把同一個和弦的分數加總、除以拍數。
- *   3. 只要有一群清楚聽到延伸音（比三和弦平均每拍多 REPEAT.ext 分），整組都用那個名稱；都不清楚就用三和弦。
+ *   3. 只要有一群清楚聽到延伸音（比三和弦平均每拍多 REPEAT.ext 分），其他不明確的小節沿用它；各自清楚的延伸音保留。
  * 不改根音、大小調、拍子；屬七（B7）、掛留、減和弦的名稱不動。
  */
 const FAMILY = { maj: 'M', maj7: 'M', add9: 'M', min: 'm', m7: 'm' };
@@ -292,7 +292,28 @@ export function unifyNames(chords, bf, bars, bpb) {
       for (const { n: m, tot } of per.values()) {
         for (const q of cands) { const d = (tot[q] - tot[BASE[F]]) / m; if (q !== BASE[F] && d > gain) { gain = d; best = q; } }
       }
-      for (const B of bs) inBar.get(B)[j].e.q = best;
+      // 同一進行也可能從 Cmaj7 改彈 Cadd9。當地的延伸音持續勝過三和弦時，
+      // 保留該處的名稱，避免整首被另一個較響的延伸音覆寫。
+      const local = new Map();
+      for (const B of bs) {
+        const { e, o, L } = inBar.get(B)[j];
+        if (!local.has(e)) local.set(e, []);
+        for (let i = 0; i < L; i++) local.get(e).push(S[B + o + i]);
+      }
+      const index = q => idx.get(e0.root + ':' + q);
+      for (const [e, rows] of local) {
+        e.q = best;
+        let margin = REPEAT.ext;
+        for (const q of cands) {
+          if (q === BASE[F]) continue;
+          const gains = rows.map(row => row[index(q)] - row[index(BASE[F])]);
+          const avg = gains.reduce((a, b) => a + b, 0) / rows.length;
+          if (avg > margin && gains.filter(d => d > 0).length > rows.length / 2) {
+            margin = avg;
+            e.q = q;
+          }
+        }
+      }
     }
   }
 }

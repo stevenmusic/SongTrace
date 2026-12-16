@@ -4,7 +4,7 @@ import { chordParts, romanParts, numeralParts, chordText, sameChord, romanKey } 
 import { Editor, lyricTokens } from '../js/model/project.js';
 import { applyLyrics } from '../js/model/lyrics.js';
 import { jianpuNote, chooseTonicMidi, barPieces } from '../js/theory/jianpu.js';
-import { remapMelody, notesFromTrack } from '../js/analysis/melody.js';
+import { remapMelody, notesFromTrack, extractMelody, MIDI_LO, MIDI_HI, N_BINS } from '../js/analysis/melody.js';
 import { voicings, capoSuggestions } from '../js/theory/fretboard.js';
 import { parseMediaLink } from '../js/import/link.js';
 import { trimSilence } from '../js/audio/decode.js';
@@ -16,12 +16,73 @@ import { toMidi } from '../js/export/midi.js';
 import { chordTones } from '../js/theory/chord.js';
 import { scoreBeats } from './lib/score.js';
 import { keyScores } from '../js/analysis/key.js';
+import { detectSections } from '../js/analysis/segments.js';
 import { unifyNames } from '../js/analysis/analyze.js';
 
 const K = (tonic, mode = 'major') => ({ tonic, mode });
 const C = (root, q = 'maj', bass = null) => ({ root, q, bass });
 
+function sing(runs, syllables = []) {
+  const pitch = runs.flatMap(([p, length]) => Array(length).fill(p));
+  return notesFromTrack({ pitch, strength: pitch.map(() => 1) }, 100, [0, 0.5, 1, 1.5], 0, { syllables });
+}
+
 export const unitTests = [
+  ['旋律：混音可跳過貝斯，但保留分離的低音人聲及只有泛音的低音', () => {
+    const lead = (p, fromVocals) => {
+      const salience = new Float32Array(100 * N_BINS);
+      const bin = m => (m - MIDI_LO) * (N_BINS - 1) / (MIDI_HI - MIDI_LO);
+      for (let i = 0; i < 100; i++) {
+        salience[i * N_BINS + bin(45)] = 1;
+        salience[i * N_BINS + bin(p)] = 0.5;
+      }
+      return extractMelody({ salience, onsetRate: 100, tuning: 0, fromVocals }, [0, 0.5, 1])[0].p;
+    };
+    eq(lead(74, false), 74);
+    eq(lead(74, true), 45);
+    eq(lead(76, false), 45);
+  }],
+  ['旋律：短鄰音繞回同音、連續滑音不拆字', () => {
+    const n = sing([[60, 40], [62, 14], [60, 46]]);
+    eq(n.length, 1);
+    eq(n[0].p, 60);
+    eq(n[0].d, 8);
+    eq(sing([[60, 40], [61, 9], [62, 10], [63, 10], [64, 31]]).map(n => n.p).join(), '60,64');
+  }],
+  ['旋律：保留唱穩的轉音、同音換字、短字', () => {
+    eq(sing([[60, 40], [62, 25], [60, 35]]).map(n => n.p).join(), '60,62,60');
+    eq(sing([[60, 100]], [0.47, 0.60]).map(n => n.d).join(), '4,1,3');
+  }],
+  ['和弦名稱：同樣的根音也能分辨 Cmaj7 和 Cadd9', () => {
+    const bars = [0, 4, 8, 12];
+    const chords = bars.map(b => ({ b, ...C(0) }));
+    const bf = Array.from({ length: 16 }, (_, i) => {
+      const treble = Array(12).fill(0), bass = Array(12).fill(0);
+      bass[0] = 1;
+      for (const p of [0, 4, 7, i < 8 ? 11 : 2]) {
+        treble[p]++; treble[(p + 7) % 12] += 0.33; treble[(p + 4) % 12] += 0.12;
+      }
+      return { treble, bass, energy: 1 };
+    });
+    unifyNames(chords, bf, bars, 4);
+    eq(chords.map(e => e.q).join(), 'maj7,maj7,add9,add9');
+  }],
+  ['段落：響亮的前奏和間奏不搶走副歌名稱', () => {
+    const bf = [], bars = [], chords = [], melody = [];
+    for (const part of ['I','V','C','I','V','C']) {
+      const roots = { I: [0,2,5,7], V: [0,7,9,5], C: [5,7,4,9] }[part];
+      for (const root of [...roots, ...roots]) {
+        const b = bf.length;
+        bars.push(b);
+        chords.push({ b, ...C(root) });
+        const v = Array(12).fill(0); v[root] = 1;
+        for (let i = 0; i < 4; i++) bf.push({ treble: v, bass: v, energy: { I: 1, V: 0.4, C: 0.7 }[part] });
+        if (part !== 'I') melody.push({ s: b * 4, d: 12, p: part === 'V' ? 60 : 67 });
+      }
+    }
+    const labels = detectSections({ bf, bars, chords, melody });
+    eq(labels.map(x => x.label).join(), 'Intro,Verse,Chorus,Interlude,Verse,Chorus');
+  }],
   ['調性：晴天的聲音（Em7 Cadd9 | G D/F#，C 是還原的）即使和弦辨識亂掉也要是 G，不是 Bm', () => {
     // 每拍的聲音：Em7(E G B D) Cadd9(C E G D) G(G B D) D/F#(F# A D)，各兩拍
     const prog = [[4, 7, 11, 2], [0, 4, 7, 2], [7, 11, 2], [6, 9, 2]];
