@@ -1,3 +1,4 @@
+import { vocalSpectrum } from './phrasing.js';
 // 基本訊號處理：FFT、短時傅立葉轉換、拍點強度、半音（chroma）特徵
 // 全部自己實作，不使用任何第三方套件。
 import { SalienceAccumulator, trackPitch, voiceLike, NOTCH_CENTER, N_BINS, MIDI_LO, NOTE } from './melody.js';
@@ -176,11 +177,15 @@ export function computeFeatures(signal, sr, onProgress = () => {}, { melody = fa
   // ---- 1b. 人聲音高（逐格），之後從和弦頻譜中扣掉人聲的泛音 ----
   // 兩條音高線：旋律用（音域中心 D4，男聲低音也抓得到）；扣人聲用（中心 A4，和弦辨識是用這個設定驗證的。
   // 中心放低時，沒有人聲的歌會把吉他的中音域當成人聲扣掉，和弦變不準）
-  let melSal = sal, useVocals = false;
+  let melSal = sal, useVocals = false, partials = null;
   if (melody && vocals && vocalRatio(vocals, signal) >= VOCAL_MIN) {
     useVocals = true;
     melSal = new SalienceAccumulator(sr, nA, framesA);
-    stft(vocals, nA, hopA, (f, mag) => melSal.frame(f, mag));
+    partials = vocalSpectrum(sr, nA, framesA);
+    stft(vocals, nA, hopA, (f, mag) => {
+      melSal.frame(f, mag);
+      partials.frame(f, mag);
+    });
   }
   const track = melSal && melody ? trackPitch(melSal.data, framesA, { refine: NOTE.mode === 'seg' && !!NOTE.refine }) : null;
   const syllableDip = useVocals ? [] : null;
@@ -266,7 +271,7 @@ export function computeFeatures(signal, sr, onProgress = () => {}, { melody = fa
   }
 
   return {
-    mixSalience: useVocals ? sal.data : null,
+    partials: partials?.data, mixSalience: useVocals ? sal.data : null,
     onset, lowOnset, onsetRate: sr / hopA, salience: melody && melSal ? melSal.data : null, pitchTrack: melody ? track : null, fromVocals: useVocals, syllables, syllableDip, instTrack,
     treble, trebleRaw, trebleNotch, bass, rms, chromaRate: sr / hopB,
     tuning, duration: signal.length / sr,

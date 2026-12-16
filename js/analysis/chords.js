@@ -475,3 +475,50 @@ export function refineQualities(events, bf, raw = bf) {
     }
   }
 }
+
+// 在調性明確的終止式中，檢查被旋律蓋住的七音及掛四解決。
+// 調性只縮小候選範圍；仍需有逐拍證據，並保留原名稱供使用者選回。
+export function refineCadences(events, bf, tonicAt) {
+  const recurring = new Map();
+  for (const c of events) {
+    if (c.root == null || c.edited || c.bass != null || c.q !== 'maj7') continue;
+    recurring.set(c.root, (recurring.get(c.root) || 0) + 1);
+  }
+  function change(c, q) {
+    if (c.q === q) return;
+    const alts = (c.alts || []).filter(x => x.root !== c.root || (x.q !== q && x.q !== c.q));
+    c.alts = [{ root: c.root, q: c.q }, ...alts].slice(0, 4);
+    c.q = q;
+    c.conf = Math.min(c.conf ?? 1, 0.45);
+  }
+  for (let i = 0; i + 1 < events.length; i++) {
+    const c = events[i], next = events[i + 1], prev = events[i - 1];
+    if (c.root == null || c.edited || c.bass != null || c.ext?.length) continue;
+    const tonic = tonicAt(c.b), dom = (tonic + 7) % 12, sub = (tonic + 5) % 12;
+    const len = next.b - c.b;
+    if (len < 2) continue;
+    const mean = (iv, a = c.b, b = next.b) => {
+      let sum = 0;
+      for (let t = a; t < b; t++) sum += bf[t].treble[(c.root + iv) % 12];
+      return sum / (b - a);
+    };
+    if (c.root === sub && next.root === dom && ['maj', 'add9'].includes(c.q) &&
+        recurring.get(sub) >= 3 && mean(11) >= 0.32 && mean(11) > mean(10) + 0.12 &&
+        mean(4) > 0.4 && mean(11) > mean(2) * 0.4) {
+      change(c, 'maj7');
+    }
+    if (c.root !== dom || next.root !== tonic || c.q !== 'sus4' || prev?.root !== sub) continue;
+    const middle = c.b + Math.floor(len / 2);
+    const third = mean(4), fourth = mean(5), seventh = mean(10);
+    if (fourth < 0.45 || seventh < 0.17 || mean(7) < 0.4) continue;
+    if (len >= 4 && mean(4, middle) > mean(4, c.b, middle) &&
+        mean(5, middle) + 0.12 < mean(5, c.b, middle) && mean(4, middle) > 0.22) {
+      change(c, '7sus4');
+      events.splice(i + 1, 0, { b: middle, root: dom, bass: null, q: '7', conf: 0.45,
+        alts: [{ root: dom, q: 'sus4' }, { root: dom, q: '7sus4' }] });
+      i++;
+    } else if (third > 0.35 && third >= fourth * 0.48 && seventh >= 0.18) {
+      change(c, '7');
+    }
+  }
+}

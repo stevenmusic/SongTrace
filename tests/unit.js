@@ -16,7 +16,8 @@ import { toMidi } from '../js/export/midi.js';
 import { chordTones } from '../js/theory/chord.js';
 import { scoreBeats } from './lib/score.js';
 import { keyScores } from '../js/analysis/key.js';
-import { refineQualities } from '../js/analysis/chords.js';
+import { refineVocals } from '../js/analysis/phrasing.js';
+import { refineQualities, refineCadences } from '../js/analysis/chords.js';
 import { detectSections } from '../js/analysis/segments.js';
 import { unifyNames } from '../js/analysis/analyze.js';
 
@@ -41,6 +42,41 @@ function attacks(pitches) {
 }
 
 export const unitTests = [
+  ['和弦：跨調檢查掛四解決，缺七音或已編輯時保留原名', () => {
+    for (const tonic of [0, 2, 8]) {
+      const dom = (tonic + 7) % 12;
+      const run = (strength, edited = false, target = tonic) => {
+        const events = [{ ...C((tonic + 5) % 12), b: 0 }, { ...C(dom, 'sus4'), b: 2, edited }, { ...C(target), b: 6 }];
+        const bf = Array.from({ length: 6 }, (_, i) => {
+          const treble = new Float32Array(12);
+          treble[(dom + 4) % 12] = i < 4 ? 0 : 0.6;
+          treble[(dom + 5) % 12] = i < 4 ? 1 : 0.2;
+          treble[(dom + 7) % 12] = 0.7;
+          treble[(dom + 10) % 12] = strength;
+          return { treble };
+        });
+        refineCadences(events, bf, () => tonic);
+        return events;
+      };
+      const chords = run(0.25);
+      eq(chords[1].q, '7sus4');
+      eq(chords[1].alts[0].q, 'sus4');
+      eq(chords[2].b, 4);
+      eq(chords[2].q, '7');
+      eq(run(0)[1].q, 'sus4');
+      eq(run(0.25, true)[1].q, 'sus4');
+      eq(run(0.25, false, dom)[1].q, 'sus4');
+    }
+  }],
+  ['人聲：無泛音支持時保留反拍快字與休止', () => {
+    const blank = () => new Float32Array(400 * N_BINS);
+    const feat = { onsetRate: 100, tuning: 0, syllables: [0.2, 0.6, 1.4], syllableDip: [15, 15, 15],
+      salience: blank(), mixSalience: blank(), partials: blank(), pitchTrack: { pitch: new Float32Array(400) } };
+    const notes = [1, 3, 7].map((s, i) => ({ s, p: 60 + i, d: 1 }));
+    const original = JSON.stringify(notes);
+    const result = refineVocals(feat, [0, 0.8, 1.6, 2.4, 3.2], [0], notes, () => new Set([0, 2]));
+    eq(JSON.stringify(result), original);
+  }],
   ['和弦：小七和弦下行轉位必須保有原根音', () => {
     for (const root of [2, 8]) {
       const run = strength => {

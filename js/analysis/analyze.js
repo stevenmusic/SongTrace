@@ -1,8 +1,9 @@
+import { refineVocals } from './phrasing.js';
 // 分析流程：音訊 → 特徵 → 拍點 → 小節 → 和弦 → 調性 → 段落
 // 純運算、不碰 DOM，可在 Web Worker 和 Node（測試）中執行。
 import { computeFeatures } from './dsp.js';
 import { detectBeats } from './beats.js';
-import { beatFeatures, refineQualities, decodeChords, suppressMelody, KEY_PRIOR, musicMask, emissionScores, STATES } from './chords.js';
+import { beatFeatures, refineCadences, refineQualities, decodeChords, suppressMelody, KEY_PRIOR, musicMask, emissionScores, STATES } from './chords.js';
 import { detectMeter, makeBars } from './meter.js';
 import { detectKey, keyScores, withLengths } from './key.js';
 import { pcOf } from '../theory/notes.js';
@@ -80,6 +81,21 @@ export function analyzeFeatures(feat, onProgress = () => {}, { melody = false } 
     const again = detectSections({ bf, bars, chords, key, beatsPerBar, melody: mel });
     detectModulations(again, bars, withLengths(chords, bf.length), keyBf, key);
     sections.splice(0, sections.length, ...again);
+  }
+  const sectionKey = b => {
+    for (let i = sections.length - 1; i >= 0; i--) {
+      if (bars[sections[i].startBar] <= b) return sections[i].key || key;
+    }
+    return key;
+  };
+  refineCadences(chords, bf, b => pcOf(sectionKey(b).tonic));
+  if (melody && feat.partials) {
+    const scaleAt = b => {
+      const local = sectionKey(b);
+      const intervals = local.mode === 'minor' ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11];
+      return new Set(intervals.map(x => (x + pcOf(local.tonic)) % 12));
+    };
+    mel = refineVocals(feat, times, bars, mel, scaleAt);
   }
   onProgress({ stage: '完成', progress: 1 });
   return {

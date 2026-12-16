@@ -1,0 +1,259 @@
+// 弱唱與假音常只剩較高的泛音。以相鄰頻帶作為噪聲底，
+// 保留諧波對比供記譜時複查，避免只看最響的基音。
+import { tickTime, timeToTick, MIDI_LO as LOW, MIDI_HI as HIGH, N_BINS as WIDTH } from './melody.js';
+const STEP = (WIDTH - 1) / (HIGH - LOW);
+export function vocalSpectrum(sr, n, frames) {
+  const data = new Uint8Array(frames * WIDTH);
+  const bins = Array.from({ length: WIDTH }, (_, i) => {
+    const pitch = LOW + i / STEP;
+    const fundamental = 440 * 2 ** ((pitch - 69) / 12) * n / sr;
+    const ks = [];
+    for (let h = 1; h <= 16 && h * fundamental < Math.min(n / 2 - 4, 5200 * n / sr); h++) {
+      ks.push(Math.round(h * fundamental));
+    }
+    return ks;
+  });
+  const weights = new Float32Array(n / 2);
+  return { data, frame(i, m) {
+    for (let k = 4; k < Math.min(n / 2 - 3, Math.ceil(5200 * n / sr) + 1); k++) {
+      const peak = m[k] + 0.5 * (m[k - 1] + m[k + 1]);
+      const base = 0.08 + 0.5 * (m[k - 3] + m[k + 3]);
+      weights[k] = Math.log1p(peak / base) * Math.min(1, k / 40);
+    }
+    for (let j = 0; j < WIDTH; j++) {
+      let score = 0;
+      for (const k of bins[j]) score += weights[k];
+      data[i * WIDTH + j] = Math.min(255, Math.round(score * 5));
+    }
+  } };
+}
+
+// 取母音較穩定的部分，不讓字頭的滑音決定整顆音。
+// 原軌跡作為先驗，諧波證據夠清楚才可改八度。
+function corePitch(feat, start, stop, original, center, scale) {
+  const from = Math.max(0, Math.round((start + (stop - start) * 0.22) * feat.onsetRate));
+  const end = Math.min(feat.pitchTrack.pitch.length, Math.round(stop * feat.onsetRate));
+  if (end <= from) return original;
+  const score = new Float32Array(WIDTH);
+  let voiced = 0;
+  for (let f = from; f < end; f++) {
+    const p = feat.pitchTrack.pitch[f];
+    if (p) voiced++;
+    for (let j = 0; j < WIDTH; j++) {
+      const q = LOW + j / STEP;
+      score[j] += feat.partials[f * WIDTH + j] / 5 + (p ? Math.max(0, 1 - Math.abs(q - p)) * 6 : 0);
+    }
+  }
+  let best = -Infinity, choice = original;
+  for (let j = 0; j < WIDTH; j++) {
+    const q = LOW + j / STEP, diff = Math.abs(q - original);
+    if (diff > 2.5 && Math.abs(diff - 12) > 1.5) continue;
+    const value = score[j] / (end - from) - 0.02 * (q - center) ** 2 - Math.min(1, diff) * 0.65 + (scale.has(Math.round(q - feat.tuning) % 12) ? 1.6 : 0);
+    if (value > best) { best = value; choice = Math.round(q - feat.tuning); }
+  }
+  return best > 9 && voiced >= (end - from) / 4 ? choice : original;
+}
+
+
+export function refineVocals(feat, beats, bars, notes, scaleAt) {
+  const time = k => tickTime(beats, k);
+  const onsets = new Map();
+  feat.syllables.forEach((t, i) => {
+    const k = Math.round(timeToTick(beats, t + 0.03));
+    onsets.set(k, Math.max(onsets.get(k) || 0, feat.syllableDip[i]));
+  });
+  const result = notes.filter(n => !bars.length || n.s < bars[0] * 4).map(n => ({ ...n }));
+  for (let i = 0; i < bars.length; i++) {
+    const start = bars[i] * 4, end = (bars[i + 1] ?? beats.length) * 4;
+    const part = notes.filter(n => n.s >= start && n.s < end).map(n => ({ ...n }));
+    if (part.length < 3 || part.some(n => n.i)) { result.push(...part); continue; }
+    const scale = scaleAt(bars[i]);
+    const pitches = part.map(n => n.p).sort((a, b) => a - b);
+    const center = pitches[pitches.length >> 1];
+    const attacks = [];
+    for (let k = start; k < end; k++) if (onsets.get(k) >= 5) attacks.push(k);
+    const sync = attacks.filter(k => k % 2 === 0).length;
+    const regular = sync >= 3 && sync >= attacks.length * 0.6 && part.length <= (end - start) / 2 + 1;
+    const aligned = alignPulses(feat, beats, start, end, part, onsets, center, scale);
+    if (aligned) {
+      const prev = result.at(-1);
+      if (prev && prev.s + prev.d > aligned[0].s) prev.d = aligned[0].s - prev.s;
+      result.push(...aligned);
+      continue;
+    }
+    const line = part;
+    for (let j = 0; j < line.length; j++) {
+      const n = line[j], l = line[j - 1] || result.at(-1), r = line[j + 1];
+      const e = n.s + n.d;
+      // 相鄰字大多落在八分格上，字頭有氣音時才提早一格。
+      if (regular && n.d <= 3 && !(onsets.get(n.s) >= 12) && n.s % 2 && (onsets.get(n.s - 1) || n.d === 1) &&
+          (!r || r.s > n.s + 1) && (!l || l.s + l.d < n.s || (l.d >= 3 && l.s >= start))) {
+        if (l && l.s + l.d === n.s) l.d--;
+        n.s--;
+        n.d++;
+      }
+      n.p = corePitch(feat, time(n.s), time(e), n.p, center, scale);
+    }
+    result.push(...articulate(line, onsets, start, end));
+  }
+  if (feat.mixSalience) supportQuietNotes(feat, beats, bars, result);
+  return recoverEdges(feat, beats, result, onsets);
+}
+function alignPulses(feat, beats, start, end, line, onsets, center, scale) {
+  const built = [];
+  const time = k => tickTime(beats, k);
+  const step = time(start + 2) - time(start);
+  // 快速連字、明確的反拍或密集的十六分音符，保留原始切分。
+  if (line.filter(n => onsets.get(n.s) >= 14).length >= line.length * 0.7) return null;
+  if (step < 0.32 || line.length < 4 || (end - start) % 2) return null;
+  let even = 0, odd = 0;
+  for (let k = start; k < end; k++) if (onsets.get(k) >= 5) {
+    if (k % 2) odd++; else even++;
+  }
+  if (even + odd > (end - start) / 2 + 1 || odd > even || even < 3 || line.length > (end - start) / 2 + 1) return null;
+  for (let k = start; k < end; k += 2) {
+    const candidates = line.filter(n => n.s < k + 2 && n.s + n.d > k);
+    if (!candidates.length) {
+      // 連結音中間的短缺口：兩端同音且邊界仍有人聲才延長。
+      const left = built.at(-1), right = line.find(n => n.s >= k + 2);
+      if (left && right && left.p === right.p && left.s + left.d === k && right.s === k + 2 &&
+          feat.pitchTrack.pitch.subarray(Math.round(time(k) * feat.onsetRate), Math.round(time(k + 2) * feat.onsetRate)).some(p => p && Math.abs(p - left.p) < 1)) left.d += 2;
+      continue;
+    }
+    if (candidates.some(n => n.s === k + 1 && onsets.get(n.s) >= 12)) return null;
+    const n = candidates.at(-1);
+    const prev = built.at(-1);
+    const a = Math.round(time(k) * feat.onsetRate), b = Math.round(time(k + 2) * feat.onsetRate);
+    const pitches = Array.from(feat.pitchTrack.pitch.subarray(a, b)).filter(Boolean);
+    const late = n.s === k + 1;
+    if (candidates.length === 1 && late && !onsets.get(k) && n.d >= 2 && pitches.length < (b - a) * 0.78) {
+      built.push({ ...n, d: 1 });
+      continue;
+    }
+    const probe = pitches.slice(Math.floor(pitches.length / 3)).sort((x, y) => x - y);
+    const median = probe[Math.floor(probe.length / 2)];
+    const base = median && Math.abs(median - n.p) <= 3 ? Math.round(median - feat.tuning) : n.p;
+    const p = n.s + n.d > end && k + 2 === end ? n.p : corePitch(feat, time(k), time(k + 2), base, center, scale);
+    if (prev && prev.s + prev.d === k && prev.p === p && n.s < k && !(onsets.get(k) >= 7)) {
+      prev.d += 2;
+    } else {
+      built.push({ s: k, d: 2, p, ...(n.y && n.s >= k || onsets.get(k) >= 7 ? { y: 1 } : {}) });
+    }
+  }
+  const last = line.at(-1), tail = built.at(-1);
+  if (tail && last.s + last.d > end) tail.d = last.s + last.d - tail.s;
+  return built.length ? built : null;
+}
+
+// 短暫失聲時，檢查前後相同長度的樂句。至少半數位置及主要音高
+// 要吻合，並要有當下混音或人聲的證據；不搬移另一句的節奏。
+function supportQuietNotes(feat, beats, bars, notes) {
+  const time = k => tickTime(beats, k);
+  const coverage = (s, e) => {
+    const p = feat.pitchTrack.pitch.subarray(Math.round(time(s) * feat.onsetRate), Math.round(time(e) * feat.onsetRate));
+    return p.filter(Boolean).length / Math.max(1, p.length);
+  };
+  for (let i = 0; i + 2 < bars.length; i++) {
+    const a = bars[i] * 4, b = bars[i + 2] * 4, length = b - a;
+    if (coverage(a, b) > 0.2) continue;
+    const quiet = notes.filter(n => n.s >= a && n.s < b && !n.i);
+    if (quiet.length < length / 3) continue;
+    for (const offset of [length, -length]) {
+      if (a + offset < 0 || b + offset >= beats.length * 4 || coverage(a + offset, b + offset) < 0.5) continue;
+      const other = notes.filter(n => !n.i && n.s >= a + offset && n.s < b + offset);
+      const pairs = quiet.map(n => [n, other.find(m => m.s === n.s + offset)]);
+      const matches = pairs.filter(([n, m]) => m && Math.abs(n.p - m.p) <= 1);
+      if (matches.length < quiet.length / 2 || new Set(matches.map(([n]) => n.p)).size < 3) continue;
+      for (const [n, m] of pairs) {
+        if (!m || coverage(n.s, n.s + n.d) > 0.35) continue;
+        const from = Math.round(time(n.s) * feat.onsetRate);
+        const end = Math.min(feat.pitchTrack.pitch.length, Math.round(time(n.s + n.d) * feat.onsetRate));
+        if (end <= from || n.p < LOW || n.p > HIGH || m.p < LOW || m.p > HIGH) continue;
+        const evidence = p => {
+          let mix = 0, vocal = 0, contrast = 0;
+          for (let t = from; t < end; t++) {
+            const idx = t * WIDTH + (p - LOW) * STEP;
+            mix += feat.mixSalience[idx];
+            vocal += feat.salience[idx];
+            contrast += feat.partials[idx] / 5;
+          }
+          return { mix, vocal, contrast: contrast / (end - from) };
+        };
+        const here = evidence(n.p), repeated = evidence(m.p);
+        // 混音較大聲可能只是伴奏。鄰音要在人聲與泛音兩項都勝出。
+        const near = Math.abs(n.p - m.p) <= 2;
+        if (repeated.mix > 0.15 * here.mix && (near
+            ? repeated.vocal > here.vocal && repeated.contrast > here.contrast
+            : repeated.contrast >= here.contrast - 0.8)) n.p = m.p;
+        // 兩句的音高相近時，也檢查夾在滑音之間、更清楚的穩定音。
+        if (near) for (const delta of [-2, -1, 1, 2]) {
+          const p = n.p + delta;
+          if (p < LOW || p > HIGH) continue;
+          const alt = evidence(p);
+          if (alt.mix > 0.25 * here.mix && alt.vocal > 1.5 * here.vocal && alt.contrast > here.contrast + 1.5) {
+            n.p = p;
+            break;
+          }
+        }
+      }
+      break;
+    }
+  }
+}
+
+// 連續快字需有一串規律的子音谷底。孤立的淺谷保留為轉音。
+function articulate(line, onsets, start, end) {
+  let rapid = 0;
+  for (let k = start + 1; k < end; k++) if (onsets.get(k) >= 5 && onsets.get(k - 1) >= 5) rapid++;
+  if (rapid < 4) return line;
+  const out = [];
+  for (const n of line) {
+    let current = { ...n };
+    for (let k = n.s + 1; k < Math.min(end, n.s + n.d); k++) {
+      if (!(onsets.get(k) >= 8) || !(onsets.get(k - 1) >= 5 || onsets.get(k + 1) >= 5)) continue;
+      out.push({ ...current, d: k - current.s });
+      current = { s: k, d: n.s + n.d - k, p: n.p, y: 1 };
+    }
+    out.push(current);
+  }
+  return out;
+}
+
+// 音量短暫落到追蹤門檻下時，檢查弱音的泛音與原始顯著度。
+// 只補有聲音的空隙，保留真正的休止。
+function recoverEdges(feat, beats, notes, onsets) {
+  const out = [];
+  for (const n of notes) {
+    const l = out.at(-1);
+    if (l && !l.i && !n.i) {
+      const s = l.s + l.d, gap = n.s - s;
+      if (gap > 0 && gap <= 2 && tickTime(beats, s + 2) - tickTime(beats, s) >= 0.32) {
+        const a = Math.round(tickTime(beats, s) * feat.onsetRate);
+        const b = Math.min(feat.pitchTrack.pitch.length, Math.round(tickTime(beats, n.s) * feat.onsetRate));
+        const mid = (l.p + n.p) / 2;
+        let best = 0, candidate = null;
+        for (let p = Math.max(LOW, Math.floor(mid - 9)); p <= Math.min(HIGH, mid + 9); p++) {
+          let energy = 0, contrast = 0;
+          for (let t = a; t < b; t++) {
+            const idx = t * WIDTH + (p - LOW) * STEP;
+            contrast += feat.partials[idx] / 5;
+            energy += feat.salience[idx];
+          }
+          const score = contrast / (b - a) + Math.min(3, energy / (b - a) / 4);
+          if (score > best && energy > 3 * (b - a)) { best = score; candidate = p; }
+        }
+        if (gap === 1 && n.s % 2 && onsets.get(n.s) >= 7 && n.p !== l.p) {
+          // 有清楚換氣訊號就保留休止。
+          if (candidate !== n.p) candidate = null;
+        }
+        if (best >= 14 && candidate === l.p) l.d += gap;
+        else if (best >= 14 && candidate === n.p && !onsets.has(n.s)) { n.s = s; n.d += gap; }
+        else if (best >= 16 && s % 2 === 0 && gap === 2 && candidate != null && candidate !== n.p) {
+          out.push({ s, d: gap, p: candidate });
+        }
+      }
+    }
+    out.push(n);
+  }
+  return out;
+}
