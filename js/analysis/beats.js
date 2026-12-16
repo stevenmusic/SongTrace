@@ -18,29 +18,52 @@ export function normalizeOnset(onset, fps) {
   return out;
 }
 
-/** 回傳拍長（以格為單位，可為小數） */
-export function estimateTempo(o, fps, { minBpm = 55, maxBpm = 200, centerBpm = 110 } = {}) {
-  const minLag = Math.floor(fps * 60 / maxBpm), maxLag = Math.ceil(fps * 60 / minBpm);
+export const TEMPO = { minBpm: 40, maxBpm: 240, centerBpm: 110, draftBpm: 120 };
+
+/** 保留不同速度的候選；拍點的半速／倍速，往往不是單靠起音能決定。 */
+export function tempoCandidates(o, fps, { minBpm = TEMPO.minBpm, maxBpm = TEMPO.maxBpm, centerBpm = TEMPO.centerBpm } = {}) {
+  const minPeriod = fps * 60 / maxBpm, maxPeriod = fps * 60 / minBpm;
+  const minLag = Math.max(1, Math.floor(minPeriod)), maxLag = Math.min(o.length - 2, Math.ceil(maxPeriod));
   const n = o.length;
-  const ac = new Float64Array(maxLag * 2 + 2);
-  for (let lag = 1; lag < ac.length; lag++) {
+  const sumSquares = o.reduce((sum, v) => sum + v * v, 0);
+  if (maxLag < minLag || !sumSquares) return [];
+  const prefix = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++) prefix[i + 1] = prefix[i] + o[i];
+  const mean = prefix[n] / n;
+  const variance = sumSquares / n - mean * mean;
+  if (variance <= 1e-12) return [];
+  const ac = new Float64Array(maxLag + 2);
+  for (let lag = 1; lag < ac.length && lag < n; lag++) {
     let s = 0;
     for (let i = lag; i < n; i++) s += o[i] * o[i - lag];
     ac[lag] = s / (n - lag);
   }
-  let best = -Infinity, bestLag = minLag;
-  const score = new Float64Array(maxLag + 1);
-  for (let lag = minLag; lag <= maxLag; lag++) {
+  const score = new Float64Array(maxLag + 2);
+  for (let lag = minLag - 1; lag <= maxLag + 1; lag++) {
+    if (!lag) continue;
     const bpm = 60 * fps / lag;
     const prior = Math.exp(-0.5 * Math.pow(Math.log2(bpm / centerBpm) / 0.6, 2));
-    // 也參考半拍的週期（八分音符），讓速度不容易被判成一半
     score[lag] = prior * (ac[lag] + 0.25 * (ac[Math.round(lag / 2)] || 0));
-    if (score[lag] > best) { best = score[lag]; bestLag = lag; }
   }
-  // 拋物線內插
-  const a = score[bestLag - 1] || 0, b = score[bestLag], c = score[bestLag + 1] || 0;
-  const p = (a - 2 * b + c) ? 0.5 * (a - c) / (a - 2 * b + c) : 0;
-  return bestLag + Math.max(-0.5, Math.min(0.5, p));
+  const peaks = [];
+  for (let lag = minLag; lag <= maxLag; lag++) {
+    const a = score[lag - 1], b = score[lag], c = score[lag + 1];
+    if (b <= 0 || (b < a && lag > minLag) || (b < c && lag < maxLag)) continue;
+    const den = a - 2 * b + c;
+    const p = den < 0 ? 0.5 * (a - c) / den : 0;
+    const period = Math.max(minPeriod, Math.min(maxPeriod, lag + Math.max(-0.5, Math.min(0.5, p))));
+    // 此處用去平均的相關係數；非負起音強度的平均值本身不等於週期性。
+    const count = n - lag;
+    const meanProduct = (prefix[n] - prefix[lag]) * prefix[count] / (count * count);
+    const periodicity = Math.max(0, Math.min(1, (ac[lag] - meanProduct) / variance));
+    peaks.push({ period, bpm: 60 * fps / period, score: b, periodicity });
+  }
+  return peaks.sort((a, b) => b.score - a.score);
+}
+
+/** 相容的單一拍長估計；無證據時只回傳編輯用格線的拍長。 */
+export function estimateTempo(o, fps, options) {
+  return tempoCandidates(o, fps, options)[0]?.period ?? fps * 60 / TEMPO.draftBpm;
 }
 
 /** 動態規劃找拍點，回傳拍點所在的格數（整數陣列） */
@@ -136,26 +159,41 @@ function trimBeats(beats, local) {
 export function detectBeats(feat) {
   const fps = feat.onsetRate;
   const o = normalizeOnset(feat.onset, fps);
-  let period = estimateTempo(o, fps);
-  let frames = trackBeats(o, period);
+  const candidates = tempoCandidates(o, fps);
+  const top = candidates[0];
+  // 需要至少數個週期與重複起音。完全沒有規律時仍保留可編輯的格線，但不當作量到的速度。
+  let support = 0;
+  if (top) for (const v of o) if (v > 0.8) support++;
+  let reliable = !!top && top.periodicity >= 0.12 && o.length >= top.period * 3 && support >= 4;
+  let period = top?.period ?? fps * 60 / TEMPO.draftBpm;
+  let frames = top ? trackBeats(o, period) : [];
   // 慢歌常被判成兩倍速（70 → 140）。用鼓聲判斷：真正的速度下小鼓打在 2、4 拍（每兩拍一次）；
   // 如果小鼓每「四拍」才一次、大鼓在另外兩拍，代表拍子算太密，速度減半
-  const half = halfTimeCheck(feat, frames, fps);
+  const half = reliable ? halfTimeCheck(feat, frames, fps) : null;
   if (half != null && 60 * fps / (period * 2) >= HALF.minBpm) {
     period *= 2;
     frames = frames.filter((_, i) => (i - half) % 2 === 0);
   }
   let times = smoothBeats(frames.map(f => f / fps));
   if (times.length < 2) {
+    reliable = false;
     times = [];
     for (let t = 0; t < feat.duration; t += period / fps) times.push(t);
+    if (!times.length) times.push(0);
   }
   const ibi = median(diff(times)) || period / fps;
   // 往前補
   const soundStart = firstSound(feat), soundEnd = lastSound(feat);
   while (times[0] - ibi >= Math.max(0, soundStart - ibi * 0.5)) times.unshift(times[0] - ibi);
   while (times[times.length - 1] + ibi <= soundEnd) times.push(times[times.length - 1] + ibi);
-  return { times: times.map(t => Math.round(t * 1000) / 1000), bpm: bpmOf(times) };
+  const bpm = bpmOf(times) || 60 * fps / period;
+  const alternatives = candidates.filter(c => {
+    if (!reliable || c.periodicity < Math.max(0.08, 0.5 * top.periodicity)) return false;
+    const ratio = c.bpm / bpm;
+    return Math.abs(ratio - 0.5) < 0.03 || Math.abs(ratio - 2) < 0.12;
+  }).map(c => Math.round(c.bpm * 10) / 10);
+  return { times: times.map(t => Math.round(t * 1000) / 1000), bpm,
+    tempo: { reliable, alternatives: [...new Set(alternatives)] } };
 }
 
 /**

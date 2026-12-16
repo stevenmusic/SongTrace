@@ -2,6 +2,7 @@
 import { applySettings } from './settings.js';
 import { renderHome } from './ui/home.js';
 import './ui/sheet-features.js';
+import './ui/instrument-analysis.js';
 import { initLicense } from './license-glue.js';
 import { openPaywall, licenseSection } from './ui/paywall.js';
 import { sheetHooks } from './ui/sheet-hooks.js';

@@ -55,7 +55,7 @@ export function toMusicXML(ed, title) {
     if (idx > 0 && firstOfSection) out.push('      <print new-system="yes"/>');
     if (attrs.length) out.push(`      <attributes>${attrs.join('')}</attributes>`);
     if (idx === 0) {
-      out.push(`      <direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>${Math.round(doc.bpm)}</per-minute></metronome></direction-type><sound tempo="${Math.round(doc.bpm)}"/></direction>`);
+      out.push(tempoDirection(doc));
     }
     if (firstOfSection) {
       out.push(`      <direction placement="above"><direction-type><rehearsal>${esc(sec.label)}</rehearsal></direction-type></direction>`);
@@ -68,6 +68,15 @@ export function toMusicXML(ed, title) {
   out.push('  </part>');
   out.push('</score-partwise>');
   return out.join('\n');
+}
+
+// 暫用速度仍提供給播放器，但譜上不把它誤印成已確認的 metronome。
+export function tempoDirection(doc) {
+  const bpm = Math.round(doc.bpm);
+  const direction = doc.tempo?.reliable === false
+    ? '<words>速度待確認（暫用格線）</words>'
+    : `<metronome><beat-unit>quarter</beat-unit><per-minute>${bpm}</per-minute></metronome>`;
+  return `      <direction placement="above"><direction-type>${direction}</direction-type><sound tempo="${bpm}"/></direction>`;
 }
 
 export function harmonyXML(c, key, offset = 0) {

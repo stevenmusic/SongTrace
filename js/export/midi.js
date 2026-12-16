@@ -57,3 +57,18 @@ export function toMidi(tracks, beats, title = 'SongTrace', beatsPerBar = 4) {
   const header = chunk('MThd', [0, 1, 0, chunks.length, (PPQ >> 8) & 255, PPQ & 255]);
   return new Uint8Array([...header, ...chunks.flat()]);
 }
+
+/** 未量化的辨識結果（以秒計）。120 BPM，只為換算時間，不改原音的速度。 */
+export function toDetectedMidi(events, mode, title = 'SongTrace') {
+  const drum = mode === 'drums', ch = drum ? 9 : 0;
+  const program = { piano: 0, guitar: 24, bass: 33 }[mode] ?? 0;
+  const at = sec => Math.round(sec * PPQ * 2);
+  const data = [{ t: 0, o: 0, b: [0xff, 0x51, 3, 0x07, 0xa1, 0x20] }];
+  if (!drum) data.push({ t: 0, o: 0, b: [0xc0 | ch, program] });
+  for (const { t, d, p } of events) {
+    if (!Number.isInteger(p) || p < 0 || p > 127 || !Number.isFinite(t) || !Number.isFinite(d) || t < 0 || d <= 0) continue;
+    const start = at(t), end = Math.max(start + 1, at(t + d));
+    data.push({ t: start, o: 2, b: [0x90 | ch, p, 80] }, { t: end, o: 1, b: [0x80 | ch, p, 0] });
+  }
+  return Uint8Array.from([...chunk('MThd', [0, 0, 0, 1, PPQ >> 8, PPQ & 255]), ...chunk('MTrk', trackData(data, title))]);
+}

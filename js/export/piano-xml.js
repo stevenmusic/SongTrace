@@ -1,5 +1,5 @@
 // 鋼琴譜 MusicXML：大譜表（右手高音譜號、左手低音譜號），和弦記號放在右手上方。
-import { harmonyXML, splitTicks, pitchXML, typeXML } from './musicxml.js';
+import { harmonyXML, splitTicks, pitchXML, typeXML, tempoDirection } from './musicxml.js';
 import { exportBars } from '../model/project.js';
 import { keyFifths } from '../theory/notes.js';
 
@@ -41,7 +41,7 @@ export function toPianoXML(ed, title, arr, levelName = '') {
     out.push(`    <measure number="${bar.pickup ? 0 : num}"${bar.pickup ? ' implicit="yes"' : ''}>`);
     if (!bar.pickup) num++;
     if (attrs.length) out.push(`      <attributes>${attrs.join('')}</attributes>`);
-    if (idx === 0) out.push(`      <direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>${Math.round(doc.bpm)}</per-minute></metronome></direction-type><sound tempo="${Math.round(doc.bpm)}"/></direction>`);
+    if (idx === 0) out.push(tempoDirection(doc));
     // 換和弦的位置
     const changes = [bar.start, ...doc.chords.map(e => e.b).filter(x => x > bar.start && x < bar.end)];
     const harm = changes.map(x => ({ t: x * 4, xml: (off) => harmonyXML(ed.chordAt(x), key, off) }));

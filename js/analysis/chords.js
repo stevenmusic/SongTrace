@@ -43,18 +43,20 @@ export function beatFeatures(feat, beats) {
     let f0 = Math.max(0, Math.round(t0 * rate)), f1 = Math.min(nF, Math.round(t1 * rate));
     if (f1 <= f0) f1 = Math.min(nF, f0 + 1);
     const tr = new Float64Array(12), bs = new Float64Array(12);
-    let e = 0;
+    let e = 0, tonal = 0;
     for (let f = f0; f < f1; f++) {
       for (let p = 0; p < 12; p++) { tr[p] += feat.treble[f * 12 + p]; bs[p] += feat.bass[f * 12 + p]; }
       e += feat.rms[f];
+      if (feat.tonalConcentration) tonal += feat.rms[f] * feat.tonalConcentration[f];
     }
     const cnt = Math.max(1, f1 - f0);
+    const concentration = feat.tonalConcentration ? (e ? tonal / e : 0) : null;
     e /= cnt;
     if (e > maxE) maxE = e;
-    out.push({ tr, bs, e });
+    out.push({ tr, bs, e, concentration });
   }
-  return out.map(({ tr, bs, e }) => ({
-    treble: compress(tr), bass: compress(bs), energy: e / maxE,
+  return out.map(({ tr, bs, e, concentration }) => ({
+    treble: compress(tr), bass: compress(bs), energy: e / maxE, concentration,
   }));
 }
 
@@ -94,7 +96,7 @@ function compress(v) {
 
 /** 每拍對每個和弦狀態的分數（越高越像） */
 /** 半音能量「最大值／平均」低於 flat 視為沒有音高 */
-export const NC_TONAL = { flat: 1.45, weak: 1.7 };
+export const NC_TONAL = { flat: 1.45, weak: 1.7, broadband: 0.022 };
 export function emissionScores(bf) {
   const S = [];
   // 每拍每個音的強度（高音區或低音區，相對於這拍最強的音）
@@ -129,7 +131,8 @@ export function emissionScores(bf) {
     let tm = 0, ts = 0;
     for (const x of b.treble) { ts += x; if (x > tm) tm = x; }
     const tonal = ts ? tm / (ts / 12) : 0;
-    if (tonal < NC_TONAL.flat) row[N_STATE] = Math.max(row[N_STATE], 1.2);
+    if (b.concentration != null && b.concentration < NC_TONAL.broadband) row[N_STATE] = 3;
+    else if (tonal < NC_TONAL.flat) row[N_STATE] = Math.max(row[N_STATE], 1.2);
     else if (tonal < NC_TONAL.weak) row[N_STATE] = Math.max(row[N_STATE], 0.2);
     S.push(row);
   }

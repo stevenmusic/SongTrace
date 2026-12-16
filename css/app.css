@@ -495,3 +495,72 @@ input.text, textarea.text {
 .set-about summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
 .set-about p { margin: 6px 0; line-height: 1.5; }
 @media (max-width: 360px) { .settings { --set-lab: 68px; } .set-row { gap: 8px; } }
+
+/* ---------- 桌面編輯工作區 ---------- */
+.desktop-exports { display: none; }
+.sheet-main { min-width: 0; }
+@media (min-width: 900px) and (hover: hover) and (pointer: fine), (min-width: 1100px) and (orientation: landscape) {
+  .editor-screen .desktop-exports { display: flex; gap: 6px; align-items: center; margin-left: 6px; }
+  .editor-screen .export-action { min-height: 38px; padding: 0 12px; font-size: 14px; white-space: nowrap; border-radius: 8px; }
+}
+@media (min-width: 1100px) and (orientation: landscape) {
+  .editor-screen .topbar { padding: 8px 28px; gap: 10px; background: var(--surface); }
+  .editor-screen .topbar h1 { font-size: 21px; }
+  .editor-screen .topbar .icon-btn { width: auto; min-width: 40px; height: 40px; border-radius: 8px; }
+  .editor-screen .toolbar { gap: 14px; padding-top: 6px; padding-bottom: 6px; background: var(--surface); }
+  .editor-screen .toolbar .seg button { min-height: 36px; min-width: 48px; font-size: 14px; padding: 0 10px; white-space: nowrap; }
+  .editor-screen .content { max-width: 1720px; padding-top: 20px; }
+  .editor-screen .sheet-layout.has-side { grid-template-columns: minmax(0, 1fr) 244px; gap: 18px; }
+  .editor-screen .sheet-main { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  .editor-screen .sheet-side { padding: 14px; border-radius: 12px; }
+  .editor-screen .sheet-side > .summary-block { border-top: 1px solid var(--line); padding-top: 12px; }
+  .editor-screen .desk-heading { font-size: 13px; font-weight: 700; color: var(--text-2); margin: 0 0 8px; letter-spacing: .04em; }
+  .editor-screen .editor-tool-grid, .editor-screen .section-links { display: grid; gap: 4px; }
+  .editor-screen .editor-tool, .editor-screen .editor-section-link {
+    width: 100%; text-align: left; background: var(--bg); border: 1px solid var(--line); border-radius: 7px;
+    min-height: 36px; padding: 6px 10px; font-size: 14px; font-weight: 600;
+  }
+  .editor-screen .editor-tool:hover, .editor-screen .editor-section-link:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+  .editor-screen .editor-section-link { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .editor-screen .section-name { overflow: hidden; text-overflow: ellipsis; }
+  .editor-screen .section-range { font-size: 12px; color: var(--text-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .editor-screen .desktop-outline { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; }
+  .editor-screen .desktop-hint { font-size: 12px; color: var(--text-2); line-height: 1.55; margin: 12px 0 4px; }
+  .editor-screen .player { gap: 10px; padding-top: 6px; padding-bottom: 6px; }
+  .editor-screen .play-btn { width: 44px; height: 44px; font-size: 22px; }
+  .editor-screen .player .chip-btn { min-height: 36px; padding: 0 12px; font-size: 14px; }
+}
+.editor-screen button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* PDF: 準備時放在畫面外（仍需要量測字形）；列印時只印 A4 版面。 */
+#print-score { position: absolute; top: 0; left: -20000px; width: 700px; pointer-events: none; color: #111; background: white; }
+#print-score .print-staff-box { width: 100%; }
+#print-score .print-staff-box svg { display: block; max-width: 100%; height: auto; overflow: visible; }
+#print-score .pdf-heading h1 { font-size: 24px; line-height: 1.25; margin: 0 0 6px; }
+#print-score .pdf-heading p { font-size: 13px; color: #333; margin: 0 0 14px; }
+@media print {
+  @page { size: A4; margin: 14mm 12mm; }
+  body.export-printing > :not(#print-score) { display: none !important; }
+  body.export-printing { height: auto; overflow: visible; }
+  #print-score { position: static; width: 100%; pointer-events: auto; overflow: visible; }
+  #print-score .section { break-inside: auto; page-break-inside: auto; }
+  #print-score .sec-head { break-after: avoid; page-break-after: avoid; }
+  #print-score .mbar { break-inside: avoid; page-break-inside: avoid; }
+  #print-score .jp-row { break-inside: avoid; page-break-inside: avoid; }
+  #print-score .print-staff-box > div { break-inside: avoid; page-break-inside: avoid; }
+  #print-score .print-staff-box > div:not(:last-child) { break-after: page; page-break-after: always; }
+  #print-score .print-staff-box svg { max-height: 265mm; }
+  .editor-screen .sheet-main { border: 0; padding: 0; }
+}
+@media (min-width: 1100px) and (orientation: landscape) {
+  .editor-screen .editor-bottom { position: sticky; bottom: 0; z-index: 25; }
+  .editor-screen .editor-bottom .player { position: static; }
+}
+.desktop-timeline, .desktop-duration { display: none; }
+@media (min-width: 1100px) and (orientation: landscape) {
+  .editor-screen .desktop-timeline { display: block; flex: 1; max-width: 650px; min-width: 120px; height: 30px; accent-color: var(--accent); cursor: pointer; }
+  .editor-screen .desktop-timeline:disabled { opacity: .4; cursor: default; }
+  .editor-screen .desktop-duration { display: inline; color: var(--text-2); font-size: 14px; font-variant-numeric: tabular-nums; }
+  .editor-screen .playback-time { min-width: 100px; text-align: center; }
+}
+select.text { width: 100%; min-height: var(--tap); padding: 0 12px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--surface); }

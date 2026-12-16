@@ -206,6 +206,8 @@ export function computeFeatures(signal, sr, onProgress = () => {}, { melody = fa
   const trebleRaw = new Float32Array(framesB * 12); // 含人聲（判斷調性用：旋律是調性的重要線索）
   const bass = new Float32Array(framesB * 12);
   const rms = new Float32Array(framesB);
+  const tonalConcentration = new Float32Array(framesB);
+  const tonalLo = Math.max(2, Math.ceil(39 * nB / sr)), tonalHi = Math.min(nB / 2 - 2, Math.floor(3000 * nB / sr));
   // 預先算好每個頻率格對應的音高與權重
   const map = [];
   for (let k = 1; k < nB / 2; k++) {
@@ -228,6 +230,15 @@ export function computeFeatures(signal, sr, onProgress = () => {}, { melody = fa
     let e = 0;
     for (let k = 1; k < nB / 2; k++) e += mag[k] * mag[k];
     rms[f] = Math.sqrt(e / nB);
+    // 寬頻瞬態不應被投影成假和弦。窄頻音的能量集中在少數相鄰頻譜格；鼓的起音不能只看 12 音級的峰度。
+    let bandEnergy = 0, strongest = 0;
+    for (let k = tonalLo; k <= tonalHi; k++) {
+      bandEnergy += mag[k] ** 2;
+      if (mag[k] > mag[k - 1] && mag[k] >= mag[k + 1]) {
+        strongest = Math.max(strongest, mag[k - 1] ** 2 + mag[k] ** 2 + mag[k + 1] ** 2);
+      }
+    }
+    tonalConcentration[f] = bandEnergy ? strongest / bandEnergy : 0;
     const notch = vox ? notchMask(vox, f * hopB / hopA, hopB / hopA, sr, nB, notchBuf) : null;
     for (const m of map) {
       const k = m.k;
@@ -273,7 +284,7 @@ export function computeFeatures(signal, sr, onProgress = () => {}, { melody = fa
   return {
     partials: partials?.data, mixSalience: useVocals ? sal.data : null,
     onset, lowOnset, onsetRate: sr / hopA, salience: melody && melSal ? melSal.data : null, pitchTrack: melody ? track : null, fromVocals: useVocals, syllables, syllableDip, instTrack,
-    treble, trebleRaw, trebleNotch, bass, rms, chromaRate: sr / hopB,
+    treble, trebleRaw, trebleNotch, bass, rms, tonalConcentration, chromaRate: sr / hopB,
     tuning, duration: signal.length / sr,
   };
 }

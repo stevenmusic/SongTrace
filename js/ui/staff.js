@@ -43,27 +43,36 @@ export function renderStaff(ctx, { width, xml = null }) {
   const status = h('p', { class: 'muted' }, '五線譜載入中…');
   const el = h('div', { class: 'staff-view' }, status, box);
   cache = { key, el };
-  Promise.all([loadOSMD(), loadEngrave()]).then(async ([lib, E]) => {
-    const osmd = new lib.OpenSheetMusicDisplay(box, {
-      autoResize: false, backend: 'svg', drawTitle: false, drawSubtitle: false, drawComposer: false, drawLyricist: false,
-      drawPartNames: false, drawMeasureNumbers: true,
-      drawingParameters: width < 600 ? 'compacttight' : 'default',
-      newSystemFromXML: false, autoBeam: false, // 符尾由記譜規則（autoBeamMusicXML）處理
-    });
-    E.engraveSetup(osmd);
-    // 多行排版（ScrollScore 是單行橫向捲動）：段落記號畫在下一行和弦名稱的上面，行距太小會看起來像屬於上一行
-    if (/<rehearsal>/.test(xml)) osmd.EngravingRules.MinSkyBottomDistBetweenSystems = 7;
-    const finalXml = E.engraveXML(xml);
-    await osmd.load(finalXml);
-    E.engraveAfterLoad(osmd, finalXml);
-    osmd.zoom = width < 600 ? 0.7 : 0.9;
-    E.engraveRender(osmd);
-    E.engraveSVG(osmd, box);
-    status.remove();
-  }).catch(err => {
+  drawStaff(box, xml, width).then(() => status.remove()).catch(err => {
     console.error(err);
     cache = { key: '', el: null };
     status.textContent = err?.message || '五線譜繪製失敗';
   });
   return { el, barEls };
+}
+
+
+// PDF 用獨立的 A4 版面，不從螢幕寬度或捲動位置截圖。
+// 保留 SVG 向量譜面，讓列印／另存 PDF 時文字與五線譜清晰。
+export async function renderPrintStaff(box, xml, width) {
+  await drawStaff(box, xml, width, { print: true });
+}
+
+async function drawStaff(box, xml, width, { print = false } = {}) {
+  const [lib, E] = await Promise.all([loadOSMD(), loadEngrave()]);
+  const osmd = new lib.OpenSheetMusicDisplay(box, {
+    autoResize: false, backend: 'svg', drawTitle: print, drawSubtitle: false, drawComposer: false, drawLyricist: false,
+    drawPartNames: false, drawMeasureNumbers: true,
+    drawingParameters: width < 600 ? 'compacttight' : 'default',
+    newSystemFromXML: false, autoBeam: false,
+    ...(print ? { pageFormat: 'A4_P', pageBackgroundColor: '#ffffff' } : {}),
+  });
+  E.engraveSetup(osmd);
+  if (/<rehearsal>/.test(xml)) osmd.EngravingRules.MinSkyBottomDistBetweenSystems = 7;
+  const finalXml = E.engraveXML(xml);
+  await osmd.load(finalXml);
+  E.engraveAfterLoad(osmd, finalXml);
+  osmd.zoom = width < 600 ? 0.7 : 0.9;
+  E.engraveRender(osmd);
+  E.engraveSVG(osmd, box);
 }

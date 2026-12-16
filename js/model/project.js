@@ -309,6 +309,7 @@ export class Editor {
       doc.melody = remapMelody(doc.melody || [], old, nb);
       doc.beats = nb;
       doc.bpm = bpmOf(nb);
+      if (doc.tempo) doc.tempo = { reliable: true, alternatives: [], manual: true };
       const oldBars = doc.bars.length;
       doc.bars = makeBars(firstBeat % doc.beatsPerBar, nb.length, doc.beatsPerBar);
       // 段落依時間對應到新的小節

@@ -33,7 +33,7 @@ export function analyzeSignal(signal, sr, onProgress = () => {}, { melody = fals
 /** 從特徵開始分析（測試時可以直接用存檔或診斷資料的特徵重跑，不需要原本的音檔） */
 export function analyzeFeatures(feat, onProgress = () => {}, { melody = false } = {}) {
   onProgress({ stage: '偵測拍點與速度', progress: 0.77 });
-  const { times, bpm } = detectBeats(feat);
+  const { times, bpm, tempo } = detectBeats(feat);
   onProgress({ stage: '找小節線', progress: 0.82 });
   const rawBf = beatFeatures(feat, times);
   const { beatsPerBar, first } = detectMeter(rawBf, times, feat);
@@ -99,7 +99,7 @@ export function analyzeFeatures(feat, onProgress = () => {}, { melody = false } 
   }
   onProgress({ stage: '完成', progress: 1 });
   return {
-    doc: { beats: times, bpm, beatsPerBar, bars, chords, key, sections, melody: mel, noMusic, musicStart: noMusic.length && noMusic[0][0] <= times[0] ? noMusic[0][1] : 0 },
+    doc: { beats: times, bpm, tempo, beatsPerBar, bars, chords, key, sections, melody: mel, noMusic, musicStart: noMusic.length && noMusic[0][0] <= times[0] ? noMusic[0][1] : 0 },
     features: packFeatures(feat),
   };
 }
@@ -131,13 +131,15 @@ function packFeatures(feat) {
     treble: q(feat.treble), bass: q(feat.bass), rms: q(feat.rms),
     onset: q(feat.onset), lowOnset: q(feat.lowOnset),
     ...(feat.trebleRaw ? { trebleRaw: q(feat.trebleRaw) } : {}),
+    ...(feat.tonalConcentration ? { tonalConcentration: Uint16Array.from(feat.tonalConcentration, v => Math.round(65535 * v)) } : {}),
   };
 }
 
 /** 讀回存檔的特徵（數值已壓縮，但比例關係不變） */
 export function unpackFeatures(p) {
   const u = a => Float32Array.from(a, v => (v / 65535) ** 2);
-  return { ...p, treble: u(p.treble), bass: u(p.bass), rms: u(p.rms), onset: u(p.onset), lowOnset: u(p.lowOnset), ...(p.trebleRaw ? { trebleRaw: u(p.trebleRaw) } : {}) };
+  return { ...p, treble: u(p.treble), bass: u(p.bass), rms: u(p.rms), onset: u(p.onset), lowOnset: u(p.lowOnset), ...(p.trebleRaw ? { trebleRaw: u(p.trebleRaw) } : {}),
+    ...(p.tonalConcentration ? { tonalConcentration: Float32Array.from(p.tonalConcentration, v => v / 65535) } : {}) };
 }
 
 /** 中途轉調：段落（至少 8 小節）的調明顯和全曲不同時，記在段落上 */

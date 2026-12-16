@@ -5,7 +5,10 @@ import { store } from '../model/store.js';
 import { Player } from '../audio/player.js';
 import { openAlign } from './align.js';
 import { renderStaff } from './staff.js';
-import { renderPianoView, pianoEvents, pianoStatusText } from './piano-view.js';
+import { renderPianoView, pianoEvents, pianoStatusText, currentArrangement } from './piano-view.js';
+import { toPianoXML } from '../export/piano-xml.js';
+import { LEVELS } from '../theory/piano.js';
+import { printScore } from '../export/print-score.js';
 import { PianoSynth } from '../audio/piano-synth.js';
 import { openNoteEditor, openLyricsPanel } from './note-editor.js';
 import { openSectionMenu, openKeyPicker } from './section-menu.js';
@@ -59,21 +62,26 @@ sheetHooks.exportDebug = async ctx => {
 
 sheetHooks.exportMusicXML = async ctx => {
   if (!requirePaid('匯出 MusicXML')) return;
-  const xml = toMusicXML(ctx.ed, ctx.project.name);
-  const r = await shareFile(new Blob([xml], { type: 'application/vnd.recordare.musicxml+xml' }), safeName(ctx.project.name) + '.musicxml');
-  if (r === 'downloaded') toast('已下載 MusicXML，可用 MuseScore 開啟');
+  try {
+    const piano = getSettings().view === 'piano';
+    const pa = piano ? currentArrangement(ctx) : null;
+    const levelName = pa ? (LEVELS.find(l => l.id === pa.level)?.name || '') : '';
+    const xml = pa ? toPianoXML(ctx.ed, ctx.project.name, pa.arr, levelName) : toMusicXML(ctx.ed, ctx.project.name);
+    const name = safeName(ctx.project.name) + (pa ? '-鋼琴' + levelName : '') + '.musicxml';
+    const r = await shareFile(new Blob([xml], { type: 'application/vnd.recordare.musicxml+xml' }), name, { preferDownload: matchMedia('(pointer: fine) and (hover: hover)').matches });
+    if (r === 'downloaded') toast('已下載 MusicXML，可用 MuseScore 開啟');
+  } catch (err) { toast('匯出 MusicXML 失敗：' + (err?.message || err), 5000); }
 };
 
-sheetHooks.exportPDF = ctx => {
+sheetHooks.exportPDF = async ctx => {
   if (!requirePaid('匯出 PDF')) return;
-  const s = getSettings();
-  toast(`在列印畫面選「分享」→「儲存到檔案」即可存成 PDF（${{ roman: '級數', both: '級數＋英文' }[s.notation] || '英文和弦'}）`, 4000);
-  const oldTitle = document.title;
-  document.title = safeName(ctx.project.name);
-  setTimeout(() => {
-    window.print();
-    setTimeout(() => { document.title = oldTitle; }, 1000);
-  }, 600);
+  try {
+    const s = { ...getSettings() };
+    const pa = s.view === 'piano' ? currentArrangement(ctx) : null;
+    const levelName = pa ? (LEVELS.find(l => l.id === pa.level)?.name || '') : '';
+    const xml = pa ? toPianoXML(ctx.ed, ctx.project.name, pa.arr, levelName) : null;
+    await printScore(ctx, s, { xml, suffix: pa ? '-鋼琴' + levelName : '' });
+  } catch (err) { toast('無法準備 PDF：' + (err?.message || err), 5000); }
 };
 
 sheetHooks.mount = (ctx, { bottom }) => {
@@ -86,6 +94,13 @@ sheetHooks.mount = (ctx, { bottom }) => {
   window.addEventListener('wheel', onScroll, { passive: true });
   const onKey = e => {
     if (/^(Arrow(Up|Down)|Page(Up|Down)|Home|End)$/.test(e.key)) onScroll();
+    const editorFocused = !document.querySelector('.panel') && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '') && !e.target?.isContentEditable;
+    if (editorFocused && (e.ctrlKey || e.metaKey) && !e.altKey && ['z', 'y'].includes(e.key.toLowerCase())) {
+      e.preventDefault();
+      if (e.key.toLowerCase() === 'y' || e.shiftKey) ed.redo();
+      else ed.undo();
+      return;
+    }
     // 電腦：空白鍵播放／暫停（打字中或開著面板時不攔）
     if (e.key === ' ' && !e.metaKey && !e.ctrlKey && !e.altKey && !document.querySelector('.panel')
       && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '') && !e.target?.isContentEditable) {
@@ -121,17 +136,29 @@ sheetHooks.mount = (ctx, { bottom }) => {
 
   const playBtn = h('button', { class: 'play-btn', 'aria-label': '播放', onclick: () => { ctx.synthUnlock(); player && (player.paused ? player.play() : player.pause()); } }, '▶');
   const time = h('span', { class: 'time' }, '0:00');
+  const durationText = h('span', { class: 'desktop-duration' }, ' / 0:00');
+  const timeline = h('input', { class: 'desktop-timeline', type: 'range', min: 0, max: 0, value: 0, step: 0.05, disabled: true,
+    'aria-label': '播放位置', oninput: e => {
+      if (!player) return;
+      const t = Number(e.target.value);
+      // 保留 A-B 循環設定，跳轉限制在選定循環內。
+      player.seek(player.loop ? Math.min(player.loop[1] - .01, Math.max(player.loop[0], t)) : t);
+      syncPiano(true);
+    } });
+  const timeWrap = h('span', { class: 'playback-time' }, time, durationText);
   const abBtn = h('button', { class: 'chip-btn', onclick: () => toggleAB() }, 'A-B');
   const rateBtn = h('button', { class: 'chip-btn', onclick: () => cycleRate() }, '原速');
   const backBtn = h('button', { class: 'chip-btn', 'aria-label': '回到開頭', onclick: () => player?.seek(state.loop ? barStartTime(state.loop[0]) : 0) }, '⏮');
   const hint = h('div', { class: 'hint-bar hidden' });
-  bottom.append(hint, h('div', { class: 'player' }, backBtn, playBtn, time, abBtn, rateBtn));
+  bottom.append(hint, h('div', { class: 'player' }, backBtn, playBtn, timeWrap, timeline, abBtn, rateBtn));
 
   store.getAudio(ed.project.id).then(blob => {
     if (!blob) { toast('找不到原始音檔，無法播放'); return; }
     player = new Player(blob);
     ctx.player = player;
     player.on(update);
+    player.audio.addEventListener('loadedmetadata', update);
+    player.audio.addEventListener('durationchange', update);
     update();
   });
 
@@ -148,11 +175,23 @@ sheetHooks.mount = (ctx, { bottom }) => {
     abBtn.textContent = state.loop ? `循環 ${state.loop[0] + 1}–${state.loop[1] + 1} ✕` : state.abStep ? '取消' : 'A-B';
     hint.classList.toggle('hidden', !state.abStep);
     hint.textContent = state.abStep === 1 ? '點選循環的「起點」小節' : '點選循環的「終點」小節';
-    if (!player.paused) startFollow(); else time.textContent = fmtTime(player.currentTime);
+    updateTimeline(player.currentTime);
+    if (!player.paused) startFollow();
     syncPiano();
   }
 
   let lastTimeText = '';
+  function updateTimeline(t) {
+    const ts = fmtTime(t);
+    if (ts !== lastTimeText) { time.textContent = ts; lastTimeText = ts; }
+    const d = player?.duration;
+    if (Number.isFinite(d) && d > 0) {
+      timeline.disabled = false;
+      if (+timeline.max !== d) { timeline.max = d; durationText.textContent = ' / ' + fmtTime(d); }
+      timeline.value = Math.min(d, Math.max(0, t));
+      timeline.setAttribute('aria-valuetext', ts + ' / ' + fmtTime(d));
+    }
+  }
   // 播放時譜面跟著捲：只在目前小節快要被上方列／播放列擋住時才捲，
   // 捲到上方列下面約三分之一的位置（不是正中間），讓接下來幾行都看得到
   function followBar(el) {
@@ -177,8 +216,7 @@ sheetHooks.mount = (ctx, { bottom }) => {
       if (!player || player.paused) return;
       const t = player.currentTime;
       // 時間文字有變才更新，避免每一格畫面都重排
-      const ts = fmtTime(t);
-      if (ts !== lastTimeText) { time.textContent = ts; lastTimeText = ts; }
+      updateTimeline(t);
       const beat = ed.beatAtTime(t);
       const bars = ed.doc.bars;
       let bar = -1;

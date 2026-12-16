@@ -87,3 +87,21 @@ node tests/bench.mjs              # 擬真合成曲（鼓、人聲、殘響）�
 node license/worker.test.mjs      # 授權 Worker
 node license/mtk-license.test.mjs # 前端授權模組 + Worker 整合
 ```
+
+## 樂器辨識（單獨音軌）
+
+開啟作品後，選「更多 → 樂器辨識」，依鋼琴、鼓、吉他、貝斯選擇模式。分析只在本機進行，結果可逐個定位到原音，並可下載保留原始秒數的 MIDI。這個工具不會改寫作品裡已編輯的人聲旋律、和弦或歌詞。請用單樂器錄音或已分離的音軌；不會從混音判定每個音屬於哪件樂器。鼓組分類是大鼓、小鼓、通鼓、鈸／踩鈸的估計，不是旋律音高。
+
+## 桌面編輯器與檔案匯出
+
+寬版編輯器的右側提供常用編輯工具、段落導覽，底部提供可拖曳的播放進度；空白鍵播放／暫停，Ctrl/Cmd-Z 復原，Ctrl/Cmd-Shift-Z 或 Ctrl/Cmd-Y 重做。上方的 MusicXML、PDF 按鈕會依目前譜面輸出：在鋼琴譜視圖匯出大譜表，其餘視圖匯出旋律與和弦。PDF 使用獨立 A4 版面，從瀏覽器列印視窗選擇「另存為 PDF」。手機仍可從更多選單匯出。
+
+## 準確度測試與研究
+
+- [辨識演算法與文獻稽核](docs/detection-audit.md)
+- [樂器辨識驗證](docs/instrument-accuracy.md)
+- `node tests/detection-regression.mjs`（慢速拍點、無可靠速度、鼓點不產生假和弦）
+- `node tests/instruments.mjs`（鋼琴、鼓、吉他、貝斯的起音與音高基線）
+- `node tests/accuracy.mjs --vocals`（依絕對時間評分節拍、第一拍、和弦及旋律；需較長時間）
+
+合成資料不等於真實歌曲的準確度；請依相同標註與固定測試集比較版本。

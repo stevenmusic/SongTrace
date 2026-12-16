@@ -31,10 +31,13 @@ export async function renderSheet(project, packedFeatures) {
   // ---------- 上方列 ----------
   const undoBtn = h('button', { class: 'icon-btn', 'aria-label': '復原', onclick: () => ed.undo() }, '↶', h('span', { class: 'lbl' }, '復原'));
   const redoBtn = h('button', { class: 'icon-btn', 'aria-label': '重做', onclick: () => ed.redo() }, '↷');
+  const xmlBtn = h('button', { class: 'btn export-action', type: 'button', title: '匯出目前譜面 MusicXML', onclick: () => sheetHooks.exportMusicXML?.(ctx) }, 'MusicXML');
+  const pdfBtn = h('button', { class: 'btn export-action primary', type: 'button', title: '匯出目前譜面 PDF', onclick: () => sheetHooks.exportPDF?.(ctx) }, 'PDF');
   const topbar = h('div', { class: 'topbar' },
     h('button', { class: 'icon-btn', 'aria-label': '返回', onclick: async () => { await flush(); nav.home(); } }, '‹'),
     h('h1', null, project.name),
     undoBtn, redoBtn,
+    h('div', { class: 'desktop-exports no-print' }, xmlBtn, pdfBtn),
     h('button', { class: 'icon-btn', 'aria-label': '更多', onclick: () => openMenu() }, '⋯'),
   );
 
@@ -57,7 +60,8 @@ export async function renderSheet(project, packedFeatures) {
   // 滑到最右邊就拿掉淡出提示
   const edgeCheck = () => toolbar.classList.toggle('at-end', toolbar.scrollLeft + toolbar.clientWidth >= toolbar.scrollWidth - 4);
   toolbar.addEventListener('scroll', edgeCheck, { passive: true });
-  new ResizeObserver(edgeCheck).observe(toolbar); // 換方向、視窗大小改變時重算（畫面拿掉後跟著回收）
+  const toolbarRO = typeof ResizeObserver === 'function' ? new ResizeObserver(edgeCheck) : null;
+  toolbarRO?.observe(toolbar);
 
   const head = h('div', { class: 'song-head' });
   const sheetWrap = h('div', { class: 'sheet-main' });
@@ -67,8 +71,9 @@ export async function renderSheet(project, packedFeatures) {
   const layout = h('div', { class: 'sheet-layout' }, side, sheetWrap);
   const banner = h('div');
   const content = h('div', { class: 'content' }, banner, head, layout);
-  const bottom = h('div');
-  const el = h('div', { class: 'screen' }, topbar, toolbar, content, bottom);
+  const bottom = h('div', { class: 'editor-bottom' });
+  const el = h('div', { class: 'screen editor-screen' }, topbar, toolbar, content, bottom);
+  ctx.root = el;
   let barEls = new Map();
 
   function renderToolbar() {
@@ -85,17 +90,19 @@ export async function renderSheet(project, packedFeatures) {
     );
     const t = ed.doc.transpose || 0;
     transLabel.textContent = keyLabel(ed.doc.key) + (t ? ` (${t > 0 ? '+' : ''}${t})` : '');
+    xmlBtn.title = view === 'piano' ? '匯出目前程度的鋼琴譜 MusicXML' : '匯出旋律與和弦 MusicXML';
+    pdfBtn.title = '將目前顯示的譜面儲存成 PDF';
     undoBtn.disabled = !ed.canUndo;
     redoBtn.disabled = !ed.canRedo;
   }
 
   function renderHead() {
     const d = ed.doc;
-    head.replaceChildren(
+    head.replaceChildren(...[
       h('h2', { class: 'print-only' }, project.name),
       h('div', { class: 'info' },
         h('span', null, '調：', h('button', { onclick: () => sheetHooks.openKeyPicker?.(ctx) }, keyLabelZh(d.key))),
-        h('span', null, h('button', { 'aria-label': '調整速度', onclick: () => openTempo() }, `♩ = ${Math.round(d.bpm)}`)),
+        h('span', null, h('button', { 'aria-label': '調整速度', onclick: () => openTempo() }, d.tempo?.reliable === false ? '速度待確認' : `♩ = ${Math.round(d.bpm)}`), d.tempo?.reliable === false ? h('small', { class: 'muted' }, '（暫用格線）') : null),
         h('span', null, `${d.beatsPerBar}/4 拍`),
         entitlement.paid && d.melody.some(n => !n.i) ? h('button', { class: 'no-print',
           onclick: () => sheetHooks.openLyrics?.(ctx) }, d.lyrics ? '編輯歌詞' : '自動配詞') : null,
@@ -112,7 +119,7 @@ export async function renderSheet(project, packedFeatures) {
         h('span', null, state.mode === 'edit'
           ? (currentView() === 'chords' ? '點小節可以修改和弦' : currentView() === 'jianpu' ? '點音符改旋律與歌詞，點上方和弦改和弦' : currentView() === 'piano' ? '鋼琴譜依和弦與旋律自動編寫；改和弦或旋律後會跟著更新' : '五線譜只供檢視；修改請切到簡譜或和弦')
           : (currentView() === 'chords' ? '點小節從那裡播放' : '點音符從那裡播放'))),
-    );
+    ].filter(Boolean));
     const src = d.melodySource;
     banner.replaceChildren(...[src?.mix && d.melody?.length && h('div', { class: 'banner no-print' },
       h('div', { class: 'grow' }, `這次的旋律不是從人聲抓的：人聲分離失敗（${src.step}：${src.message}）。旋律改從完整混音抓，會混進伴奏的音。`,
@@ -147,9 +154,10 @@ export async function renderSheet(project, packedFeatures) {
     renderHead();
     const view = currentView();
     const summary = entitlement.paid && view !== 'piano' ? summaryBlock(ed) : null;
-    const useSide = !!summary && wideMQ.matches;
+    const useSide = wideMQ.matches;
     layout.classList.toggle('has-side', useSide);
-    const width = sheetWrap.clientWidth
+    const innerWidth = sheetWrap.clientWidth - (useSide ? 32 : 0);
+    const width = (innerWidth > 0 ? innerWidth : 0)
       || (content.clientWidth ? content.clientWidth - 32 : Math.min(window.innerWidth, wideMQ.matches ? 1440 : 980) - 32) - (useSide ? 316 : 0);
     const opts = {
       width,
@@ -179,8 +187,40 @@ export async function renderSheet(project, packedFeatures) {
     barEls = r.barEls;
     ctx.barEls = barEls;
     sheetWrap.replaceChildren(...[useSide ? null : summary, r.el].filter(Boolean));
-    side.replaceChildren(...[useSide ? summary : null].filter(Boolean));
+    // 寬版固定保留工具區；關掉和弦圖也不會失去段落導覽或捷徑。
+    side.replaceChildren(...[useSide ? renderDesktopTools(view) : null, useSide ? summary : null].filter(Boolean));
     if (state.playingBar != null) barEls.get(state.playingBar)?.classList.add('playing');
+  }
+  function renderDesktopTools(view) {
+    const tools = [
+      ['調整第一拍與小節線', () => sheetHooks.openAlign?.(ctx)],
+      ['調整速度', openTempo],
+      ['和弦圖與移調夾', () => { if (entitlement.paid) openDiagrams(ctx); else sheetHooks.openPaywall?.(); }],
+      ['樂器辨識', () => sheetHooks.openInstrumentAnalysis?.(ctx)],
+      ['自動配詞／編輯歌詞', () => sheetHooks.openLyrics?.(ctx)],
+      ['設定', () => openSettings({ extra: sheetHooks.settingsExtra })],
+    ];
+    const sectionRows = ed.doc.sections.filter(sec => {
+      for (let b = sec.startBar; b < sec.endBar; b++) if (barEls.has(b)) return true;
+      return false;
+    }).map(sec => {
+      let first;
+      for (let b = sec.startBar; b < sec.endBar && !first; b++) first = barEls.get(b);
+      return h('button', { class: 'editor-section-link', type: 'button', onclick: () => {
+        if (!first) return;
+        const y = first.getBoundingClientRect().top + window.scrollY - topbar.offsetHeight - toolbar.offsetHeight - 18;
+        window.scrollTo({ top: Math.max(0, y), behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+      } }, h('span', { class: 'section-name' }, sec.label), h('span', { class: 'section-range' }, (sec.startBar + 1) + '–' + sec.endBar));
+    });
+    return h('div', { class: 'desktop-tools no-print' },
+      h('div', { class: 'desk-heading' }, '編輯工具'),
+      h('div', { class: 'editor-tool-grid' }, tools.filter(([label]) => label !== '樂器辨識' || sheetHooks.openInstrumentAnalysis)
+        .map(([label, action]) => h('button', { type: 'button', class: 'editor-tool', onclick: action }, label))),
+      sectionRows.length ? h('div', { class: 'desktop-outline' },
+        h('div', { class: 'desk-heading' }, '段落導覽'),
+        h('div', { class: 'section-links' }, sectionRows)) : null,
+      h('p', { class: 'desktop-hint' }, view === 'staff' || view === 'piano' ? '切換到簡譜或和弦譜即可編輯音符或和弦。' : '點選譜面直接編輯；空白鍵播放或暫停。'),
+    );
   }
   ctx.render = render;
   ctx.renderToolbar = renderToolbar;
@@ -190,7 +230,9 @@ export async function renderSheet(project, packedFeatures) {
   function openTempo() {
     const bpm = Math.round(ed.doc.bpm);
     openPanel(close => h('div', null,
-      h('h3', null, `速度：♩ = ${bpm}`),
+      h('h3', null, ed.doc.tempo?.reliable === false ? `速度待確認（暫用 ♩ = ${bpm}）` : `速度：♩ = ${bpm}`),
+      ed.doc.tempo?.reliable === false ? h('p', { class: 'muted' }, '未找到可靠的週期性拍點，目前的小節線為暫用格線。請跟原曲核對後調整。') : null,
+      ed.doc.tempo?.alternatives?.length ? h('p', { class: 'muted' }, '可能的半速／倍速：' + ed.doc.tempo.alternatives.map(n => Math.round(n) + ' BPM').join('、') + '。請以實際拍感確認。') : null,
       h('p', { class: 'muted' }, '跟著歌打拍子：如果你一拍時 App 算了兩拍，請按「減半」。慢歌常被算成兩倍（例如晴天應該是 70 左右，不是 140）。'),
       h('div', { class: 'row' },
         h('button', { class: 'btn primary', onclick: () => { close(); ed.changeBeatGrid('half'); toast(`速度改為 ${Math.round(ed.doc.bpm)}，和弦已重新辨識`); } }, `太快了：減半（${Math.round(bpm / 2)}）`),
@@ -208,6 +250,7 @@ export async function renderSheet(project, packedFeatures) {
         if (!entitlement.paid) { toast('和弦圖是付費功能'); sheetHooks.openPaywall?.(); return; }
         openDiagrams(ctx);
       }],
+      sheetHooks.openInstrumentAnalysis ? ['🎧', '樂器辨識', () => sheetHooks.openInstrumentAnalysis(ctx)] : null,
       ['🎤', '自動配詞／編輯歌詞', () => sheetHooks.openLyrics?.(ctx)],
       entitlement.paid ? ['🎵', '重新辨識旋律', async () => {
         if (await confirmDialog('重新辨識旋律？目前的旋律修改會被取代（和弦不受影響，之後可以按「復原」找回）。', { ok: '重新辨識' })) sheetHooks.redoMelody?.(ctx);
@@ -281,6 +324,7 @@ export async function renderSheet(project, packedFeatures) {
       window.removeEventListener('resize', onResize);
       wideMQ.removeEventListener?.('change', onWide);
       topRO?.disconnect();
+      toolbarRO?.disconnect();
       document.removeEventListener('visibilitychange', onHide);
       extra.destroy && extra.destroy();
     },
