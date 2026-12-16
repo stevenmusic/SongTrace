@@ -97,7 +97,9 @@ export function refineVocals(feat, beats, bars, notes, scaleAt) {
     result.push(...articulate(line, onsets, start, end));
   }
   if (feat.mixSalience) supportQuietNotes(feat, beats, bars, result);
-  return recoverEdges(feat, beats, result, onsets);
+  const filled = recoverEdges(feat, beats, result, onsets);
+  reviewPulses(feat, beats, bars, filled, onsets);
+  return filled;
 }
 function alignPulses(feat, beats, start, end, line, onsets, center, scale) {
   const built = [];
@@ -256,4 +258,96 @@ function recoverEdges(feat, beats, notes, onsets) {
     out.push(n);
   }
   return out;
+}
+
+// 慢歌中一個字可能在八分音符後半就滑向下一音。用相似小節
+// 提供候選，但必須有本地音高支持；不直接複製整句或覆寫反拍。
+function reviewPulses(feat, beats, bars, notes, onsets) {
+  const frame = k => Math.round(tickTime(beats, k) * feat.onsetRate);
+  const track = (a, b) => Array.from(feat.pitchTrack.pitch.subarray(frame(a), frame(b)))
+    .filter(Boolean).map(p => p - feat.tuning);
+  const near = (ps, p) => ps.filter(x => Math.abs(x - p) <= 0.75).length;
+  const grid = [];
+  for (const n of notes) for (let k = n.s; k < n.s + n.d; k++) grid[k] = n;
+  const original = grid.map(n => n.p);
+  for (let i = 0; i + 1 < bars.length; i++) {
+    const start = bars[i] * 4, end = bars[i + 1] * 4, len = end - start;
+    if (tickTime(beats, start + 2) - tickTime(beats, start) < 0.32) continue;
+    const line = grid.slice(start, end);
+    if (line.some(n => n.i) || new Set(line.filter(Boolean)).size < 3) continue;
+    let offset = null, best = -Infinity;
+    for (let j = 0; j + 1 < bars.length; j++) {
+      if (j === i || 4 * (bars[j + 1] - bars[j]) !== len) continue;
+      const delta = bars[j] * 4 - start;
+      const same = line.filter((n, t) => n && !grid[start + delta + t]?.i &&
+        original[start + t] === original[start + delta + t]);
+      // 優先採用鄰近且沒有太多切分的相似樂句。
+      const split = line.filter((_, t) => t % 2 === 0 &&
+        original[start + delta + t] !== original[start + delta + t + 1]);
+      const score = same.length - 2 * Math.log2(Math.abs(j - i)) - split.length;
+      if (same.length > len * 0.55 && score > best && new Set(same.map(n => original[n.s])).size >= 3) {
+        best = score;
+        offset = delta;
+      }
+    }
+    for (let k = start; k + 2 <= end; k += 2) {
+      const a = grid[k], b = grid[k + 1], next = grid[k + 2];
+      if (!a || b?.i || next?.i || onsets.get(k + 1) >= 12) continue;
+      const ps = track(k, k + 2);
+      const other = offset == null ? null : original[k + offset];
+      const ref = other && other === original[k + offset + 1] ? other : null;
+      if (!b) {
+        if (a.s === k && a.d === 1 && ref === a.p && near(ps, ref) >= 4) a.d++;
+        continue;
+      }
+      // 跨拍長音回到原音之前，尾端可能已換字。半音需有完整的穩定尾音，
+      // 大跳則需確認已經離開原音，避免顫音造成碎音。
+      if (a === b && a.s < k && a.s + a.d === k + 2 && next?.s === k + 2 && next.p === a.p &&
+          ps.length >= 6 && a.s % 2 === 0) {
+        const tail = track(k + 1, k + 2);
+        const p = tail.length ? Math.round(tail.reduce((v, x) => v + x, 0) / tail.length) : a.p;
+        const step = tail.length >= 5 && Math.abs(p - a.p) === 1 && near(tail, p) === tail.length &&
+          near(tail, a.p) <= tail.length / 4 && near(ps, p) > ps.length * 0.55;
+        const peak = Math.round(ps.at(-1));
+        const jump = Math.abs(peak - a.p) >= 3 && near(ps, peak) >= 4 && near(ps, a.p) < ps.length / 3;
+        if (step || jump) {
+          a.d -= 2;
+          notes.splice(notes.indexOf(a) + 1, 0, { s: k, d: 2, p: step ? p : peak });
+          continue;
+        }
+      }
+      if (a === b && a.s === k && a.d === 2 && ref && ref !== a.p) {
+        if (ps.length >= 4 && near(ps, ref) > ps.length * 0.6 && near(ps, a.p) < ps.length * 0.8 &&
+            (next?.p === ref || grid[k - 1]?.p === ref)) a.p = ref;
+      }
+      // 伴奏暫時蓋住人聲時，用字頭諧波確認相同樂句的弱起音。
+      if (a === b && a.s === k && a.d === 2 && ref && ref !== a.p && !ps.length) {
+        const strength = p => {
+          if (p < LOW || p > HIGH) return 0;
+          let sum = 0;
+          for (let t = frame(k); t < frame(k + 1); t++) sum += feat.partials[t * WIDTH + (p - LOW) * STEP] / 5;
+          return sum / Math.max(1, frame(k + 1) - frame(k));
+        };
+        if (strength(ref) > 9 && strength(ref) > strength(a.p) * 0.9) a.p = ref;
+      }
+      if (a !== b && a.s < k && b.d === 1 && ref && ref !== a.p && next?.s === k + 2) {
+        const head = track(k, k + 1);
+        if (head.length >= 4 && near(head, ref) >= head.length / 2 && near(head, a.p) === 0) {
+          a.d--;
+          b.s = k;
+          b.d = 2;
+          b.p = ref;
+        }
+      }
+      // 同音夾住的短暫失聲，需有重複樂句、前後實音及弱音軌跡佐證。
+      if (a === b && a.s === k && a.d === 2 && ref && Math.abs(a.p - ref) === 1 &&
+          k >= start + 3 && !grid[k - 2] && grid[k - 1]?.d === 1 && grid[k - 3]?.p === ref &&
+          original[k - 2 + offset] === ref && near(track(k - 1, k + 2), ref) >= 6) {
+        const prev = grid[k - 1];
+        prev.s--;
+        prev.d++;
+        prev.p = a.p = ref;
+      }
+    }
+  }
 }

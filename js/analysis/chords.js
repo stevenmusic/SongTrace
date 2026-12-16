@@ -376,6 +376,7 @@ export { N_STATE };
 // 原混音只用來佐證可能被人聲遮罩一起扣掉的伴奏音。
 export function refineQualities(events, bf, raw = bf) {
   const repeated = new Map();
+  const altered = new Map();
   for (let i = 0; i < events.length; i++) {
     const c = events[i];
     if (c.edited || c.root == null) continue;
@@ -447,6 +448,23 @@ export function refineQualities(events, bf, raw = bf) {
       }
     } else if (c.q === '7' && tone(1) >= 0.55 && tone(1) > tone(2) + 0.2) {
       c.ext = ['b9'];
+    } else if (c.q === '7' && !c.ext?.length && c.bass == null && len >= 3 &&
+        events[i + 1]?.root === (c.root + 5) % 12 && ['min', 'm7'].includes(events[i + 1].q) &&
+        tone(4) >= 0.4 && tone(10) >= 0.4) {
+      // 小調屬七的弱降九音：原混音與去旋律後的頻譜須在同一拍交會。
+      // 另外要求其他拍也有殘留，排除孤立經過音和明顯的自然九音。
+      const pc = (c.root + 1) % 12;
+      const levels = bf.slice(c.b, end).map(x => x.treble[pc]);
+      const natural = bf.slice(c.b, end).reduce((sum, x) => sum + x.treble[(pc + 1) % 12], 0) / len;
+      const sustained = levels.filter(x => x >= 0.12).length >= 2 && natural < 0.35;
+      for (let j = 0; sustained && j < len; j++) {
+        const b = c.b + j;
+        if (levels[j] < 0.15 || raw[b].treble[pc] < 0.35 ||
+            levels[j] + 0.03 < bf[b].treble[(pc + 1) % 12]) continue;
+        const key = [c.root, len, j].join('/');
+        if (!altered.has(key)) altered.set(key, []);
+        altered.get(key).push(c);
+      }
     }
     if (c.q !== before) {
       const alts = [{ root: c.root, q: before }, ...(c.alts || [])];
@@ -455,6 +473,16 @@ export function refineQualities(events, bf, raw = bf) {
     // 原有分數只代表根音與大小調，不能當成延伸音和轉位的信心。
     const cap = uncertain ? 0.45 : c.q !== before || c.ext ? 0.7 : c.bass != null ? 0.85 : 0.95;
     c.conf = Math.min(c.conf ?? 1, cap);
+  }
+  // 同根音、同長度且相同拍位重現才標示，保留普通屬七供切換。
+  for (const group of altered.values()) {
+    if (group.length < 2) continue;
+    for (const c of group) {
+      if (c.ext?.length) continue;
+      c.ext = ['b9'];
+      c.conf = Math.min(c.conf ?? 1, 0.45);
+      c.alts = [{ root: c.root, q: '7' }, ...(c.alts || [])].slice(0, 4);
+    }
   }
   // 多次聽到持續九音後，其他上下文仍須有更強的本地證據才可沿用。
   const supported = new Set(), regularGroups = new Set();

@@ -42,6 +42,69 @@ function attacks(pitches) {
 }
 
 export const unitTests = [
+  ['人聲：重複樂句僅在字頭有當地音高時還原被滑音掩蓋的音', () => {
+    const run = voiced => {
+      const pitch = new Float32Array(800);
+      if (voiced) pitch.fill(65, 80, 100);
+      const feat = { onsetRate: 100, tuning: 0, syllables: [], syllableDip: [],
+        salience: new Float32Array(800 * N_BINS), partials: new Uint8Array(800 * N_BINS), pitchTrack: { pitch } };
+      const notes = [[0, 2, 61], [2, 3, 69], [5, 1, 60], [6, 4, 60], [10, 6, 62],
+        [16, 2, 61], [18, 2, 69], [20, 2, 65], [22, 4, 60], [26, 6, 62]]
+        .map(([s, d, p]) => ({ s, d, p }));
+      return refineVocals(feat, Array.from({ length: 9 }, (_, i) => i * 0.8), [0, 4, 8], notes, () => new Set());
+    };
+    eq(run(false)[2].s, 5);
+    const line = run(true);
+    eq(line[1].d, 2);
+    eq(line[2].p, 65);
+    eq(line[2].s, 4);
+    eq(line[2].d, 2);
+  }],
+  ['屬七降九：弱延伸音需同拍重現並解決至小和弦', () => {
+    for (const root of [0, 6, 10]) {
+      const run = ({ shift = 0, floor = 0.14, ninth = 0.2, target = 'min', edited = false } = {}) => {
+        const events = [0, 8].flatMap(b => [
+          { ...C(root, '7'), b, edited: b > 0 && edited },
+          { ...C((root + 5) % 12, target), b: b + 4 },
+        ]);
+        const features = raw => Array.from({ length: 16 }, (_, i) => {
+          const treble = new Float32Array(12);
+          for (const iv of [0, 4, 7, 10]) treble[(root + iv) % 12] = 0.8;
+          treble[(root + 1) % 12] = i % 8 === (i >= 8 ? 1 + shift : 1) ? (raw ? 0.42 : 0.22) : floor;
+          treble[(root + 2) % 12] = ninth;
+          return { treble };
+        });
+        refineQualities(events, features(false), features(true));
+        return events;
+      };
+      const chords = run();
+      for (const c of [chords[0], chords[2]]) {
+        eq(c.ext?.join(), 'b9');
+        eq(c.conf < 0.5, true);
+        eq(c.alts[0].q, '7');
+      }
+      for (const options of [{ shift: 1 }, { floor: 0 }, { ninth: 0.65 }, { target: 'maj' }, { edited: true }]) {
+        eq(run(options).some(c => c.ext?.length), false);
+      }
+    }
+  }],
+  ['人聲：長音末端換音需有穩定軌跡，保留原音長總和', () => {
+    for (const p of [52, 66]) {
+      const run = length => {
+        const pitch = new Float32Array(400).fill(p);
+        pitch.fill(p + 1, 80 - length, 80);
+        const feat = { onsetRate: 100, tuning: 0, syllables: [], syllableDip: [],
+          salience: new Float32Array(400 * N_BINS), partials: new Uint8Array(400 * N_BINS), pitchTrack: { pitch } };
+        const notes = [{ s: 0, d: 4, p }, { s: 4, d: 2, p }, { s: 6, d: 10, p }];
+        return refineVocals(feat, [0, 0.8, 1.6, 2.4, 3.2], [0, 4], notes, () => new Set());
+      };
+      const line = run(30);
+      eq(line.map(n => n.d).join(), '2,2,2,10');
+      eq(line[1].p, p + 1);
+      eq(line[1].s, 2);
+      eq(run(3).length, 3);
+    }
+  }],
   ['和弦：跨調檢查掛四解決，缺七音或已編輯時保留原名', () => {
     for (const tonic of [0, 2, 8]) {
       const dom = (tonic + 7) % 12;
