@@ -1,8 +1,9 @@
 // 旋律編輯面板：點簡譜上的音符後出現。改音高（1–7、升降、八度）、長度、歌詞，或刪除／新增。
 import { h, openPanel, toast } from './dom.js';
 import { getSettings } from '../settings.js';
-import { romanKey } from '../theory/chord.js';
-import { spellPc, keyTonicPc, mod12 } from '../theory/notes.js';
+import { lyricLines } from '../model/lyrics.js';
+import { spellMelody, romanKey } from '../theory/chord.js';
+import { parseName, spellPc, keyTonicPc, mod12 } from '../theory/notes.js';
 import { jianpuNote, chooseTonicMidi } from './jianpu.js';
 import { tickTime } from '../analysis/melody.js';
 
@@ -10,7 +11,10 @@ const MAJOR = [0, 2, 4, 5, 7, 9, 11];
 const LENGTHS = [[1, '¼ 拍', '16 分'], [2, '½ 拍', '8 分'], [3, '¾ 拍', '附點 8 分'], [4, '1 拍', '4 分'], [6, '1½ 拍', '附點 4 分'], [8, '2 拍', '2 分'], [12, '3 拍', '附點 2 分'], [16, '4 拍', '全音符']];
 let seq = 0;
 
-const nameOf = (p, key) => spellPc(mod12(p), key) + (Math.floor(p / 12) - 1);
+function nameOf(p, key, chord) {
+  const name = spellMelody(p, key, chord);
+  return name + (Math.floor((p - parseName(name).alter) / 12) - 1);
+}
 
 /** 開啟編輯面板。target：{ s, len }（音符或休止符的位置） */
 export function openNoteEditor(ctx, target) {
@@ -57,7 +61,7 @@ export function openNoteEditor(ctx, target) {
     const idx = n ? list.indexOf(n) : -1;
     // 附近的音（決定新音符的八度）
     const near = n ? n.p : (list.filter(x => x.s < cur).pop() || list.find(x => x.s > cur) || { p: tonic }).p;
-    const jp = n ? jianpuNote(n.p, ref, tonic) : null;
+    const jp = n ? jianpuNote(n.p, ref, tonic, ed.chordAt(beat)) : null;
     mark(cur);
 
     const apply = patch => {
@@ -102,7 +106,7 @@ export function openNoteEditor(ctx, target) {
         h('button', { class: 'note-preview', onclick: () => n && preview(cur, n.d) },
           n ? h('span', { class: 'big-digit' }, jp.acc, jp.digit, octLabel ? h('small', null, ' ' + octLabel) : null) : h('span', { class: 'big-digit muted' }, '0'),
           h('span', { class: 'muted small' }, n
-            ? `${nameOf(n.p, key)} · ${LENGTHS.find(x => x[0] === n.d)?.[2] || n.d / 4 + ' 拍'} · 點一下試聽`
+            ? `${nameOf(n.p, key, ed.chordAt(beat))} · ${LENGTHS.find(x => x[0] === n.d)?.[2] || n.d / 4 + ' 拍'} · 點一下試聽`
             : '休止符：點數字加一個音')),
         h('button', { class: 'btn', 'aria-label': '下一個音', onclick: () => go(1) }, '›')),
       h('div', { class: 'grid', style: { '--n': 7 } }, digitBtns),
@@ -133,7 +137,7 @@ export function openLyricsPanel(ctx) {
   area.value = ed.doc.lyrics || '';
   openPanel(close => h('div', null,
     h('h3', null, '貼上歌詞'),
-    h('p', { class: 'muted small' }, '請保留原本的分行：每一行歌詞會對到一句旋律（休止後開始的那一段）。一個字唱好幾個音（拖腔）時只放在第一個音；前奏、間奏的樂器旋律不放字；[副歌]、作詞作曲這類的行會略過。程式不會聽字，只決定每個字放在哪個音上，放錯的地方在簡譜上點音符修正。'),
+    h('p', { class: 'muted small' }, '請保留原本的分行：每一行歌詞會對到一句旋律（休止後開始的那一段）。一個字唱好幾個音（拖腔）時只放在第一個音；前奏、間奏的樂器旋律不放字；[副歌]、作詞作曲這類的行會略過。字多於音符時會依換字訊號或時值拆分長音，最短為十六分音符。分配字數只計算已放上音符的字，請對照原唱檢查音高和拍位。'),
     area,
     h('div', { class: 'row end' },
       h('button', { class: 'btn', onclick: close }, '取消'),
@@ -141,7 +145,9 @@ export function openLyricsPanel(ctx) {
         if (!ed.doc.melody.length) { toast('這首歌還沒有旋律，無法放歌詞'); return; }
         ed.setLyrics(area.value);
         close();
-        toast('歌詞已分配到音符上');
+        const total = lyricLines(area.value).flat().length;
+        const placed = ed.doc.melody.filter(n => !n.i && n.l).length;
+        toast('已分配 ' + placed + ' / ' + total + ' 字' + (placed < total ? '，尚有 ' + (total - placed) + ' 字缺少人聲音符' : '，請核對唱詞與節奏'));
       } }, '套用')),
   ));
 }

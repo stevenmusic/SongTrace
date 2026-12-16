@@ -1,11 +1,17 @@
 // 簡譜的樂理（純運算，不碰畫面；測試也會用到）
-import { degreeOf, keyTonicPc, mod12 } from './notes.js';
+import { spellMelody } from './chord.js';
+import { parseName, degreeOf, keyTonicPc, mod12 } from './notes.js';
 
 export const MAJOR = [0, 2, 4, 5, 7, 9, 11];
 
 /** 一個音在簡譜上的寫法：{ digit, acc, oct } */
-export function jianpuNote(p, ref, tonicMidi) {
-  const { degree, alter } = degreeOf(mod12(p), ref);
+export function jianpuNote(p, ref, tonicMidi, chord) {
+  let { degree, alter } = degreeOf(mod12(p), ref);
+  if (chord?.root != null) {
+    const letter = parseName(spellMelody(p, ref, chord)).letter;
+    degree = (letter - parseName(ref.tonic).letter + 7) % 7 + 1;
+    alter = mod12(p - tonicMidi - MAJOR[degree - 1] + 6) - 6;
+  }
   const base = p - alter - MAJOR[degree - 1];
   const oct = Math.round((base - tonicMidi) / 12);
   return { digit: String(degree), acc: alter < 0 ? 'b'.repeat(-alter) : '#'.repeat(alter), oct };

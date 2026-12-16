@@ -99,7 +99,7 @@ export function refineVocals(feat, beats, bars, notes, scaleAt) {
   if (feat.mixSalience) supportQuietNotes(feat, beats, bars, result);
   const filled = recoverEdges(feat, beats, result, onsets);
   reviewPulses(feat, beats, bars, filled, onsets);
-  return filled;
+  return restoreSyllables(feat, beats, filled, onsets);
 }
 function alignPulses(feat, beats, start, end, line, onsets, center, scale) {
   const built = [];
@@ -350,4 +350,92 @@ function reviewPulses(feat, beats, bars, notes, onsets) {
       }
     }
   }
+}
+
+// 先保留音高與滑音的判斷，再以人聲起音找被合併的同音字。
+// 密集的十六分節奏可借相鄰拍的節奏，單獨的滑音不靠格線切割。
+function restoreSyllables(feat, beats, notes, onsets) {
+  const frame = k => Math.round(tickTime(beats, k) * feat.onsetRate);
+  const track = (k, end) => Array.from(feat.pitchTrack.pitch.subarray(frame(k), frame(end)))
+    .filter(Boolean).map(p => p - feat.tuning);
+  const dip = k => onsets.get(k) || 0;
+  const density = b => [0, 1, 2, 3].filter(i => dip(b * 4 + i) >= 4).length;
+  const fast = b => density(b) >= 2 &&
+    [-2, -1, 0].some(i => density(b + i) + density(b + i + 1) + density(b + i + 2) >= 8);
+  const at = new Map(notes.filter(n => !n.i).map(n => [n.s, n]));
+  const partial = (k, p) => {
+    if (p < LOW || p > HIGH) return 0;
+    let sum = 0;
+    for (let t = frame(k); t < frame(k + 1); t++) sum += feat.partials[t * WIDTH + (p - LOW) * STEP] / 5;
+    return sum / Math.max(1, frame(k + 1) - frame(k));
+  };
+  const out = [];
+  for (const n of notes) {
+    // 連字第一個較輕的字可能整格未達基音門檻。只在原有休止中補有泛音的一格。
+    const prev = out.at(-1), lead = n.s - 1;
+    if (!n.i && prev && !prev.i && prev.s + prev.d <= lead && lead % 4 === 0 &&
+        tickTime(beats, n.s) - tickTime(beats, lead) >= 0.14 &&
+        dip(n.s) >= 10 && dip(n.s + 1) >= 7 && dip(n.s + 2) >= 5 && partial(lead, n.p) >= 11) {
+      out.push({ s: lead, d: 1, p: n.p, y: 1 });
+    }
+    if (n.i || n.d < 2) { out.push(n); continue; }
+    const end = n.s + n.d;
+    const cuts = [], hints = [], turns = new Map();
+    for (let k = n.s + 1; k < end; k++) {
+      const beat = Math.floor(k / 4);
+      const seconds = tickTime(beats, k + 1) - tickTime(beats, k);
+      if (seconds < 0.1) continue;
+      if (dip(k) >= 4) hints.push(k);
+      const ps = track(k, k + 1);
+      const stable = ps.length >= 3 && ps.filter(p => Math.abs(p - n.p) <= 1).length >= ps.length / 2;
+      const burst = fast(beat) && seconds >= 0.14;
+      const repeated = dip(k - 1) >= 5 && dip(k + 1) >= 5;
+      const inside = (k % 4 === 2 && (n.d >= 3 || dip(k) >= 4) && dip(k + 1) >= 5) ||
+        (k % 4 === 1 && n.s < k - 1 && dip(k + 1) >= 8 && density(beat - 1) >= 2 && n.d === 3);
+      const chain = dip(k) >= 6 && (k % 4 !== 0 || dip(k) >= 12) && (k % 4 !== 1 || dip(k) >= 8);
+      const pickup = k % 4 === 1 && dip(k) >= 15 && dip(k + 1) >= 5;
+      const pair = dip(k) >= 7 && repeated && dip(k - 2) >= 4 && k % 4 === 3;
+      // 氣音會使追蹤器暫時沒有基音。連續快字的缺口需有下一字及當下泛音佐證。
+      const next = at.get(k + 1);
+      const linked = inside && next && Math.abs(next.p - n.p) <= 2 && dip(k + 1) >= 12;
+      const tail = k % 4 === 3 && n.d === 2 && dip(k) >= 4 && dip(k + 1) >= 10 && dip(k - 1) < 4;
+      const downbeat = k % 4 === 0 && n.s % 2 === 1 && n.d >= 4 && dip(k - 1) >= 12 &&
+        (fast(beat - 1) || dip(k) >= 4);
+      const accent = k % 4 === 0 && n.s % 2 === 0 && k === n.s + 2 && end === k + 2 &&
+        !ps.length && partial(k, n.p) >= 12 && partial(k, n.p) > partial(k - 1, n.p) * 1.25;
+      // 短音先離開前音，再折返或級進。兩格的泛音強弱須交換，避免把顫音寫成快字。
+      const left = at.get(n.s - 2);
+      if (seconds >= 0.14 && n.d === 2 && n.s % 2 === 0 && next && left?.d === 2 &&
+          Math.abs(left.p - n.p) >= 1 && Math.abs(left.p - n.p) <= 2 &&
+          (next.p === n.p || next.p - left.p === left.p - n.p) &&
+          (dip(k) >= 4 || dip(k + 1) >= 10) && partial(k, left.p) >= 8 &&
+          partial(k, left.p) > partial(k, n.p) + 0.4 && partial(k - 1, n.p) > partial(k - 1, left.p) + 0.5) {
+        turns.set(k, left.p);
+        cuts.push(k);
+      } else if (accent || (downbeat || tail) && stable) cuts.push(k);
+      else if ((burst || fast(beat - 1) && fast(beat + 1)) && linked && partial(k, next.p) >= 7) cuts.push(k);
+      else if (burst && (ps.length >= 3 || dip(k) >= 12) &&
+          (chain || inside || dip(k) >= 4 && repeated && k % 4 >= 2)) cuts.push(k);
+      else if ((pickup && (stable || partial(k, n.p) >= 6)) ||
+          (stable && (pair || (dip(k) >= 12 && n.d >= 4)))) cuts.push(k);
+    }
+    let start = n.s;
+    for (const stop of [...cuts, end]) {
+      const part = { ...n, s: start, d: stop - start };
+      if (start !== n.s) {
+        part.y = 1;
+        const ps = track(start, stop).sort((x, y) => x - y);
+        const p = Math.round(ps[Math.floor(ps.length / 2)]);
+        const next = at.get(stop);
+        if (ps.length < 3 && next && Math.abs(next.p - n.p) <= 2 && dip(stop) >= 12) part.p = next.p;
+        if (ps.length >= 3 && Math.abs(p - n.p) <= 3 && ps.filter(x => Math.abs(x - p) < 0.6).length >= ps.length * 0.6) part.p = p;
+      }
+      if (turns.has(start)) part.p = turns.get(start);
+      const weak = hints.filter(k => k > start && k < stop).sort((a, b) => dip(b) - dip(a));
+      if (weak.length) part.cuts = weak.map(k => k - start);
+      out.push(part);
+      start = stop;
+    }
+  }
+  return out;
 }

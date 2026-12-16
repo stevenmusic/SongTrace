@@ -1,7 +1,7 @@
 // 匯出 MusicXML 4.0（partwise）。和弦用 <harmony>，旋律（含歌詞）用 <note>，沒有旋律的地方放休止符。MuseScore 可直接開啟。
-import { QUALITIES, EXTENSIONS, chordParts, normExt, isNC } from '../theory/chord.js';
+import { spellMelody, QUALITIES, EXTENSIONS, chordParts, normExt, isNC } from '../theory/chord.js';
 import { exportBars } from '../model/project.js';
-import { parseName, keyFifths, spellPc, mod12 } from '../theory/notes.js';
+import { parseName, keyFifths } from '../theory/notes.js';
 
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const STEPS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
@@ -147,15 +147,15 @@ function restXML(d) {
 }
 
 /** MIDI 音高 → <pitch>，依調號拼寫（Eb 調寫 Ab 不寫 G#） */
-export function pitchXML(p, key) {
-  const name = spellPc(mod12(p), key);
+export function pitchXML(p, key, chord) {
+  const name = spellMelody(p, key, chord);
   const r = parseName(name);
   const octave = Math.floor((p - r.alter) / 12) - 1;
   return '<pitch><step>' + STEPS[r.letter] + '</step>' + (r.alter ? `<alter>${r.alter}</alter>` : '') + `<octave>${octave}</octave></pitch>`;
 }
 
-function noteXML(p, d, key, { tieStart, tieStop, lyric }) {
-  let x = '<note>' + pitchXML(p, key) + `<duration>${d}</duration>`;
+function noteXML(p, d, key, { tieStart, tieStop, lyric, chord }) {
+  let x = '<note>' + pitchXML(p, key, chord) + `<duration>${d}</duration>`;
   if (tieStop) x += '<tie type="stop"/>';
   if (tieStart) x += '<tie type="start"/>';
   x += '<voice>1</voice>' + typeXML(d);
@@ -185,7 +185,7 @@ function measureBody(ed, bar, key) {
     const s = Math.max(a, n.s), e = Math.min(b, n.s + n.d);
     if (s < t) continue; // 重疊的音（不應該發生）略過
     if (s > t) pushRest(t, s);
-    segs.push({ s, e, p: n.p, tieIn: n.s < a, tieOut: n.s + n.d > b, lyric: n.s >= a ? n.l : null });
+    segs.push({ s, e, p: n.p, beat: Math.floor(n.s / 4), tieIn: n.s < a, tieOut: n.s + n.d > b, lyric: n.s >= a ? n.l : null });
     t = e;
   }
   if (t < b) pushRest(t, b);
@@ -202,7 +202,8 @@ function measureBody(ed, bar, key) {
     const parts = splitTicks(seg.e - seg.s, seg.s - a, { bar: b - a, rest: seg.p == null });
     parts.forEach((d, i) => {
       if (seg.p == null) { lines.push(restXML(d)); return; }
-      lines.push(noteXML(seg.p, d, key, {
+      lines.push(noteXML(seg.p, d, ed.keyAtBeat(seg.beat), {
+        chord: ed.chordAt(seg.beat),
         tieStop: i > 0 || (i === 0 && seg.tieIn),
         tieStart: i < parts.length - 1 || (i === parts.length - 1 && seg.tieOut),
         lyric: i === 0 ? seg.lyric : null,

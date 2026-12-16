@@ -26,15 +26,13 @@ export const ALIGN = {
   skipTail: 0.05,      // 歌詞結束後的音（只貼了一部分歌詞時，從頭開始放）
   lineMid: 2,          // 一行的第一個字放在句子中間
   breakMid: 0.6,       // 句子開頭放了一行中間的字（歌詞一行唱成兩句，常見）
-  dropToken: 3,        // 有字沒有音（旋律少抓了音）
   splitTwo: 0.8,       // 一個長音放兩個字（同音高的兩個字被當成一個音，例如 n、m、l 開頭的字）
-  dropTail: 0.5,       // 歌詞比旋律長，最後多出來的字
   gap: 1,              // 前面空幾格以上算「休止後」
 };
 
 /**
- * melody：[{ s, d, p, i?, y? }]（已排序）。回傳和 melody 一樣長的陣列：每個音的字（[]、[字] 或 [字, 字]）。
- * 兩個字 = 這個音要從中間切開（見 applyLyrics）。
+ * melody：[{ s, d, p, i?, y? }]（已排序）。回傳和 melody 一樣長的陣列：每個音的字（空陣列或一至多字）。
+ * 多個字 = 將這個音細分到十六分音符（見 applyLyrics）。
  */
 export function alignLyrics(text, melody) {
   const lines = lyricLines(text);
@@ -42,7 +40,9 @@ export function alignLyrics(text, melody) {
   lines.forEach(l => l.forEach((t, k) => toks.push({ t, first: k === 0 })));
   const idx = [];
   melody.forEach((n, j) => { if (!n.i) idx.push(j); });
-  const N = idx.length, T = toks.length;
+  // 每一格最多容納一個字。優先保留完整詞序，不跳過中間的字。
+  const capacity = idx.reduce((sum, j) => sum + melody[j].d, 0);
+  const N = idx.length, T = Math.min(toks.length, capacity);
   const out = melody.map(() => []);
   if (!N || !T) return out;
   // 每個音：休止後？新字開頭？
@@ -58,8 +58,8 @@ export function alignLyrics(text, melody) {
     if (!tok.first && kind[k] === 'rest') return ALIGN.breakMid;
     return 0;
   };
-  // D[t][k]：前 t 個字放進前 k 個音的最小代價。動作：音 k 放字 t／音 k 不放字／字 t 沒有音
-  const W = N + 1, D = new Float64Array((T + 1) * W).fill(Infinity), B = new Uint8Array((T + 1) * W);
+  // D[t][k]：前 t 個字放進前 k 個音的最小代價。動作：音 k 可放零個或多個相鄰的字，B 記錄字數
+  const W = N + 1, D = new Float64Array((T + 1) * W).fill(Infinity), B = new Uint32Array((T + 1) * W);
   D[0] = 0;
   for (let t = 0; t <= T; t++) {
     for (let k = 0; k <= N; k++) {
@@ -68,45 +68,60 @@ export function alignLyrics(text, melody) {
       if (k < N) {
         // 這個音不放字：還沒開始唱或已經唱完（邊緣）比較便宜
         const c = here + (t === T ? ALIGN.skipTail : skipCost(k));
-        if (c < D[t * W + k + 1]) { D[t * W + k + 1] = c; B[t * W + k + 1] = 1; }
+        if (c < D[t * W + k + 1]) { D[t * W + k + 1] = c; B[t * W + k + 1] = 0; }
       }
-      if (t < T && k < N) {
-        const c = here + placeCost(t, k);
-        if (c < D[(t + 1) * W + k + 1]) { D[(t + 1) * W + k + 1] = c; B[(t + 1) * W + k + 1] = 2; }
-      }
-      if (t + 1 < T && k < N && melody[idx[k]].d >= 2 && !toks[t + 1].first) {
-        const c = here + placeCost(t, k) + ALIGN.splitTwo;
-        if (c < D[(t + 2) * W + k + 1]) { D[(t + 2) * W + k + 1] = c; B[(t + 2) * W + k + 1] = 4; }
-      }
-      if (t < T) {
-        const c = here + (k === N ? ALIGN.dropTail : ALIGN.dropToken);
-        if (c < D[(t + 1) * W + k]) { D[(t + 1) * W + k] = c; B[(t + 1) * W + k] = 3; }
+      if (t === T || k === N) continue;
+      const n = melody[idx[k]];
+      let cost = here + placeCost(t, k);
+      for (let count = 1; count <= n.d && t + count <= T; count++) {
+        if (count > 1) {
+          // 先用自然換字點，再分長音。跨行切音及密集十六分音符較昂貴。
+          cost += ALIGN.splitTwo + (count * 2 > n.d ? 1.4 : 0) +
+            (toks[t + count - 1].first ? ALIGN.lineMid : 0);
+          if (n.cuts?.length >= count - 1) cost -= 0.6;
+        }
+        const dest = (t + count) * W + k + 1;
+        if (cost < D[dest]) { D[dest] = cost; B[dest] = count; }
       }
     }
   }
   let t = T, k = N;
-  while (t > 0 || k > 0) {
-    const b = B[t * W + k];
-    if (b === 2) { out[idx[k - 1]] = [toks[t - 1].t]; t--; k--; }
-    else if (b === 4) { out[idx[k - 1]] = [toks[t - 2].t, toks[t - 1].t]; t -= 2; k--; }
-    else if (b === 1) k--;
-    else t--;
+  while (k > 0) {
+    const count = B[t * W + k];
+    if (count) out[idx[k - 1]] = toks.slice(t - count, t).map(x => x.t);
+    t -= count;
+    k--;
   }
   return out;
 }
 
-/** 把對齊結果寫進旋律：一個音兩個字的，從中間切開（盡量切在八分音符的格線上） */
+/** 優先用聲音谷底切字，其餘按時值均分，保留音高、起訖與休止。 */
 export function applyLyrics(text, melody) {
   const words = alignLyrics(text, melody);
   const out = [];
   melody.forEach((n, i) => {
     const w = words[i];
     const { l, ...rest } = n;
-    if (w.length === 2) {
-      let mid = n.s + Math.floor(n.d / 2);
-      if (mid % 2 && mid + 1 < n.s + n.d) mid++;
-      out.push({ ...rest, d: mid - n.s, l: w[0] }, { ...rest, s: mid, d: n.s + n.d - mid, l: w[1], y: 1 });
-    } else out.push(w.length ? { ...rest, l: w[0] } : rest);
+    if (w.length <= 1) { out.push(w.length ? { ...rest, l: w[0] } : rest); return; }
+    const { cuts = [], ...base } = rest;
+    const edges = new Set(cuts.filter(t => Number.isInteger(t) && t > 0 && t < n.d).slice(0, w.length - 1));
+    while (edges.size < w.length - 1) {
+      const sorted = [0, ...[...edges].sort((a, b) => a - b), n.d];
+      let best = 0, split = 0;
+      for (let j = 1; j < sorted.length; j++) {
+        const size = sorted[j] - sorted[j - 1];
+        if (size < 2 || size <= best) continue;
+        best = size;
+        split = sorted[j - 1] + Math.floor(size / 2);
+        if ((n.s + split) % 2 && split + 1 < sorted[j]) split++;
+      }
+      edges.add(split);
+    }
+    let start = 0;
+    [...edges, n.d].sort((a, b) => a - b).forEach((end, j) => {
+      out.push({ ...base, s: n.s + start, d: end - start, l: w[j], ...(j ? { y: 1 } : {}) });
+      start = end;
+    });
   });
   return out;
 }

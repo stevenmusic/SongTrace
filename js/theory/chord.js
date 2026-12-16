@@ -1,5 +1,5 @@
 // 和弦：{ root: 0-11, q: 品質代號, bass: 0-11 | null }；root 為 null 表示 N.C.（無和弦）
-import { mod12, spellPc, spellInterval, degreeOf, relativeMajor } from './notes.js';
+import { parseName, makeName, pcOf, mod12, spellPc, spellInterval, degreeOf, relativeMajor } from './notes.js';
 
 // sym：英文和弦後綴；roman：級數後綴；minor：級數用小寫；kind：MusicXML 的 kind
 export const QUALITIES = {
@@ -116,4 +116,19 @@ export function chordText(c, key, s = {}) {
 export function transposeChord(c, semis) {
   if (isNC(c)) return c;
   return { ...c, root: mod12(c.root + semis), bass: c.bass == null ? null : mod12(c.bass + semis) };
+}
+
+// 和弦內音按音程選字母（包括增五、減七和變化延伸音），經過音沿用調號。
+// 同一個 MIDI 音在 B7 為 D#，在 Cm 為 Eb。
+export function spellMelody(p, key, chord) {
+  const pc = mod12(p), fallback = spellPc(pc, key);
+  if (isNC(chord)) return fallback;
+  const iv = mod12(pc - chord.root);
+  const ext = EXTENSIONS.find(e => e.iv === iv && chord.ext?.includes(e.id));
+  if (!ext && !QUALITIES[chord.q]?.iv.includes(iv)) return fallback;
+  const root = spellPc(chord.root, key);
+  const steps = ext ? ext.value - 1 : [0, 1, 1, 2, 2, 3, 4, 4, 4, chord.q === 'dim7' ? 6 : 5, 6, 6][iv];
+  const letter = parseName(root).letter + steps;
+  const alter = mod12(pc - pcOf(makeName(letter, 0)) + 6) - 6;
+  return Math.abs(alter) <= 2 ? makeName(letter, alter) : fallback;
 }

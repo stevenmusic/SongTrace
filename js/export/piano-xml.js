@@ -45,9 +45,9 @@ export function toPianoXML(ed, title, arr, levelName = '') {
     // 換和弦的位置
     const changes = [bar.start, ...doc.chords.map(e => e.b).filter(x => x > bar.start && x < bar.end)];
     const harm = changes.map(x => ({ t: x * 4, xml: (off) => harmonyXML(ed.chordAt(x), key, off) }));
-    for (const line of staffBody(arr.rh, a, b, key, 1, harm)) out.push('      ' + line);
+    for (const line of staffBody(ed, arr.rh, a, b, key, 1, harm)) out.push('      ' + line);
     out.push(`      <backup><duration>${b - a}</duration></backup>`);
-    for (const line of staffBody(arr.lh, a, b, key, 2, null)) out.push('      ' + line);
+    for (const line of staffBody(ed, arr.lh, a, b, key, 2, null)) out.push('      ' + line);
     if (idx === bars.length - 1) out.push('      <barline location="right"><bar-style>light-heavy</bar-style></barline>');
     out.push('    </measure>');
   });
@@ -57,7 +57,7 @@ export function toPianoXML(ed, title, arr, levelName = '') {
 }
 
 /** 一隻手在一個小節裡的音符與休止符；harm：要插在這一行的和弦記號 */
-function staffBody(list, a, b, key, staff, harm) {
+function staffBody(ed, list, a, b, key, staff, harm) {
   const segs = [];
   let t = a;
   for (const n of list) {
@@ -65,7 +65,7 @@ function staffBody(list, a, b, key, staff, harm) {
     const s = Math.max(a, n.s), e = Math.min(b, n.s + n.d);
     if (s < t) continue;
     if (s > t) segs.push({ s: t, e: s, ps: null });
-    segs.push({ s, e, ps: n.ps, tieIn: n.s < a, tieOut: n.s + n.d > b });
+    segs.push({ s, e, ps: n.ps, beat: Math.floor(n.s / 4), tieIn: n.s < a, tieOut: n.s + n.d > b });
     t = e;
   }
   if (t < b) segs.push({ s: t, e: b, ps: null });
@@ -91,7 +91,7 @@ function staffBody(list, a, b, key, staff, harm) {
       if (!g.ps) { lines.push(`<note><rest/><duration>${d}</duration><voice>${v}</voice>${typeXML(d)}<staff>${staff}</staff></note>`); return; }
       const tieStop = i > 0 || g.tieIn, tieStart = i < parts.length - 1 || g.tieOut;
       g.ps.forEach((p, j) => {
-        let x = '<note>' + (j ? '<chord/>' : '') + pitchXML(p, key) + `<duration>${d}</duration>`;
+        let x = '<note>' + (j ? '<chord/>' : '') + pitchXML(p, ed.keyAtBeat(g.beat), ed.chordAt(g.beat)) + `<duration>${d}</duration>`;
         if (tieStop) x += '<tie type="stop"/>';
         if (tieStart) x += '<tie type="start"/>';
         x += `<voice>${v}</voice>` + typeXML(d) + `<staff>${staff}</staff>`;

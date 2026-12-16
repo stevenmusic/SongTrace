@@ -13,7 +13,7 @@ import { readLeadSheet } from './lib/musicxml-read.js';
 import { arrangePiano, pianoSource } from '../js/theory/piano.js';
 import { toPianoXML } from '../js/export/piano-xml.js';
 import { toMidi } from '../js/export/midi.js';
-import { chordTones } from '../js/theory/chord.js';
+import { spellMelody, chordTones } from '../js/theory/chord.js';
 import { scoreBeats } from './lib/score.js';
 import { keyScores } from '../js/analysis/key.js';
 import { refineVocals } from '../js/analysis/phrasing.js';
@@ -42,6 +42,51 @@ function attacks(pitches) {
 }
 
 export const unitTests = [
+  ['音名：同音異名依和弦的三、五、七音與延伸音決定', () => {
+    const key = K('G');
+    eq(spellMelody(63, key, C(11, '7')), 'D#');
+    eq(spellMelody(63, key, C(0, 'min')), 'Eb');
+    eq(spellMelody(63, key, C(7)), spellPc(3, key));
+    eq(spellMelody(60, key, { ...C(11, '7'), ext: ['b9'] }), 'C');
+    eq(spellMelody(66, key, C(0, 'dim')), 'Gb');
+    eq(spellMelody(68, key, C(0, 'aug')), 'G#');
+    eq(spellMelody(69, key, C(0, 'dim7')), 'Bbb');
+    eq(spellMelody(63, key, { ...C(0, '7'), ext: ['#9'] }), 'D#');
+    const jp = jianpuNote(63, key, 55, C(11, '7'));
+    eq(jp.acc + jp.digit, '#5');
+  }],
+  ['MusicXML：B7 接 Cm，延音線兩側維持 D#，重新起音才用 Eb', () => {
+    const ed = demoEditor();
+    ed.doc.key = K('G');
+    ed.doc.chords = [{ ...C(11, '7'), b: 0 }, { ...C(0, 'min'), b: 4 }];
+    ed.doc.melody = [{ s: 14, d: 4, p: 63 }, { s: 18, d: 2, p: 63 }];
+    const xml = toMusicXML(ed, 'test');
+    eq(xml.match(/<step>D<\/step><alter>1<\/alter>/g)?.length, 2);
+    eq(xml.match(/<step>E<\/step><alter>-1<\/alter>/g)?.length, 1);
+  }],
+  ['歌詞：十六分音符容量內不丟字，保留休止和間奏', () => {
+    const text = '春夏秋冬'.repeat(25);
+    const melody = Array.from({ length: 25 }, (_, i) => ({ s: i * 8, d: 4, p: 61 }));
+    melody.unshift({ s: -4, d: 4, p: 62, i: 1 });
+    const out = applyLyrics(text + '尾', melody);
+    eq(out.map(n => n.l).join(''), text);
+    eq(out[0].l, undefined);
+    eq(out.slice(1).every(n => n.d === 1 && n.s % 8 < 4), true);
+  }],
+  ['歌詞：優先使用字頭谷底，避免均分錯位', () => {
+    const out = applyLyrics('甲乙丙', [{ s: 4, d: 6, p: 67, cuts: [1, 4] }]);
+    eq(out.map(n => n.s).join(), '4,5,8');
+    eq(out.map(n => n.d).join(), '1,3,2');
+  }],
+  ['人聲：同音快字與持續長音分開處理', () => {
+    const run = dips => {
+      const feat = { onsetRate: 100, tuning: 0, syllables: dips.map((_, k) => 0.2 * k), syllableDip: dips,
+        pitchTrack: { pitch: new Float32Array(400).fill(62) }, partials: new Uint8Array(400 * N_BINS) };
+      return refineVocals(feat, [0, 0.8, 1.6, 2.4, 3.2], [0, 4], [{ s: 0, d: 8, p: 62 }], () => new Set());
+    };
+    eq(run(Array(8).fill(16)).length, 8);
+    eq(run([0, 5, 0, 0]).length, 1);
+  }],
   ['人聲：重複樂句僅在字頭有當地音高時還原被滑音掩蓋的音', () => {
     const run = voiced => {
       const pitch = new Float32Array(800);
@@ -407,7 +452,7 @@ export const unitTests = [
     eq(ed.doc.melody.map(n => n.s).join(','), '0,8');
     ed.undo(); eq(ed.doc.melody.length, 3);
     ed.setLyrics('一二三四');
-    eq(ed.doc.melody.map(n => n.l).join(''), '一二三');
+    eq(ed.doc.melody.map(n => n.l).join(''), '一二三四');
     ed.transpose(2); eq(ed.doc.melody[0].p, 62);
     ed.transpose(4); ed.transpose(1); // +7 → 繞成 -5
     eq(ed.doc.melody[0].p, 55);

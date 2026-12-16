@@ -134,7 +134,7 @@ function renderJpBar(ed, bar, key, ref, tonic, settings, melody, noteEls, onNote
       body.append(groupEl);
     }
     groupEl.style.flexGrow = (parseFloat(groupEl.style.flexGrow) || 0) + (pc.dashes ? 4 : pc.len);
-    const n = pc.p == null ? null : jianpuNote(pc.p, ref, tonic);
+    const n = pc.p == null ? null : jianpuNote(pc.p, ref, tonic, ed.chordAt(Math.floor(pc.note.s / 4)));
     const noteEl = h('span', {
       class: 'jp-note' + (pc.p == null ? ' rest' : '') + (pc.tie ? ' tie' : '') + (pc.u ? ' u' + pc.u : ''),
       dataset: { s: pc.s },
