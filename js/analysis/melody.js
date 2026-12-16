@@ -535,13 +535,15 @@ export function extractMelody(feat, beats) {
   const frames = feat.salience.length / N_BINS;
   const track = feat.pitchTrack || trackPitch(feat.salience, frames, { refine: NOTE.mode === 'seg' && !!NOTE.refine });
   const lead = feat.fromVocals || !frames ? track : mixedLead(feat.salience, frames, track);
-  return notesFromTrack(lead, feat.onsetRate, beats, feat.tuning, { syllables: feat.syllables, syllableDip: feat.syllableDip });
+  const notes = notesFromTrack(lead, feat.onsetRate, beats, feat.tuning, { syllables: feat.syllables, syllableDip: feat.syllableDip });
+  if (!feat.fromVocals || !feat.mixSalience) return notes;
+  return simplifyVocals(notes, feat, beats);
 }
 
 /**
  * 前奏、間奏的樂器旋律：整小節沒有人聲、而且混音裡的主旋律夠突出（中位數 ≥ INST.dom）的小節，
  * 從混音抓旋律補進去（標 i: 1，貼歌詞時跳過）。不夠突出的小節留空（譜上畫斜線，只看和弦）：
- * 晴天的前奏分解和弦與間奏只有 0.56～1.27（抓出來的多半是貝斯和和弦音），清楚的旋律約 1.5。
+ * 主音不突出時，另外檢查是否有多次清楚的撥弦起音。
  */
 export const INST = { dom: 1.4 };
 export function instrumentFill(feat, beats, bars, vocalNotes, music) {
@@ -557,7 +559,11 @@ export function instrumentFill(feat, beats, bars, vocalNotes, music) {
     if (vocalNotes.some(n => n.s < s1 && n.s + n.d > s0)) return;
     const a = Math.max(0, Math.round(beats[b0] * rate)), e = Math.min(tr.pitch.length, Math.round((beats[b1] ?? beats[beats.length - 1]) * rate));
     const ds = []; for (let t = a; t < e; t++) if (tr.pitch[t]) ds.push(tr.dom[t]);
-    if (ds.length < (e - a) * 0.5 || median(ds) < INST.dom) return;
+    if (ds.length < (e - a) * 0.5) return;
+    if (median(ds) < INST.dom) {
+      if (feat.mixSalience && s1 - s0 >= 12 && beats[b1] != null) out.push(...pickedLine(feat, beats, s0, s1));
+      return;
+    }
     for (const n of inst) if (n.s >= s0 && n.s < s1) out.push({ ...n, d: Math.min(n.d, s1 - n.s), i: 1 });
   });
   return out;
@@ -575,4 +581,119 @@ export function remapMelody(melody, oldBeats, newBeats) {
     out.push({ ...n, s, d: e - s });
   }
   return out;
+}
+
+// 只有附近沒有明顯換字時才消掉同音碎片和短鄰音。連續等長快音保留。
+function simplifyVocals(notes, feat, beats) {
+  const starts = new Map();
+  feat.syllables?.forEach((t, i) => {
+    const k = Math.round(timeToTick(beats, t + SYLL_LAG));
+    starts.set(k, Math.max(starts.get(k) || 0, feat.syllableDip?.[i] ?? Infinity));
+  });
+  const out = [];
+  for (let i = 0; i < notes.length; i++) {
+    const n = notes[i], l = out[out.length - 1], r = notes[i + 1];
+    const weak = (starts.get(n.s) || 0) < 9;
+    // 短促的半音偏移緊接同音重複，保留起字拍位，併掉後面的淺谷。
+    if (l && r && n.d === 1 && l.p === r.p && Math.abs(l.p - n.p) === 1 &&
+        l.s + l.d === n.s && n.s + 1 === r.s && (starts.get(r.s) || 0) < 7 && l.d >= 2) {
+      n.p = r.p;
+    }
+    if (l && weak && l.s + l.d === n.s) {
+      const back = r && r.s === n.s + n.d && r.p === l.p;
+      if (n.d === 1 && back && Math.abs(n.p - l.p) <= (n.y ? 1 : 2) && (l.d >= 2 || r.d >= 2)) {
+        l.d++;
+        continue;
+      }
+      if (l.p === n.p && (l.d === 1 || n.d === 1) && (n.s % 2 || !starts.has(n.s))) {
+        l.d += n.d;
+        continue;
+      }
+    }
+    out.push(n);
+  }
+  return out;
+}
+
+// 同一個半拍內，量出各音高相對於起音前的增幅。延音再響也不應遮掉下一次撥弦。
+function attackBins(feat, beats, s) {
+  const rate = feat.onsetRate, sal = feat.mixSalience;
+  const a = Math.max(0, Math.round(tickTime(beats, s) * rate));
+  const b = Math.min(sal.length / N_BINS, Math.round(tickTime(beats, s + 2) * rate));
+  const before = Math.min(a, Math.max(1, Math.round((b - a) / 5)));
+  const end = a + Math.ceil(0.75 * (b - a));
+  const energy = new Float64Array(MIDI_HI + 1), rise = energy.slice(), voice = energy.slice();
+  for (let p = MIDI_LO; p <= MIDI_HI; p++) {
+    const bin = Math.round((p - MIDI_LO + feat.tuning) * PER_SEMI);
+    if (bin < 0 || bin >= N_BINS) continue;
+    let prev = 0;
+    for (let f = a - before; f < a; f++) prev += sal[f * N_BINS + bin] / before;
+    for (let f = a; f < end; f++) {
+      energy[p] += sal[f * N_BINS + bin] / (end - a);
+      voice[p] += feat.salience[f * N_BINS + bin] / (end - a);
+    }
+    rise[p] = Math.max(0, energy[p] - prev);
+  }
+  return { energy, rise, voice };
+}
+
+// 僅在兩邊都有歌聲、分離軌仍有換字訊號的短缺口重找弱唱。
+// 用附近音域把高八度泛音折回，並要求混音也有對應音高。
+export function recoverPhrases(feat, beats, bars, notes, music) {
+  const out = [];
+  const spans = bars.map((b, i) => {
+    const a = b * 4, end = (bars[i + 1] ?? beats.length) * 4;
+    const ticks = notes.reduce((sum, n) => sum + Math.max(0, Math.min(end, n.s + n.d) - Math.max(a, n.s)), 0);
+    return { a, end, sparse: ticks <= (end - a) / 8 };
+  });
+  for (let i = 1; i < spans.length - 1; i++) {
+    if (!spans[i].sparse || spans[i - 1].sparse) continue;
+    let j = i + 1;
+    while (j < spans.length && spans[j].sparse) j++;
+    if (j === spans.length || j - i > 2) continue;
+    const { a } = spans[i], end = spans[j].a;
+    const nearby = notes.filter(n => n.s >= spans[i - 1].a && n.s < spans[j].end && (n.s < a || n.s >= end));
+    if (nearby.length < 6 || !music.slice(a / 4, end / 4).every(Boolean)) continue;
+    const onsets = (feat.syllables || []).filter(t => t >= tickTime(beats, a) && t < tickTime(beats, end));
+    if (onsets.length < (end - a) / 4) continue;
+    const center = Math.round(median(nearby.map(n => n.p)));
+    const extra = [];
+    for (let s = a; s < end; s += 2) {
+      if (notes.some(n => n.s < s + 2 && n.s + n.d > s)) continue;
+      const { energy, rise, voice } = attackBins(feat, beats, s);
+      const maxV = Math.max(...voice), maxE = Math.max(...energy);
+      if (!maxV || !maxE || maxV < 0.005 * maxE) continue;
+      let score = 0, pitch;
+      for (let p = Math.max(MIDI_LO, center - 8); p <= Math.min(MIDI_HI, center + 8); p++) {
+        const v = Math.max(voice[p], (voice[p + 12] || 0) * 0.85, (voice[p + 24] || 0) * 0.75);
+        const mix = (energy[p] + rise[p]) / maxE;
+        if (mix < 0.25 || v < maxV * 0.3) continue;
+        const value = v / maxV * Math.sqrt(mix) / (1 + ((p - center) / 8) ** 2);
+        if (value > score) { score = value; pitch = p; }
+      }
+      if (score > 0.28) extra.push({ s, d: 2, p: pitch });
+    }
+    if (extra.length >= (end - a) / 4 && new Set(extra.map(n => n.p)).size >= 3) out.push(...extra);
+  }
+  return notes.concat(out).sort((x, y) => x.s - y.s);
+}
+
+// 稀疏撥弦的主音在每次起音時都明顯上升。密集掃弦、鼓聲和只有延音的小節不補。
+function pickedLine(feat, beats, start, end) {
+  const line = [];
+  let clear = 0;
+  for (let s = start; s < end; s += 2) {
+    const { energy, rise } = attackBins(feat, beats, s);
+    const peak = Math.max(...energy);
+    if (!peak) continue;
+    let p = MIDI_LO;
+    for (let m = p + 1; m <= MIDI_HI; m++) if (rise[m] > rise[p]) p = m;
+    if (rise[p] < 0.15 * peak) continue;
+    const rivals = rise.filter((v, m) => v > 0.4 * rise[p] && Math.abs(p - m) > 1 && Math.abs(p - m) !== 12);
+    if (rivals.length <= 1 && rise[p] > 0.33 * peak) clear++;
+    if (p - 12 >= MIDI_LO && energy[p - 12] > energy[p] * 1.4 && rise[p - 12] > 0.4 * rise[p]) p -= 12;
+    line.push({ s, p, d: 2, i: 1 });
+  }
+  const slots = (end - start) / 2;
+  return clear >= slots * 0.6 && line.length >= slots * 0.75 && new Set(line.map(n => n.p)).size >= 3 ? line : [];
 }

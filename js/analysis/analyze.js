@@ -2,13 +2,13 @@
 // 純運算、不碰 DOM，可在 Web Worker 和 Node（測試）中執行。
 import { computeFeatures } from './dsp.js';
 import { detectBeats } from './beats.js';
-import { beatFeatures, decodeChords, suppressMelody, KEY_PRIOR, musicMask, emissionScores, STATES } from './chords.js';
+import { beatFeatures, refineQualities, decodeChords, suppressMelody, KEY_PRIOR, musicMask, emissionScores, STATES } from './chords.js';
 import { detectMeter, makeBars } from './meter.js';
 import { detectKey, keyScores, withLengths } from './key.js';
 import { pcOf } from '../theory/notes.js';
 import { chordTones, isNC } from '../theory/chord.js';
 import { detectSections } from './segments.js';
-import { extractMelody, instrumentFill } from './melody.js';
+import { extractMelody, instrumentFill, recoverPhrases } from './melody.js';
 import { resample, ANALYSIS_SR } from './resample.js';
 
 /** vocals：分離出來的人聲（和 signal 同取樣率），有的話旋律只從人聲抓 */
@@ -46,6 +46,7 @@ export function analyzeFeatures(feat, onProgress = () => {}, { melody = false } 
   // 哪些拍子是音樂（MV 的對白、音效不是）：和弦一律 N.C.、不算旋律
   const music = musicMask(feat.trebleNotch ? beatFeatures({ ...feat, treble: feat.trebleNotch }, times) : rawBf);
   mel = mel.filter(n => music[Math.min(music.length - 1, n.s >> 2)]);
+  if (melody && feat.fromVocals && feat.mixSalience) mel = recoverPhrases(feat, times, bars, mel, music);
   if (feat.instTrack) mel = [...mel, ...instrumentFill(feat, times, bars, mel, music)].sort((a, b) => a.s - b.s);
   const noMusic = maskRanges(music, times);
   onProgress({ stage: '辨識和弦', progress: 0.88 });
@@ -72,6 +73,7 @@ export function analyzeFeatures(feat, onProgress = () => {}, { melody = false } 
     chords.splice(0, chords.length, ...decodeChords(src, { bars, beatsPerBar, music, keyAt: i => beatKey[i] || { tonic: pcOf(key.tonic), mode: key.mode } }));
   }
   if (REPEAT.a && REPEAT.mode === 'bars' && REPEAT.names) unifyNames(chords, bf, bars, beatsPerBar);
+  refineQualities(chords, bf, keyBf);
   // 段落用最後確定的和弦再分一次：第一次分段時的和弦還沒經過「相似小節互相參考」和調性偏好，
   // 個別小節可能還是錯的（晴天第 49 小節少了 Cadd9，整段主歌就被叫成 Bridge）
   if (SECTIONS_AGAIN) {

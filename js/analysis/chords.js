@@ -372,3 +372,106 @@ export function decodeChords(bf, { bars = null, beatsPerBar = 4, fixedEvents = [
 }
 
 export { N_STATE };
+// 最終命名使用未經重複小節平均的聲音。延伸音要持續出現，避免把單拍經過音寫進和弦。
+// 原混音只用來佐證可能被人聲遮罩一起扣掉的伴奏音。
+export function refineQualities(events, bf, raw = bf) {
+  const repeated = new Map();
+  for (let i = 0; i < events.length; i++) {
+    const c = events[i];
+    if (c.edited || c.root == null) continue;
+    const end = events[i + 1]?.b ?? bf.length;
+    const len = end - c.b;
+    if (len < 2) {
+      if (c.bass != null) c.conf = Math.min(c.conf ?? 1, 0.85);
+      continue;
+    }
+    const tone = (iv, threshold = 0.2) => {
+      const pc = (c.root + iv) % 12;
+      let sum = 0, present = 0;
+      for (let b = c.b; b < end; b++) {
+        const t = bf[b].treble[pc];
+        const level = t + 0.5 * Math.min(0.4, Math.max(0, raw[b].treble[pc] - t));
+        sum += level;
+        if (level >= threshold) present++;
+      }
+      return present * 2 > len ? sum / len : 0;
+    };
+    // 小七和弦接低音下行時，後三音也能拼成關係大調三和弦。
+    // 若原根音仍在、低音走到小七度，優先保留同一和聲的轉位。
+    const prev = events[i - 1];
+    if (prev?.q === 'm7' && prev.bass == null && c.q === 'maj' &&
+        c.root === (prev.root + 3) % 12 && c.bass === (prev.root + 10) % 12 &&
+        tone(9) >= 0.3 && len <= c.b - prev.b) {
+      c.alts = [{ root: c.root, q: c.q }, ...(c.alts || []).filter(a => a.root !== prev.root || a.q !== 'm7')].slice(0, 4);
+      c.root = prev.root;
+      c.q = 'm7';
+      c.conf = Math.min(c.conf ?? 1, 0.45);
+      continue;
+    }
+    const before = c.q;
+    let uncertain = false;
+    if (c.q === 'maj' || c.q === 'maj7' || c.q === 'add9') {
+      const ninth = tone(2), seventh = tone(11);
+      if (seventh >= (before === 'maj' || len > 4 ? 0.78 : 0.56) && seventh >= ninth - 0.22) c.q = 'maj7';
+      else if (ninth >= 0.78 && ninth > seventh + 0.16 && bf.slice(c.b, end).every(b => b.treble[(c.root + 2) % 12] >= 0.45)) c.q = 'add9';
+      // 輕彈的九音須在同一和聲位置多次出現，且高於兩側的頻譜噪聲。
+      if (c.q === 'maj' && c.bass == null && len >= 3 && ninth > 0) {
+        const key = [events[i - 1]?.root, c.root, events[i + 1]?.root, len].join('/');
+        const floor = (tone(1, 0) + tone(3, 0) + tone(6, 0) + tone(8, 0)) / 4;
+        if (!repeated.has(key)) repeated.set(key, []);
+        const levels = bf.slice(c.b, end).map(b => b.treble[(c.root + 2) % 12]);
+        const sustained = Math.min(...levels) >= 0.18 && Math.max(...levels) - Math.min(...levels) < 0.4;
+        repeated.get(key).push({ c, level: ninth - floor, seventh, sustained });
+      }
+      uncertain = Math.max(ninth, seventh) > 0.4 && Math.abs(ninth - seventh) < 0.2;
+    } else if (c.q === 'sus4' && tone(5, 0) >= 0.3 && tone(5, 0) >= tone(4, 0)) {
+      // 掛四到屬七的解決有時不換低音。只有七音持續且三音上升、
+      // 四音減弱才切開，同根音的普通 sus4 不自動加七音。
+      const next = events[i + 1];
+      const dominant = next && next.root === (c.root + 5) % 12;
+      const middle = c.b + Math.floor(len / 2);
+      const shift = iv => {
+        const pc = (c.root + iv) % 12;
+        let d = 0;
+        for (let b = c.b; b < end; b++) d += bf[b].treble[pc] / (b < middle ? c.b - middle : end - middle);
+        return d;
+      };
+      if (tone(10) >= 0.45) c.q = '7sus4';
+      if (dominant && len >= 4 && c.bass == null && tone(10, 0.15) >= 0.25 &&
+          shift(4) > 0.15 && shift(5) < -0.15) {
+        c.q = '7sus4';
+        uncertain = true;
+        i++;
+        events.splice(i, 0, { b: middle, root: c.root, bass: null, q: '7', conf: 0.45,
+          alts: [{ root: c.root, q: '7sus4' }, { root: c.root, q: 'maj' }] });
+      }
+    } else if (c.q === '7' && tone(1) >= 0.55 && tone(1) > tone(2) + 0.2) {
+      c.ext = ['b9'];
+    }
+    if (c.q !== before) {
+      const alts = [{ root: c.root, q: before }, ...(c.alts || [])];
+      c.alts = alts.filter(a => a.q !== c.q || a.root !== c.root).slice(0, 4);
+    }
+    // 原有分數只代表根音與大小調，不能當成延伸音和轉位的信心。
+    const cap = uncertain ? 0.45 : c.q !== before || c.ext ? 0.7 : c.bass != null ? 0.85 : 0.95;
+    c.conf = Math.min(c.conf ?? 1, cap);
+  }
+  // 多次聽到持續九音後，其他上下文仍須有更強的本地證據才可沿用。
+  const supported = new Set(), regularGroups = new Set();
+  for (const group of repeated.values()) {
+    const audible = group.filter(x => x.sustained && x.level >= 0.15 && x.seventh < 0.5);
+    if (audible.length < 4 || audible.length < 0.5 * group.length) continue;
+    supported.add(group[0].c.root);
+    regularGroups.add(group);
+  }
+  for (const group of repeated.values()) {
+    if (!supported.has(group[0].c.root)) continue;
+    const regular = regularGroups.has(group);
+    for (const { c, level, seventh } of group) {
+      if (level < (regular ? 0.15 : 0.23) || seventh >= 0.5) continue;
+      c.q = 'add9';
+      c.conf = Math.min(c.conf, 0.45);
+      c.alts = [{ root: c.root, q: 'maj' }, ...(c.alts || []).filter(a => a.root !== c.root || a.q !== 'add9')].slice(0, 4);
+    }
+  }
+}

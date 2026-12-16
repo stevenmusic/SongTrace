@@ -202,6 +202,7 @@ export function makeRealSong({ seed = 1, vocal = 1, drums = 1, reverb = 0.25, no
 
   // ---- 人聲旋律 ----
   const notes = [];
+  let vocals = null;
   if (vocal) {
     const scaleNotes = [];
     for (let m = 52; m <= 79; m++) if (S.scale.includes(((m - S.tonic) % 12 + 12) % 12)) scaleNotes.push(m);
@@ -240,7 +241,7 @@ export function makeRealSong({ seed = 1, vocal = 1, drums = 1, reverb = 0.25, no
       memo.set(key, { notes: mine });
     }
     // 人聲合成：滑音、顫音、母音（每個音的泛音比例不同）、氣音
-    const voice = new Float32Array(total);
+    const voice = vocals = new Float32Array(total);
     let prevF = null;
     for (const n of line) {
       const t0 = beatAt(n.s / 4), t1 = beatAt((n.s + n.d) / 4);
@@ -288,8 +289,9 @@ export function makeRealSong({ seed = 1, vocal = 1, drums = 1, reverb = 0.25, no
   let m = 0;
   for (const v of x) m = Math.max(m, Math.abs(v));
   for (let i = 0; i < total; i++) x[i] *= 0.9 / m;
+  if (vocals) for (let i = 0; i < total; i++) vocals[i] *= 0.33 * vocal * 0.9 / m;
   return {
-    signal: x, sr: SR, beats: beats.slice(0, perBeat.length),
+    vocals, signal: x, sr: SR, beats: beats.slice(0, perBeat.length),
     perBeat: perBeat.map(c => c && { root: c.root, q: c.q, iv: c.iv, bass: c.bass }),
     barStarts, sections: sectionsOut, beatsPerBar: bpb, pickup: S.pickup, notes,
     meta: { bpm: S.bpm, key: S.tonic + (S.minor ? 'm' : ''), style: ['分解', '吉他', '柱式'][style] },

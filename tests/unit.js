@@ -4,7 +4,7 @@ import { chordParts, romanParts, numeralParts, chordText, sameChord, romanKey } 
 import { Editor, lyricTokens } from '../js/model/project.js';
 import { applyLyrics } from '../js/model/lyrics.js';
 import { jianpuNote, chooseTonicMidi, barPieces } from '../js/theory/jianpu.js';
-import { remapMelody, notesFromTrack, extractMelody, MIDI_LO, MIDI_HI, N_BINS } from '../js/analysis/melody.js';
+import { remapMelody, notesFromTrack, extractMelody, recoverPhrases, instrumentFill, MIDI_LO, MIDI_HI, N_BINS } from '../js/analysis/melody.js';
 import { voicings, capoSuggestions } from '../js/theory/fretboard.js';
 import { parseMediaLink } from '../js/import/link.js';
 import { trimSilence } from '../js/audio/decode.js';
@@ -16,6 +16,7 @@ import { toMidi } from '../js/export/midi.js';
 import { chordTones } from '../js/theory/chord.js';
 import { scoreBeats } from './lib/score.js';
 import { keyScores } from '../js/analysis/key.js';
+import { refineQualities } from '../js/analysis/chords.js';
 import { detectSections } from '../js/analysis/segments.js';
 import { unifyNames } from '../js/analysis/analyze.js';
 
@@ -27,7 +28,92 @@ function sing(runs, syllables = []) {
   return notesFromTrack({ pitch, strength: pitch.map(() => 1) }, 100, [0, 0.5, 1, 1.5], 0, { syllables });
 }
 
+// 可移調的測試資料，讓弱唱與撥弦測試不依賴特定音檔或調性。
+function attacks(pitches) {
+  const frames = pitches.length * 10;
+  const mixSalience = new Float32Array(frames * N_BINS);
+  pitches.forEach((p, i) => {
+    const bin = Math.round((p - MIDI_LO) * (N_BINS - 1) / (MIDI_HI - MIDI_LO));
+    for (let j = 0; j < 7; j++) mixSalience[(i * 10 + j) * N_BINS + bin] = 1;
+  });
+  return { mixSalience, salience: mixSalience.map(x => x * 0.1), tuning: 0, onsetRate: 40,
+    syllables: pitches.map((_, i) => i / 4) };
+}
+
 export const unitTests = [
+  ['和弦：小七和弦下行轉位必須保有原根音', () => {
+    for (const root of [2, 8]) {
+      const run = strength => {
+        const third = (root + 3) % 12, bass = (root + 10) % 12;
+        const c = [{ b: 0, ...C(root, 'm7') }, { b: 2, ...C(third, 'maj', bass) }];
+        const treble = Array(12).fill(0);
+        treble[root] = strength;
+        for (const pc of [third, (root + 7) % 12, bass]) treble[pc] = 1;
+        refineQualities(c, Array(4).fill({ treble }));
+        return c[1];
+      };
+      eq(run(0.5).q, 'm7');
+      eq(run(0.5).root, root);
+      eq(run(0).q, 'maj');
+    }
+  }],
+  ['和弦：弱九音必須持續且有多次佐證，不因單次經過音改名', () => {
+    const c = [], bf = [];
+    for (let i = 0; i < 6; i++) {
+      for (const root of [2, 9, 4]) {
+        c.push({ b: bf.length, ...C(root), conf: 1 });
+        for (let j = 0; j < 4; j++) {
+          const treble = Array(12).fill(0);
+          for (const n of [0, 4, 7]) treble[(root + n) % 12] = 1;
+          if (root === 9 && (i < 5 || j === 0)) treble[11] = 0.35;
+          bf.push({ treble });
+        }
+      }
+    }
+    refineQualities(c, bf);
+    eq(c[1].q, 'add9');
+    eq(c[1].conf < 0.5, true);
+    eq(c[16].q, 'maj');
+  }],
+  ['弱唱：混音和人聲都支持才補音，沒有換字訊號就保留休止', () => {
+    for (const shift of [-5, 3]) {
+      const line = [60, 62, 64, 65, 67, 65, 64, 62].map(p => p + shift);
+      const feat = attacks([...line, ...line, ...line]);
+      const beats = Array.from({ length: 13 }, (_, i) => i / 2);
+      const notes = [0, 32].flatMap(s => line.map((p, i) => ({ s: s + i * 2, d: 2, p })));
+      const music = new Uint8Array(13).fill(1);
+      const run = () => recoverPhrases(feat, beats, [0, 4, 8], notes, music);
+      eq(run().slice(8, 16).map(n => n.p).join(), line.join());
+      music[6] = 0;
+      eq(run().length, 16);
+      music[6] = 1;
+      feat.syllables = [];
+      eq(run().length, 16);
+    }
+  }],
+  ['撥弦：辨識規律起音，樂器不搶人聲位置', () => {
+    const line = [55, 59, 62, 59, 57, 60, 64, 60];
+    const feat = attacks(line);
+    feat.instTrack = { pitch: new Float32Array(80).fill(60), strength: new Float32Array(80).fill(1), dom: new Float32Array(80).fill(1) };
+    const run = notes => instrumentFill(feat, [0, .5, 1, 1.5, 2], [0, 4], notes, [1, 1, 1, 1, 0]);
+    eq(run([]).filter(n => n.i).map(n => n.p).join(), line.join());
+    eq(run([{ s: 1, p: 55, d: 2 }]).length, 0);
+  }],
+  ['和弦：保留七掛四解決與降九音，不動手改音或單拍經過音', () => {
+    for (const root of [1, 5, 9]) {
+      const beat = tones => ({ treble: Array.from({ length: 12 }, (_, k) => tones.includes((k - root + 12) % 12) ? 1 : 0) });
+      const sus = beat([0, 5, 7, 10]), dom = beat([0, 4, 7, 10]), alt = beat([0, 1, 4, 7, 10]);
+      const events = [{ b: 0, ...C(root, 'sus4') }, { b: 4, ...C((root + 5) % 12) }];
+      refineQualities(events, [sus, sus, dom, dom, beat([5, 9, 0]), beat([5, 9, 0])]);
+      eq(events.map(c => c.q).join(), '7sus4,7,maj');
+      eq(events[1].b, 2);
+      const x = [{ b: 0, ...C(root, '7') }, { b: 2, ...C(root, '7'), edited: true }, { b: 4, ...C(root, '7') }];
+      refineQualities(x, [alt, alt, alt, alt, alt, dom]);
+      eq(x[0].ext.join(), 'b9');
+      eq(x[1].ext, undefined);
+      eq(x[2].ext, undefined);
+    }
+  }],
   ['旋律：混音可跳過貝斯，但保留分離的低音人聲及只有泛音的低音', () => {
     const lead = (p, fromVocals) => {
       const salience = new Float32Array(100 * N_BINS);

@@ -271,6 +271,18 @@ export function detectSections({ bf, bars, chords, key = null, melody = null }) 
   }
   if (merged.length < 2) return single;
 
+  // 主歌接導歌時，若後半句音符變密、旋律也改變，且接著是重複的
+  // 副歌前樂句，保留這個轉折。先記位置，等段落角色確定再切開。
+  const transitions = new Map();
+  if (melody && F.some(x => x.sung != null)) {
+    for (const { a, b } of merged) {
+      const mid = (a + b) / 2;
+      if (b - a < 8 || !Number.isInteger(mid) || sungOf(a, mid) < 0.6 || sungOf(mid, b) < 0.6) continue;
+      const density = (l, r) => melody.filter(n => !n.i && n.s >= bars[l] * 4 && n.s < (bars[r] ?? bf.length) * 4).length;
+      if (density(mid, b) >= 1.2 * density(a, mid) && segSim(F, [a, mid], [mid, b]) < 0.8) transitions.set(a, mid);
+    }
+  }
+
   // 3. 分組：連動群組只收「同調、幾乎相同」的段落；命名時允許移調（轉調後的副歌也叫 Chorus）
   const spans = merged.map(s => [s.a, s.b]);
   const linkGroup = groupBy(spans, (x, y) => segSim(F, x, y) > 0.82);
@@ -306,7 +318,12 @@ export function detectSections({ bf, bars, chords, key = null, melody = null }) 
   const firstSung = spans.findIndex(([a, b]) => { const v = sungOf(a, b); return v == null || v > 0.25; });
   for (let i = 0; i < firstSung; i++) labels[i] = 'Intro';
   // 中間沒人唱的段落 → Interlude（間奏）
-  spans.forEach(([a, b], i) => { const v = sungOf(a, b); if (v != null && v < 0.25 && i >= firstSung && i < spans.length - 1) labels[i] = 'Interlude'; });
+  spans.forEach(([a, b], i) => {
+    const v = sungOf(a, b);
+    if (v == null || i < firstSung || i === spans.length - 1) return;
+    // 前段拖尾或下一句弱起可能跨過小節線；中間整段沒唱仍是間奏。
+    if (v <= 0.25 || (b - a >= 4 && v < 0.45 && sungOf(a + 1, b - 1) < 0.1)) labels[i] = 'Interlude';
+  });
   // 最後一次副歌之後的段落 → Outro（尾奏）：Bridge 是夾在副歌之間、接回副歌的段落，最後一次副歌之後就不是了
   // （晴天最後副歌後面 G Cadd9 Am7 C D 的尾奏原本叫 Bridge）
   const lastChorus = labels.lastIndexOf('Chorus');
@@ -316,10 +333,15 @@ export function detectSections({ bf, bars, chords, key = null, melody = null }) 
     labels[i] = 'Outro';
   }
   const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-  return merged.map((s, i) => ({
+  const result = merged.map((s, i) => ({
     id: sectionId(), label: labels[i], group: letters[linkGroup[i] % 26] + (linkGroup[i] >= 26 ? linkGroup[i] : ''),
     startBar: s.a, endBar: s.b, key: null,
   }));
+  return result.flatMap((s, i) => {
+    const cut = transitions.get(s.startBar);
+    if (!cut || s.label !== 'Verse' || labels[i + 1] !== 'Pre-Chorus' || cnt.get(family[i]) > 1) return [s];
+    return [{ ...s, endBar: cut }, { ...s, id: sectionId(), group: 'P' + cut, startBar: cut, label: 'Pre-Chorus' }];
+  });
 }
 
 /**

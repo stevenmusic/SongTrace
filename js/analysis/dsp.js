@@ -266,6 +266,7 @@ export function computeFeatures(signal, sr, onProgress = () => {}, { melody = fa
   }
 
   return {
+    mixSalience: useVocals ? sal.data : null,
     onset, lowOnset, onsetRate: sr / hopA, salience: melody && melSal ? melSal.data : null, pitchTrack: melody ? track : null, fromVocals: useVocals, syllables, syllableDip, instTrack,
     treble, trebleRaw, trebleNotch, bass, rms, chromaRate: sr / hopB,
     tuning, duration: signal.length / sr,
