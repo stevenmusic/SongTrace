@@ -381,6 +381,8 @@ export class Editor {
   setLyrics(text) {
     this.commit(doc => {
       doc.lyrics = text;
+      delete doc.lyricLrc;
+      delete doc.lyricSource;
       doc.melody = applyLyrics(text, doc.melody.sort((a, b) => a.s - b.s));
     }, { kind: 'melody' });
   }

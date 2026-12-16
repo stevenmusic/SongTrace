@@ -1,3 +1,6 @@
+import { songInfo, bestSong, canLookup } from '../js/import/lyrics.js';
+import { matchLyrics, parseLrc, assignLyrics } from '../js/model/timed-lyrics.js';
+import { findTracks } from '../js/ui/library.js';
 // 樂理與編輯功能的單元測試（瀏覽器的 tests/run.html 與 Node 都會跑）
 import { spellPc, keyFifths, defaultKey, relativeMajor, transposeKey } from '../js/theory/notes.js';
 import { chordParts, romanParts, numeralParts, chordText, sameChord, romanKey } from '../js/theory/chord.js';
@@ -42,6 +45,51 @@ function attacks(pitches) {
 }
 
 export const unitTests = [
+  ['找歌：檔名移除影片標籤，保留歌名與歌手', () => {
+    const info = songInfo('sample.com 歌手 Artist【新歌 New Song】-Official Music Video 144P.mp4');
+    eq(info.artist, '歌手');
+    eq(info.title, '新歌');
+    eq(songInfo('Art Name - My Tune.mp3').title, 'My Tune');
+    eq(canLookup(songInfo('IMG_1234.mov')), false);
+    eq(canLookup(songInfo('錄音 123.m4a')), false);
+    eq(canLookup({ title: 'folder/song', artist: '' }), false);
+  }],
+  ['找歌：可用空格分開查歌手、歌名', () => {
+    const files = [{ name: 'A - Song One.mp3' }, { name: 'B - Song One.mp3' }];
+    eq(findTracks(files, 'song A')[0].name, files[0].name);
+    eq(findTracks(files, 'B one').length, 1);
+    eq(findTracks(files, 'unknown').length, 0);
+  }],
+  ['查詞：歧義、不同時長或非精確比對不自動套用', () => {
+    const a = { artist: '甲', exact: true, timed: true, delta: 1 };
+    eq(bestSong([a, { ...a, artist: '乙' }], {}), null);
+    eq(bestSong([{ ...a, delta: 15 }], { artist: '甲' }), null);
+    eq(bestSong([{ ...a, exact: false }], {}), null);
+    eq(bestSong([{ ...a, timed: false }, a], {}), a);
+  }],
+  ['時間軸歌詞：忽略標記、合併同時間重複行、保留多次演唱', () => {
+    const rows = parseLrc('[offset:100]\n[00:00.00]作詞：甲\n[00:02.10][00:05.10]你好\n[00:02.10]hello');
+    eq(rows.length, 2);
+    eq(rows[0].time, 2);
+    eq(rows[1].time, 5);
+    eq(rows[0].words, '你好');
+    eq(lyricTokens('ㄉㄛ ㄖㄨㄟ ㄇㄧ').length, 3);
+  }],
+  ['配詞：片頭偏移、休止與樂器音不吃字，復原能回到原譜', () => {
+    const ed = demoEditor();
+    ed.doc.melody = [0, 8, 10, 16, 18].map(s => ({ s, p: 62, d: 2, i: s === 0 ? 1 : undefined }));
+    const text = '[00:00]春天\n[00:01]秋天';
+    const match = matchLyrics(ed.doc, text);
+    eq(match.placed, 4);
+    ed.commit(doc => assignLyrics(doc, match, { id: 12 }), { kind: 'melody' });
+    eq(ed.doc.melody.map(n => n.l || '-').join(''), '-春天秋天');
+    ed.setLyrics('晴朗');
+    eq(ed.doc.lyricLrc, undefined);
+    ed.undo();
+    eq(ed.doc.lyricSource.id, 12);
+    ed.undo();
+    eq(ed.doc.lyrics, undefined);
+  }],
   ['音名：同音異名依和弦的三、五、七音與延伸音決定', () => {
     const key = K('G');
     eq(spellMelody(63, key, C(11, '7')), 'D#');

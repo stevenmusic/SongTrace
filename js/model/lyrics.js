@@ -8,7 +8,7 @@
 
 /** 一個字（中日韓）或一個英文單字（連字號分開的算多個） */
 export function lyricTokens(text) {
-  return String(text || '').match(/[㐀-鿿豈-﫿぀-ヿ가-힯]|[A-Za-z0-9À-ɏ'’]+(?:-(?=[A-Za-z]))?/g) || [];
+  return String(text || '').match(/[ㄅ-ㄩ]+[ˊˇˋ˙]?|[㐀-鿿豈-﫿぀-ヿ가-힯]|[A-Za-z0-9À-ɏ'’]+(?:-(?=[A-Za-z]))?/g) || [];
 }
 
 // 不是歌詞的行：段落標示（[副歌]、Chorus:）、作詞作曲、重複記號

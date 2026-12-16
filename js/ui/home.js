@@ -1,3 +1,6 @@
+import { getSettings, setSetting } from '../settings.js';
+import { entitlement } from '../entitlement.js';
+import { openLibrary } from './library.js';
 // 首頁：上傳音檔、作品列表
 import { h, toast, errMsg, confirmDialog, fmtDate, fmtTime } from './dom.js';
 import { store } from '../model/store.js';
@@ -69,7 +72,13 @@ export async function renderHome() {
         h('div', { class: 'hero' },
           h('h2', null, '聽歌記譜'),
           h('p', null, '上傳音檔，自動轉出和弦譜，轉錯可以直接改。'),
-          h('button', { class: 'btn primary big block', onclick: () => fileInput.click() }, '＋ 上傳音檔或影片'),
+          h('button', { class: 'btn primary big block', onclick: () => openLibrary(file => flow.newProject(file)) }, '搜尋裝置裡的歌曲'),
+          h('button', { class: 'btn big block', style: { marginTop: '10px' }, onclick: () => fileInput.click() }, '＋ 選取音檔或影片'),
+          entitlement.paid ? h('label', { style: { display: 'block', marginTop: '14px' } },
+            h('input', { type: 'checkbox', checked: getSettings().autoLyrics, onchange: e => setSetting('autoLyrics', e.target.checked) }),
+            ' 匯入時自動查歌詞並配到音符',
+            h('span', { class: 'muted small', style: { display: 'block', marginTop: '4px' } },
+              '開啟後會記住設定。從檔名推測歌名和歌手送至 LRCLIB，音檔不會上傳。')) : null,
           h('button', { class: 'btn big block', style: { marginTop: '10px' }, onclick: () => openLinkImport() }, '🔗 從 YouTube 等影音連結匯入'),
           h('p', { class: 'muted small', style: { marginTop: '10px' } }, '支援 mp3、m4a、wav，以及螢幕錄影的 mov、mp4。檔案只存在這台裝置，不會上傳。'),
         ),

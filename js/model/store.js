@@ -46,6 +46,9 @@ function tx(store, mode, fn) {
 }
 
 export const store = {
+  // 固定鍵與隨機作品 ID 分開，避免升級舊資料庫。只保存唯讀目錄控制代碼。
+  getMusicFolder: () => tx('features', 'readonly', s => s.get('music-folder')),
+  putMusicFolder: dir => tx('features', 'readwrite', s => dir ? s.put(dir, 'music-folder') : s.delete('music-folder')),
   /** 作品列表（不含大資料），新到舊 */
   async listProjects() {
     const all = await tx('projects', 'readonly', s => s.getAll());

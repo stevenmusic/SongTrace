@@ -7,7 +7,10 @@ import { isVideoFile } from './import/link.js';
 import { entitlement } from './entitlement.js';
 import { renderSheet } from './ui/sheet.js';
 import { remapMelody } from './analysis/melody.js';
-import { lyricTokens } from './model/project.js';
+import { getSettings } from './settings.js';
+import { bestSong, searchSongs, songInfo, canLookup } from './import/lyrics.js';
+import { assignLyrics, matchLyrics } from './model/timed-lyrics.js';
+import { applyLyrics } from './model/lyrics.js';
 
 export const flow = {
   settingsExtra: null,
@@ -73,8 +76,14 @@ export const flow = {
       p.history = { undo: undo.slice(-30), redo: [] };
       p.doc.melody = remapMelody(result.melody || [], result.beats, p.doc.beats);
       p.doc.melodySource = result.melodySource;
-      const tokens = lyricTokens(p.doc.lyrics);
-      p.doc.melody.forEach((n, i) => { if (i < tokens.length) n.l = tokens[i]; });
+      if (p.doc.lyrics) {
+        try {
+          const match = matchLyrics(p.doc, p.doc.lyricLrc || p.doc.lyrics);
+          assignLyrics(p.doc, match, p.doc.lyricSource);
+        } catch { p.doc.melody = applyLyrics(p.doc.lyrics, p.doc.melody); }
+      } else if (result.lyrics) {
+        assignLyrics(p.doc, matchLyrics(p.doc, result.lyricLrc || result.lyrics), result.lyricSource);
+      }
       p.updatedAt = Date.now();
       await store.putProject(p);
       toast(`已重新辨識旋律（${p.doc.melody.length} 個音）`);
@@ -92,6 +101,7 @@ export const flow = {
 /** 顯示進度畫面並分析；成功回傳 true */
 async function analyzeProject(project, blob, { melodyOnly = false } = {}) {
   let cancelled = false, worker = null;
+  const lookup = new AbortController();
   const bar = h('div');
   const pct = h('div', { class: 'pct' }, '0%');
   const stage = h('div', { class: 'stage' }, '讀取音檔…');
@@ -104,7 +114,7 @@ async function analyzeProject(project, blob, { melodyOnly = false } = {}) {
         h('div', { class: 'bar' }, bar),
         pct,
         h('p', { class: 'muted small' }, '分析全部在這台裝置上進行。請保持畫面開啟。'),
-        h('button', { class: 'btn', onclick: () => { cancelled = true; worker?.terminate(); done(false); } }, '取消'),
+        h('button', { class: 'btn', onclick: () => { cancelled = true; lookup.abort(); worker?.terminate(); done(false); } }, '取消'),
       ))),
   }));
   const set = (p, text) => {
@@ -136,7 +146,31 @@ async function analyzeProject(project, blob, { melodyOnly = false } = {}) {
           const { doc, features } = m.result;
           // 人聲分離失敗：明確告訴使用者（旋律改從混音抓，會混進伴奏的音）
           if (doc.melodySource?.mix) toast(`人聲分離失敗（${doc.melodySource.step}：${doc.melodySource.message}），旋律改從完整混音抓，會比較不準。`, 9000);
+          let beforeLyrics = null;
+          if (melody && doc.melody.some(n => !n.i) && !project.doc?.lyrics && getSettings().autoLyrics) {
+            const info = songInfo(project.name);
+            const timeout = setTimeout(() => lookup.abort(), 10000);
+            try {
+              set(0.99, '查詢歌詞並對齊人聲…');
+              const rows = canLookup(info) ? await searchSongs(info, duration, lookup.signal) : [];
+              if (cancelled) return;
+              const song = bestSong(rows, info);
+              if (song) {
+                const match = matchLyrics(doc, song.text);
+                beforeLyrics = JSON.stringify(doc);
+                assignLyrics(doc, match, { id: song.id, title: song.title, artist: song.artist });
+                toast('LRCLIB 已配詞 ' + match.placed + ' / ' + match.total + ' 字，請在簡譜或五線譜核對', 6500);
+              } else toast('沒有確定的版本，可從「⋯ → 自動配詞」選歌', 6000);
+            } catch {
+              if (!cancelled) toast('未能自動配詞，樂譜照常儲存。可從「⋯ → 自動配詞」重試', 6000);
+            } finally { clearTimeout(timeout); }
+          }
+          if (cancelled) return;
           if (melodyOnly) { done(doc); return; }
+          if (project.doc?.lyrics && melody) {
+            try { assignLyrics(doc, matchLyrics(doc, project.doc.lyricLrc || project.doc.lyrics), project.doc.lyricSource); }
+            catch { doc.lyrics = project.doc.lyrics; doc.melody = applyLyrics(doc.lyrics, doc.melody); }
+          }
           const now = Date.now();
           const full = {
             ...project,
@@ -146,7 +180,7 @@ async function analyzeProject(project, blob, { melodyOnly = false } = {}) {
             preview: analyzedSeconds < duration - 0.5,
             doc,
             original: JSON.parse(JSON.stringify(doc)),
-            history: { undo: [], redo: [] },
+            history: { undo: beforeLyrics ? [beforeLyrics] : [], redo: [] },
           };
           try {
             await store.putFeatures(project.id, features);

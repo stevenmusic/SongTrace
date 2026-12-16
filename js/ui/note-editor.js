@@ -1,7 +1,8 @@
 // 旋律編輯面板：點簡譜上的音符後出現。改音高（1–7、升降、八度）、長度、歌詞，或刪除／新增。
 import { h, openPanel, toast } from './dom.js';
 import { getSettings } from '../settings.js';
-import { lyricLines } from '../model/lyrics.js';
+import { bestSong, canLookup, searchSongs, songInfo } from '../import/lyrics.js';
+import { assignLyrics, matchLyrics } from '../model/timed-lyrics.js';
 import { spellMelody, romanKey } from '../theory/chord.js';
 import { parseName, spellPc, keyTonicPc, mod12 } from '../theory/notes.js';
 import { jianpuNote, chooseTonicMidi } from './jianpu.js';
@@ -130,24 +131,66 @@ export function openNoteEditor(ctx, target) {
   return closeAll;
 }
 
-/** 歌詞面板：貼上整首歌詞，自動一字一音分配 */
-export function openLyricsPanel(ctx) {
-  const { ed } = ctx;
-  const area = h('textarea', { class: 'text lyrics-area', rows: 10, placeholder: '把整首歌詞貼在這裡' }, ed.doc.lyrics || '');
+/** 既有作品也可以直接搜尋，保留手動修正和復原。 */
+export function openLyricsPanel({ ed, project }) {
+  const info = songInfo(project?.name || ed.project.name);
+  const title = h('input', { class: 'text', placeholder: '歌名', 'aria-label': '歌名', value: info.title });
+  const artist = h('input', { class: 'text', placeholder: '歌手（選填）', 'aria-label': '歌手', value: info.artist });
+  const area = h('textarea', { class: 'text lyrics-area', rows: 7, placeholder: '也可貼上歌詞或 LRC' });
   area.value = ed.doc.lyrics || '';
-  openPanel(close => h('div', null,
-    h('h3', null, '貼上歌詞'),
-    h('p', { class: 'muted small' }, '請保留原本的分行：每一行歌詞會對到一句旋律（休止後開始的那一段）。一個字唱好幾個音（拖腔）時只放在第一個音；前奏、間奏的樂器旋律不放字；[副歌]、作詞作曲這類的行會略過。字多於音符時會依換字訊號或時值拆分長音，最短為十六分音符。分配字數只計算已放上音符的字，請對照原唱檢查音高和拍位。'),
-    area,
+  const source = ed.doc.lyricSource;
+  const status = h('p', { class: 'muted small', role: 'status' },
+    source ? 'LRCLIB · ' + source.artist + ' — ' + source.title : '');
+  const review = source?.incomplete?.length ? h('p', { class: 'muted small' },
+    '自動配詞時第 ' + source.incomplete.join('、') + ' 行未完全對上，原文保留在下方。') : null;
+  const results = h('div');
+  let request;
+  const apply = (text, song) => {
+    if (!ed.doc.melody.some(n => !n.i)) return toast('這首歌還沒有人聲旋律');
+    if (!text.trim()) { ed.setLyrics(''); close(); return; }
+    try {
+      const match = matchLyrics(ed.doc, text);
+      ed.commit(doc => assignLyrics(doc, match, song), { kind: 'melody' });
+      close();
+      toast('已配詞 ' + match.placed + ' / ' + match.total + ' 字' +
+        (match.placed < match.total ? '，有 ' + (match.total - match.placed) + ' 字未對應' : '，請核對唱詞與節奏'), 6000);
+    } catch (e) { status.textContent = e.message; }
+  };
+  const find = h('button', { class: 'btn primary block', onclick: async () => {
+    const info = { title: title.value.trim(), artist: artist.value.trim() };
+    if (!canLookup(info)) { status.textContent = '請填入歌名，可另填歌手'; return; }
+    find.disabled = true;
+    results.replaceChildren();
+    status.textContent = '正在搜尋歌詞…';
+    request = new AbortController();
+    const timeout = setTimeout(() => request.abort(), 10000);
+    try {
+      const rows = await searchSongs(info, ed.project.audio?.duration, request.signal);
+      if (!find.isConnected || request.signal.aborted) return;
+      const song = bestSong(rows, info);
+      const use = row => apply(row.text, { id: row.id, title: row.title, artist: row.artist });
+      if (song && !area.value.trim() && !ed.doc.melody.some(n => n.l)) return use(song);
+      status.textContent = rows.length ? '請選擇版本，套用後可以復原。' : '找不到歌詞，請修改歌名或清空歌手再試。';
+      for (const row of rows) {
+        const sec = Math.round(row.duration || 0);
+        results.append(h('button', { class: 'btn block', style: { height: 'auto', whiteSpace: 'normal', marginBottom: '6px' },
+          onclick: () => use(row) }, row.artist + ' — ' + row.title + ' · ' + Math.floor(sec / 60) + ':' +
+            String(sec % 60).padStart(2, '0') + (row.timed ? ' · 同步' : ' · 純文字') + (row.album ? ' · ' + row.album : '')));
+      }
+    } catch { status.textContent = '查詢失敗，請確認網路後再試。原有歌詞已保留。'; }
+    finally { clearTimeout(timeout); find.disabled = false; }
+  } }, '搜尋並自動配詞');
+  const close = openPanel(() => h('div', null,
+    h('h3', null, '自動配詞'),
+    h('p', { class: 'muted small' }, '只將下方歌名與歌手送至 LRCLIB。版本明確時自動套用，已有歌詞時由你選擇是否取代。'),
+    title, artist, find, status, review, results,
+    h('h4', null, '編輯歌詞'), area,
+    h('p', { class: 'muted small' }, '一行一句，字多時會細分長音。修改文字後會重新配詞，請核對拍位。'),
     h('div', { class: 'row end' },
-      h('button', { class: 'btn', onclick: close }, '取消'),
+      h('button', { class: 'btn', onclick: () => close() }, '取消'),
       h('button', { class: 'btn primary', onclick: () => {
-        if (!ed.doc.melody.length) { toast('這首歌還沒有旋律，無法放歌詞'); return; }
-        ed.setLyrics(area.value);
-        close();
-        const total = lyricLines(area.value).flat().length;
-        const placed = ed.doc.melody.filter(n => !n.i && n.l).length;
-        toast('已分配 ' + placed + ' / ' + total + ' 字' + (placed < total ? '，尚有 ' + (total - placed) + ' 字缺少人聲音符' : '，請核對唱詞與節奏'));
-      } }, '套用')),
-  ));
+        if (area.value === (ed.doc.lyrics || '')) close();
+        else apply(area.value, null);
+      } }, '套用文字'))),
+  { onClose: () => request?.abort() });
 }

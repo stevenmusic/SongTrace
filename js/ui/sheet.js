@@ -97,6 +97,8 @@ export async function renderSheet(project, packedFeatures) {
         h('span', null, '調：', h('button', { onclick: () => sheetHooks.openKeyPicker?.(ctx) }, keyLabelZh(d.key))),
         h('span', null, h('button', { 'aria-label': '調整速度', onclick: () => openTempo() }, `♩ = ${Math.round(d.bpm)}`)),
         h('span', null, `${d.beatsPerBar}/4 拍`),
+        entitlement.paid && d.melody.some(n => !n.i) ? h('button', { class: 'no-print',
+          onclick: () => sheetHooks.openLyrics?.(ctx) }, d.lyrics ? '編輯歌詞' : '自動配詞') : null,
         d.transpose ? h('span', null, `已轉調 ${d.transpose > 0 ? '+' : ''}${d.transpose}`) : null,
       ),
       (() => {
@@ -206,7 +208,7 @@ export async function renderSheet(project, packedFeatures) {
         if (!entitlement.paid) { toast('和弦圖是付費功能'); sheetHooks.openPaywall?.(); return; }
         openDiagrams(ctx);
       }],
-      ['🎤', '貼上歌詞', () => sheetHooks.openLyrics?.(ctx)],
+      ['🎤', '自動配詞／編輯歌詞', () => sheetHooks.openLyrics?.(ctx)],
       entitlement.paid ? ['🎵', '重新辨識旋律', async () => {
         if (await confirmDialog('重新辨識旋律？目前的旋律修改會被取代（和弦不受影響，之後可以按「復原」找回）。', { ok: '重新辨識' })) sheetHooks.redoMelody?.(ctx);
       }] : null,
