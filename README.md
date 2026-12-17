@@ -99,6 +99,7 @@ node license/mtk-license.test.mjs # 前端授權模組 + Worker 整合
 ## 準確度測試與研究
 
 - [辨識演算法與文獻稽核](docs/detection-audit.md)
+- [採譜模型與分軌實錄比較](docs/model-selection.md)
 - [樂器辨識驗證](docs/instrument-accuracy.md)
 - `node tests/detection-regression.mjs`（慢速拍點、無可靠速度、鼓點不產生假和弦）
 - `node tests/instruments.mjs`（鋼琴、鼓、吉他、貝斯的起音與音高基線）

@@ -1,6 +1,8 @@
 // Node 24+: node tests/basic-pitch.mjs
 // Optional pitched piano benchmark on aligned sample-based render:
 // node tests/basic-pitch.mjs path/to/piano.wav path/to/ref.json
+// Add a third argument (candidate.json) to compare another model using the
+// exact same scorer. Both JSON files use [onset seconds, duration, MIDI pitch].
 // Use ffmpeg to convert audio to 22050 Hz mono signed 16-bit LE WAV first.
 // JSON is an array of [onset seconds, duration seconds, MIDI pitch].
 import assert from 'node:assert/strict';
@@ -96,6 +98,9 @@ function summary(label, ref, found) {
 }
 
 const external = process.argv.length > 2;
+if (external && (process.argv.length < 4 || process.argv.length > 5)) {
+  throw new Error('Usage: node tests/basic-pitch.mjs [piano.wav reference.json [candidate.json]]');
+}
 const [audio, ref] = external
   ? [wav(await readFile(process.argv[2])), JSON.parse(await readFile(process.argv[3], 'utf8'))]
   : synth();
@@ -107,6 +112,15 @@ try {
   summary('DSP', ref, dsp);
   summary('Basic Pitch', ref, raw);
   const matches = summary('Basic Pitch + DSP tail', ref, combined);
+  if (process.argv[4]) {
+    const candidate = JSON.parse(await readFile(process.argv[4], 'utf8'));
+    if (!Array.isArray(candidate) || candidate.some(note =>
+      !Array.isArray(note) || note.length !== 3 || !note.every(Number.isFinite) ||
+      note[0] < 0 || note[1] <= 0 || !Number.isInteger(note[2]) || note[2] < 0 || note[2] > 127)) {
+      throw new Error('Expected candidate notes as [start seconds, duration seconds, MIDI pitch]');
+    }
+    summary('Candidate', ref, candidate.map(([t, d, p]) => ({ t, d, p })));
+  }
   if (!external) {
     assert.equal(matches, ref.length);
     assert(combined.every(e => e.t >= 0 && e.t + e.d <= audio.length / sr + 1e-10));
