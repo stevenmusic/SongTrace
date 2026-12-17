@@ -68,7 +68,7 @@ export function renderPianoView(ctx, opts) {
       toggle('pianoSound', '🎹 播放鋼琴'),
       toggle('pianoOriginal', '🎧 播放原曲'),
       h('span', { class: 'spacer' }),
-      h('button', { class: 'chip-btn', onclick: () => sheetHooks.openInstrumentAnalysis?.(ctx) }, '辨識原演奏'),
+      h('button', { class: 'chip-btn', onclick: () => sheetHooks.openInstrumentAnalysis?.(ctx, { pianoHigh: true }) }, '辨識原演奏'),
       h('button', { class: 'chip-btn', onclick: () => exportMidi(ctx, pa, levelName) }, '匯出 MIDI'),
     ),
   );

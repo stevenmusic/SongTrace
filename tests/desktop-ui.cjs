@@ -9,7 +9,7 @@ const fs = require('node:fs');
 const assert = require('node:assert/strict');
 (async () => {
  const base = path.resolve(__dirname, '..');
- const mime = {'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.webmanifest':'application/manifest+json'};
+ const mime = {'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.wasm':'application/wasm','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.webmanifest':'application/manifest+json'};
  const server = http.createServer((req,res) => {
   const relative = decodeURIComponent(new URL(req.url, 'http://localhost').pathname).replace(/^\/+/, '') || 'index.html';
   const file = path.resolve(base, relative);
@@ -108,7 +108,7 @@ const assert = require('node:assert/strict');
  }
  sound.forEach((x,i)=>wav.writeInt16LE(Math.round(Math.max(-1,Math.min(1,x))*32767),44+2*i));
  await page.locator('#instrument-analysis-source').setInputFiles({name:'piano.wav',mimeType:'audio/wav',buffer:wav});
- await page.getByText('鋼琴模型（推薦，實驗）',{exact:true}).click();
+ await page.locator('#instrument-piano-engine').selectOption('dsp');
  await page.getByRole('button',{name:'辨識',exact:true}).click();
  await page.getByRole('button',{name:'辨識 MusicXML',exact:true}).waitFor();
  assert(await page.locator('#detected-piano-bpm').isVisible());
@@ -143,6 +143,25 @@ const assert = require('node:assert/strict');
  await (await originalGridDl).saveAs(path.join(outputs,'detected-original.musicxml'));
  const originalGrid=fs.readFileSync(path.join(outputs,'detected-original.musicxml'),'utf8');
  assert(originalGrid.includes('<beats>4</beats>')&&originalGrid.includes('<per-minute>120</per-minute>')&&originalGrid.includes('第一拍待確認'));
+ if(process.env.SONGTRACE_TK_WAV && process.env.SONGTRACE_TK_ASSETS){
+   const modelURL='https://huggingface.co/TuesdayCrowd/transkun-onnx/resolve/**';
+   await page.route(modelURL, route=>{
+     const name=path.basename(new URL(route.request().url()).pathname);
+     return route.fulfill({path:path.join(process.env.SONGTRACE_TK_ASSETS,name),
+       contentType:'application/octet-stream',headers:{'access-control-allow-origin':'*'}});
+   });
+   await page.locator('#instrument-analysis-source').setInputFiles(process.env.SONGTRACE_TK_WAV);
+   await page.locator('#instrument-piano-engine').selectOption('transkun');
+   await page.getByRole('button',{name:'辨識',exact:true}).click();
+   await page.getByText(/Transkun V2 · /).waitFor({timeout:360000});
+   await page.locator('#detected-piano-bpm').fill('120');
+   const event=page.waitForEvent('download');
+   await page.getByRole('button',{name:'辨識 MusicXML',exact:true}).click();
+   await (await event).saveAs(path.join(outputs,'transkun.musicxml'));
+   assert(fs.readFileSync(path.join(outputs,'transkun.musicxml'),'utf8').includes('<pitch>'));
+   await page.unroute(modelURL);
+   console.log('Transkun browser Worker to nonempty MusicXML passed');
+ }
  await page.getByRole('button',{name:'關閉',exact:true}).click();
  console.log('Detected piano Worker, original/standalone grids, XML and PDF passed');
  // Real Worker -> on-screen percussion score -> current-tab export.

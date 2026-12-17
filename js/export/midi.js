@@ -65,10 +65,11 @@ export function toDetectedMidi(events, mode, title = 'SongTrace') {
   const at = sec => Math.round(sec * PPQ * 2);
   const data = [{ t: 0, o: 0, b: [0xff, 0x51, 3, 0x07, 0xa1, 0x20] }];
   if (!drum) data.push({ t: 0, o: 0, b: [0xc0 | ch, program] });
-  for (const { t, d, p } of events) {
+  for (const { t, d, p, velocity } of events) {
     if (!Number.isInteger(p) || p < 0 || p > 127 || !Number.isFinite(t) || !Number.isFinite(d) || t < 0 || d <= 0) continue;
     const start = at(t), end = Math.max(start + 1, at(t + d));
-    data.push({ t: start, o: 2, b: [0x90 | ch, p, 80] }, { t: end, o: 1, b: [0x80 | ch, p, 0] });
+    const v = Number.isFinite(velocity) ? Math.max(1, Math.min(127, Math.round(velocity))) : 80;
+    data.push({ t: start, o: 2, b: [0x90 | ch, p, v] }, { t: end, o: 1, b: [0x80 | ch, p, 0] });
   }
   return Uint8Array.from([...chunk('MThd', [0, 0, 0, 1, PPQ >> 8, PPQ & 255]), ...chunk('MTrk', trackData(data, title))]);
 }

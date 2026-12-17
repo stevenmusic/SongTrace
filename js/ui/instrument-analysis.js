@@ -8,20 +8,22 @@ import { toDetectedMidi } from '../export/midi.js';
 import { safeName, shareFile } from '../export/share.js';
 import { manualPianoGrid, projectPianoGrid, toDetectedPianoXML } from '../export/detected-piano-xml.js';
 import { printScore } from '../export/print-score.js';
+import { analyzeLocalDrums, isLocalDrumSite, localDrumStatus, LOCAL_DRUMS_DOC } from '../analysis/local-drums.js';
 
 const GROUPS = { kick: '大鼓', snare: '小鼓', cymbal: '鈸／踩鈸', tom: '通鼓' };
 const noteName = p => ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'][p % 12] + (Math.floor(p / 12) - 1);
 const at = t => Math.floor(t / 60) + ':' + (t % 60).toFixed(2).padStart(5, '0');
 const PAGE_SIZE = 50;
 
-sheetHooks.openInstrumentAnalysis = ctx => {
+sheetHooks.openInstrumentAnalysis = (ctx, { pianoHigh = false } = {}) => {
   let active = null, closed = false, output = [], outputMode = 'piano', mode = 'piano', page = 0;
   let pianoControls = null;
   let outputSource = null, outputMethod = 'dsp', stemURL = '', stemPlayer = null;
-  const preferred = { piano: true, guitar: false };
+  const preferred = { guitar: false };
   const body = h('div');
   const cancel = () => {
     active?.worker?.terminate();
+    active?.abort?.abort();
     active = null;
   };
   const releaseStem = () => {
@@ -30,8 +32,28 @@ sheetHooks.openInstrumentAnalysis = ctx => {
   };
   const close = openPanel(body, { onClose: () => { closed = true; cancel(); releaseStem(); } });
   const method = h('input', { type: 'checkbox', checked: true });
-  const methodText = h('span', null, '鋼琴模型（推薦，實驗）');
-  const methodLabel = h('label', { class: 'check' }, method, methodText);
+  const methodLabel = h('label', { class: 'check hidden' }, method, '木吉他模型（實驗）');
+  const pianoEngine = h('select', { id: 'instrument-piano-engine', class: 'text', 'aria-label': '鋼琴辨識模型',
+    onchange: () => clearResults() },
+    h('option', { value: 'model' }, 'Basic Pitch（輕量）'),
+    h('option', { value: 'transkun' }, 'Transkun V2（高精度獨奏）'),
+    h('option', { value: 'dsp' }, '訊號分析'));
+  const desktop = !((navigator.maxTouchPoints || 0) > 1 && /Mac|iPhone|iPad/i.test(navigator.userAgent))
+    && !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  pianoEngine.value = pianoHigh && desktop ? 'transkun' : 'model';
+  const pianoEngineRow = h('div', null, h('label', { class: 'field', for: pianoEngine.id }, '鋼琴辨識模型'),
+    pianoEngine, h('p', { class: 'muted small' }, 'Transkun 適合獨奏或已分離的鋼琴。本機瀏覽器運算，首次約需下載 56 MB；手機或記憶體不足時建議輕量版。'));
+  const drumEngine = h('select', { id: 'instrument-drum-engine', class: 'text', 'aria-label': '鼓辨識模型',
+    onchange: () => clearResults() },
+    h('option', { value: 'dsp' }, '訊號分析'));
+  const drumEngineRow = h('div', { class: 'hidden' },
+    h('label', { class: 'field', for: drumEngine.id }, '鼓辨識模型'), drumEngine,
+    h('p', { class: 'muted small' }, h('a', { href: LOCAL_DRUMS_DOC, target: '_blank', rel: 'noopener' }, '本機高精度鼓安裝（研究分軌）')));
+  if (isLocalDrumSite()) localDrumStatus().then(config => {
+    if (closed || !config?.drums) return;
+    drumEngine.append(h('option', { value: 'adt-str' }, 'ADT_STR（已是鼓軌）'));
+    if (config.separate) drumEngine.append(h('option', { value: 'htdemucs-adt-str' }, 'HTDemucs＋ADT_STR（由混音分軌，研究）'));
+  }).catch(() => {});
   const source = h('input', { type: 'file', id: 'instrument-analysis-source', accept: 'audio/*,.mp3,.m4a,.wav,.flac,.ogg,.aac',
     onchange: () => clearResults() });
   const clearSource = h('button', { class: 'btn', onclick: () => { source.value = ''; clearResults(); } }, '改用作品原音');
@@ -39,7 +61,8 @@ sheetHooks.openInstrumentAnalysis = ctx => {
     mode = e.currentTarget.value;
     methodLabel.classList.toggle('hidden', !Object.hasOwn(preferred, mode));
     method.checked = !!preferred[mode];
-    methodText.textContent = mode === 'guitar' ? '木吉他模型（實驗）' : '鋼琴模型（推薦，實驗）';
+    pianoEngineRow.classList.toggle('hidden', mode !== 'piano');
+    drumEngineRow.classList.toggle('hidden', mode !== 'drums');
     if (!active) clearResults();
   } }, INSTRUMENT_MODES.map(m => h('option', { value: m.id }, m.label)));
   const status = h('p', { class: 'muted', role: 'status' });
@@ -55,7 +78,7 @@ sheetHooks.openInstrumentAnalysis = ctx => {
     cancel(); setBusy(false); status.textContent = '已取消辨識';
   } }, '取消辨識');
   function setBusy(on) {
-    select.disabled = source.disabled = clearSource.disabled = method.disabled = start.disabled = on;
+    select.disabled = source.disabled = clearSource.disabled = method.disabled = pianoEngine.disabled = drumEngine.disabled = start.disabled = on;
     stop.classList.toggle('hidden', !on);
   }
   // External stems may be trimmed or resampled, so never silently reuse the project grid.
@@ -100,7 +123,8 @@ sheetHooks.openInstrumentAnalysis = ctx => {
     const name = INSTRUMENT_MODES.find(m => m.id === outputMode).label;
     const list = output.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
     result.replaceChildren(h('p', null, `${name}：${output.length} ${outputMode === 'drums' ? '次擊打' : '個音符'}（估計）`),
-      h('p', { class: 'muted small' }, `${outputMethod === 'model' ? ((outputMode === 'guitar' ? '木吉他' : '鋼琴') + '模型（實驗）') : '訊號分析'} · ${outputSource ? outputSource.name : '作品原音'}`),
+      h('p', { class: 'muted small' }, `${{ model: 'Basic Pitch', transkun: 'Transkun V2', 'adt-str': 'ADT_STR',
+        'htdemucs-adt-str': 'HTDemucs＋ADT_STR' }[outputMethod] || '訊號分析'} · ${outputSource ? outputSource.name : '作品原音'}`),
       ...(output.length ? [
         h('div', { class: 'row' },
           h('button', { class: 'btn', onclick: async () => {
@@ -144,13 +168,29 @@ sheetHooks.openInstrumentAnalysis = ctx => {
     setBusy(true);
     clearResults();
     const selectedSource = source.files[0] || null;
-    const selectedMethod = preferred[mode] ? 'model' : 'dsp';
+    const selectedMethod = mode === 'piano' ? pianoEngine.value : mode === 'drums' ? drumEngine.value :
+      preferred[mode] ? 'model' : 'dsp';
     status.textContent = selectedSource ? '正在讀取選取的音軌…' : '正在讀取原始音檔…';
     try {
       const blob = selectedSource || await store.getAudio(ctx.project.id);
       if (closed || active !== job) return;
       if (!blob) throw new Error('作品沒有原音檔');
-      const { signal, sampleRate } = await decodeToMono(blob, { maxSeconds: entitlement.maxSeconds });
+      const done = (data, message) => {
+        if (closed || active !== job) return;
+        job.abort = null; cancel(); setBusy(false); status.textContent = message;
+        output = data.events; outputMode = mode; outputSource = selectedSource; outputMethod = data.method; page = 0; paintResults();
+      };
+      if (mode === 'drums' && selectedMethod !== 'dsp') {
+        job.abort = new AbortController();
+        status.textContent = '本機高精度鼓辨識中，較長錄音需數分鐘（限前 180 秒）…';
+        const r = await analyzeLocalDrums(blob, { split: selectedMethod === 'htdemucs-adt-str',
+          maxSeconds: entitlement.maxSeconds, signal: job.abort.signal });
+        done(r, '本機高精度辨識完成' + (r.unsupported ? `；${r.unsupported} 個額外鼓件未納入四類鼓譜。` : ''));
+        return;
+      }
+      const { signal, sampleRate } = await decodeToMono(blob, {
+        maxSeconds: entitlement.maxSeconds, monoRate: selectedMethod === 'transkun' ? 44100 : undefined,
+      });
       if (closed || active !== job) return;
       const worker = new Worker(new URL('../analysis/instrument-worker.js', import.meta.url), { type: 'module' });
       job.worker = worker;
@@ -165,11 +205,12 @@ sheetHooks.openInstrumentAnalysis = ctx => {
         if (data.type === 'progress') status.textContent = `${data.stage || '分析中'}… ${Math.round(data.p * 100)}%`;
         if (data.type === 'error') fail(data.message);
         if (data.type === 'done') {
-          cancel(); setBusy(false); status.textContent = data.fallback ? `${runMode === 'guitar' ? '吉他' : '鋼琴'}模型無法使用，已改用訊號分析完成。` : '辨識完成';
-          output = data.events; outputMode = runMode; outputSource = selectedSource; outputMethod = data.method; page = 0; paintResults();
+          done(data, data.fallback ? `${runMode === 'guitar' ? '吉他' : '鋼琴'}模型無法使用，已改用訊號分析完成。` :
+            data.transkunFallback ? 'Transkun 無法使用，已改用 Basic Pitch 完成。' :
+            data.compact ? 'Transkun 低記憶體模式辨識完成。' : '辨識完成');
         }
       };
-      worker.postMessage({ signal, sampleRate, mode: runMode, method: selectedMethod }, [signal.buffer]);
+      worker.postMessage({ signal, sampleRate, mode: runMode, method: selectedMethod, compact: !desktop }, [signal.buffer]);
     } catch (err) {
       if (closed || active !== job) return;
       cancel(); setBusy(false); status.textContent = '辨識失敗：' + errMsg(err);
@@ -177,9 +218,9 @@ sheetHooks.openInstrumentAnalysis = ctx => {
   }
   body.append(
     h('h3', null, '樂器辨識'),
-    h('p', { class: 'muted' }, '可用作品原音估計，或選自己的單樂器／已分離音軌以提高準確度。SongTrace 不會分離樂器；音檔不會上傳，也不會取代作品原音或樂譜。'),
+    h('p', { class: 'muted' }, '可用作品原音估計，或選自己的單樂器／已分離音軌。辨識不會上傳音檔，也不會取代作品原音或樂譜。'),
     h('label', { class: 'field', for: 'instrument-analysis-mode' }, '樂器'),
-    select, methodLabel,
+    select, pianoEngineRow, methodLabel, drumEngineRow,
     h('label', { class: 'field', for: 'instrument-analysis-source' }, '另選本機音軌（選填）'),
     source,
     h('div', { class: 'row' }, start, stop, clearSource, h('button', { class: 'btn', onclick: close }, '關閉')),
