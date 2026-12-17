@@ -8,10 +8,12 @@ import { createHash } from 'node:crypto';
 import { computeFeatures } from '../js/analysis/dsp.js';
 import { detectBeats } from '../js/analysis/beats.js';
 import { analyzeFeatures } from '../js/analysis/analyze.js';
-import { notesFromTrack, extractMelody, tickTime, timeToTick } from '../js/analysis/melody.js';
+import { notesFromTrack, extractMelody, tickTime, timeToTick, preserveVocalRests } from '../js/analysis/melody.js';
 import { onsetStats, boundaryStats } from './lib/note-onset-score.mjs';
+import { probeGridStarts } from './lib/vocal-grid-probe.mjs';
 
-const [dir,out,...ids]=process.argv.slice(2);
+const [dir,out,...args]=process.argv.slice(2);
+const compareGrid=args.includes('--grid-probe'),ids=args.filter(x=>x!=='--grid-probe');
 if(!dir||!out)throw Error('Usage: node tests/vocal-onsets.mjs DIR NEW_OUTPUT.json [ids...]');
 if(fs.existsSync(out))throw Error('Will not overwrite a baseline. Choose a new output filename.');
 const names=ids.length?ids:fs.readdirSync(dir).filter(f=>f.endsWith('.flac')).map(f=>f.slice(0,-5)).sort();
@@ -34,7 +36,7 @@ for(const id of names){
   const feat=computeFeatures(signal,sr,()=>{},{melody:true,vocals:signal});
   const {times}=detectBeats(feat);
   const raw=[], gridRaw=[];
-  const seg=notesFromTrack(feat.pitchTrack,feat.onsetRate,times,feat.tuning,{syllables:feat.syllables,syllableDip:feat.syllableDip,onsetAudit:raw,gridAudit:gridRaw});
+  const seg=notesFromTrack(feat.pitchTrack,feat.onsetRate,times,feat.tuning,{syllables:feat.syllables,syllableDip:feat.syllableDip,onsetAudit:raw,gridAudit:gridRaw,preserveRests:preserveVocalRests(feat)});
   const time=(notes,beats)=>notes.filter(n=>!n.i).map(n=>({t:tickTime(beats,n.s),p:n.p+feat.tuning,end:tickTime(beats,n.s+n.d)}));
   const extracted=extractMelody(feat,times), {doc}=analyzeFeatures(feat,()=>{},{melody:true});
   const predictions={frame:raw.map(n=>({...n,t:n.frameT,p:n.p+feat.tuning})),raw:raw.map(n=>({...n,p:n.p+feat.tuning})),gridRaw:time(gridRaw,times),grid:time(seg,times),extract:time(extracted,times),final:time(doc.melody,doc.beats)};
@@ -55,7 +57,12 @@ for(const id of names){
     for(const k of ['ref','pred','hit50','onsetOffset','repeatRef','repeatPred','repeatHit50','heldFalse'])g[k]=(g[k]||0)+b[k];
     g.startMs.push(...b.startMs);g.releaseMs.push(...b.releaseMs);
   }
-  tracks.push({id,audioSHA256:hash(file),labelSHA256:hash(label),reference,predictions,scores,boundaries:edges});
+  let gridProbe;
+  if(compareGrid){
+    const {straight,candidate,selectedBeats,changed}=probeGridStarts(predictions.raw,times);
+    gridProbe={straight:onsetStats(reference,straight),candidate:onsetStats(reference,candidate),selectedBeats,changed};
+  }
+  tracks.push({id,audioSHA256:hash(file),labelSHA256:hash(label),reference,predictions,scores,boundaries:edges,...(gridProbe?{gridProbe}:{})});
   console.log(id,'ref',reference.length,'final50',scores.final.hit50,'final200',scores.final.hit200);
 }
 const quantile=(a,q)=>a.slice().sort((x,y)=>x-y)[Math.floor((a.length-1)*q)]??null;

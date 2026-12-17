@@ -1,0 +1,1707 @@
+{
+  "baselineCommit": "afb2bbf3bf6747af1b56adf83db2009c5407692b",
+  "datasetCommit": "93d36acd28cc46a53cd698260c0df459ec399056",
+  "note": "Same local SSVD audio and annotation files as v44 vocal-boundaries; no audio or reference notes redistributed.",
+  "devOptions": {
+    "baseline": {
+      "grid": {
+        "ref": 576,
+        "pred": 530,
+        "hit50": 235,
+        "onsetOffset": 173,
+        "repeatRef": 67,
+        "repeatPred": 30,
+        "repeatHit50": 12,
+        "heldFalse": 0,
+        "hit100": 361,
+        "mae": 111.823404255319,
+        "median": 35.99999999999959,
+        "bothF1": 0.3128390596745027,
+        "onsetF1": 0.42495479204339964
+      },
+      "final": {
+        "ref": 576,
+        "pred": 536,
+        "hit50": 227,
+        "onsetOffset": 169,
+        "repeatRef": 67,
+        "repeatPred": 37,
+        "repeatHit50": 14,
+        "heldFalse": 0,
+        "hit100": 360,
+        "mae": 100.05396475770917,
+        "median": 35.00000000000014,
+        "bothF1": 0.3039568345323741,
+        "onsetF1": 0.40827338129496404
+      }
+    },
+    "fill1": {
+      "grid": {
+        "ref": 576,
+        "pred": 530,
+        "hit50": 235,
+        "onsetOffset": 178,
+        "repeatRef": 67,
+        "repeatPred": 29,
+        "repeatHit50": 12,
+        "heldFalse": 0,
+        "hit100": 361,
+        "mae": 107.34680851063821,
+        "median": 30.999999999998806,
+        "bothF1": 0.321880650994575,
+        "onsetF1": 0.42495479204339964
+      },
+      "final": {
+        "ref": 576,
+        "pred": 535,
+        "hit50": 227,
+        "onsetOffset": 174,
+        "repeatRef": 67,
+        "repeatPred": 35,
+        "repeatHit50": 14,
+        "heldFalse": 0,
+        "hit100": 359,
+        "mae": 95.41960352422905,
+        "median": 24.00000000000091,
+        "bothF1": 0.3132313231323132,
+        "onsetF1": 0.40864086408640865
+      }
+    },
+    "noFill": {
+      "grid": {
+        "ref": 576,
+        "pred": 530,
+        "hit50": 235,
+        "onsetOffset": 196,
+        "repeatRef": 67,
+        "repeatPred": 29,
+        "repeatHit50": 12,
+        "heldFalse": 0,
+        "hit100": 361,
+        "mae": 93.47127659574464,
+        "median": 10.000000000005116,
+        "bothF1": 0.35443037974683544,
+        "onsetF1": 0.42495479204339964
+      },
+      "final": {
+        "ref": 576,
+        "pred": 535,
+        "hit50": 229,
+        "onsetOffset": 193,
+        "repeatRef": 67,
+        "repeatPred": 36,
+        "repeatHit50": 14,
+        "heldFalse": 0,
+        "hit100": 361,
+        "mae": 81.20305676855895,
+        "median": 7.4999999999967315,
+        "bothF1": 0.34743474347434744,
+        "onsetF1": 0.41224122412241226
+      }
+    },
+    "early15": {
+      "grid": {
+        "ref": 576,
+        "pred": 530,
+        "hit50": 235,
+        "onsetOffset": 169,
+        "repeatRef": 67,
+        "repeatPred": 29,
+        "repeatHit50": 12,
+        "heldFalse": 0,
+        "hit100": 361,
+        "mae": 112.18297872340408,
+        "median": 19.999999999999574,
+        "bothF1": 0.30560578661844484,
+        "onsetF1": 0.42495479204339964
+      },
+      "final": {
+        "ref": 576,
+        "pred": 536,
+        "hit50": 227,
+        "onsetOffset": 167,
+        "repeatRef": 67,
+        "repeatPred": 36,
+        "repeatHit50": 14,
+        "heldFalse": 0,
+        "hit100": 360,
+        "mae": 99.95264317180605,
+        "median": 18.99999999999835,
+        "bothF1": 0.30035971223021585,
+        "onsetF1": 0.40827338129496404
+      }
+    },
+    "early25": {
+      "grid": {
+        "ref": 576,
+        "pred": 530,
+        "hit50": 235,
+        "onsetOffset": 167,
+        "repeatRef": 67,
+        "repeatPred": 29,
+        "repeatHit50": 12,
+        "heldFalse": 0,
+        "hit100": 361,
+        "mae": 112.47127659574456,
+        "median": 15.999999999998238,
+        "bothF1": 0.30198915009041594,
+        "onsetF1": 0.42495479204339964
+      },
+      "final": {
+        "ref": 576,
+        "pred": 536,
+        "hit50": 226,
+        "onsetOffset": 165,
+        "repeatRef": 67,
+        "repeatPred": 36,
+        "repeatHit50": 14,
+        "heldFalse": 0,
+        "hit100": 361,
+        "mae": 100.1637168141592,
+        "median": 13.999999999999346,
+        "bothF1": 0.29676258992805754,
+        "onsetF1": 0.4064748201438849
+      }
+    },
+    "noFillEarly15": {
+      "grid": {
+        "ref": 576,
+        "pred": 530,
+        "hit50": 235,
+        "onsetOffset": 191,
+        "repeatRef": 67,
+        "repeatPred": 28,
+        "repeatHit50": 12,
+        "heldFalse": 0,
+        "hit100": 361,
+        "mae": 95.80319148936164,
+        "median": -7.999999999999119,
+        "bothF1": 0.3453887884267631,
+        "onsetF1": 0.42495479204339964
+      },
+      "final": {
+        "ref": 576,
+        "pred": 535,
+        "hit50": 230,
+        "onsetOffset": 191,
+        "repeatRef": 67,
+        "repeatPred": 35,
+        "repeatHit50": 14,
+        "heldFalse": 0,
+        "hit100": 361,
+        "mae": 83.2760869565217,
+        "median": -11.00000000000012,
+        "bothF1": 0.3438343834383438,
+        "onsetF1": 0.414041404140414
+      }
+    },
+    "fill1Early15": {
+      "grid": {
+        "ref": 576,
+        "pred": 530,
+        "hit50": 235,
+        "onsetOffset": 174,
+        "repeatRef": 67,
+        "repeatPred": 28,
+        "repeatHit50": 12,
+        "heldFalse": 0,
+        "hit100": 361,
+        "mae": 107.05106382978711,
+        "median": 16.750000000000043,
+        "bothF1": 0.31464737793851716,
+        "onsetF1": 0.42495479204339964
+      },
+      "final": {
+        "ref": 576,
+        "pred": 535,
+        "hit50": 227,
+        "onsetOffset": 172,
+        "repeatRef": 67,
+        "repeatPred": 34,
+        "repeatHit50": 14,
+        "heldFalse": 0,
+        "hit100": 359,
+        "mae": 94.63986784140963,
+        "median": 13.999999999999346,
+        "bothF1": 0.3096309630963096,
+        "onsetF1": 0.40864086408640865
+      }
+    }
+  },
+  "sets": {
+    "old": {
+      "totals": {
+        "baseline": {
+          "grid": {
+            "ref": 576,
+            "pred": 530,
+            "hit50": 235,
+            "onsetOffset": 173,
+            "repeatRef": 67,
+            "repeatPred": 30,
+            "repeatHit50": 12,
+            "heldFalse": 0,
+            "hit100": 361,
+            "mae": 111.823404255319,
+            "median": 35.99999999999959,
+            "bothF1": 0.3128390596745027,
+            "onsetF1": 0.42495479204339964
+          },
+          "final": {
+            "ref": 576,
+            "pred": 536,
+            "hit50": 227,
+            "onsetOffset": 169,
+            "repeatRef": 67,
+            "repeatPred": 37,
+            "repeatHit50": 14,
+            "heldFalse": 0,
+            "hit100": 360,
+            "mae": 100.05396475770917,
+            "median": 35.00000000000014,
+            "bothF1": 0.3039568345323741,
+            "onsetF1": 0.40827338129496404
+          }
+        },
+        "candidate": {
+          "grid": {
+            "ref": 576,
+            "pred": 530,
+            "hit50": 235,
+            "onsetOffset": 196,
+            "repeatRef": 67,
+            "repeatPred": 29,
+            "repeatHit50": 12,
+            "heldFalse": 0,
+            "hit100": 361,
+            "mae": 93.47127659574464,
+            "median": 10.000000000005116,
+            "bothF1": 0.35443037974683544,
+            "onsetF1": 0.42495479204339964
+          },
+          "final": {
+            "ref": 576,
+            "pred": 535,
+            "hit50": 229,
+            "onsetOffset": 193,
+            "repeatRef": 67,
+            "repeatPred": 36,
+            "repeatHit50": 14,
+            "heldFalse": 0,
+            "hit100": 361,
+            "mae": 81.20305676855895,
+            "median": 7.4999999999967315,
+            "bothF1": 0.34743474347434744,
+            "onsetF1": 0.41224122412241226
+          }
+        }
+      },
+      "tracks": [
+        {
+          "id": "100135",
+          "results": {
+            "baseline": {
+              "grid": {
+                "ref": 46,
+                "pred": 48,
+                "hit50": 12,
+                "onsetOffset": 8,
+                "repeatRef": 3,
+                "repeatPred": 2,
+                "repeatHit50": 1,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 46,
+                "pred": 48,
+                "hit50": 13,
+                "onsetOffset": 9,
+                "repeatRef": 3,
+                "repeatPred": 1,
+                "repeatHit50": 1,
+                "heldFalse": 0
+              }
+            },
+            "candidate": {
+              "grid": {
+                "ref": 46,
+                "pred": 48,
+                "hit50": 12,
+                "onsetOffset": 11,
+                "repeatRef": 3,
+                "repeatPred": 2,
+                "repeatHit50": 1,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 46,
+                "pred": 48,
+                "hit50": 13,
+                "onsetOffset": 12,
+                "repeatRef": 3,
+                "repeatPred": 1,
+                "repeatHit50": 1,
+                "heldFalse": 0
+              }
+            }
+          }
+        },
+        {
+          "id": "100144",
+          "results": {
+            "baseline": {
+              "grid": {
+                "ref": 46,
+                "pred": 43,
+                "hit50": 21,
+                "onsetOffset": 16,
+                "repeatRef": 5,
+                "repeatPred": 0,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 46,
+                "pred": 43,
+                "hit50": 17,
+                "onsetOffset": 13,
+                "repeatRef": 5,
+                "repeatPred": 1,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              }
+            },
+            "candidate": {
+              "grid": {
+                "ref": 46,
+                "pred": 43,
+                "hit50": 21,
+                "onsetOffset": 18,
+                "repeatRef": 5,
+                "repeatPred": 0,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 46,
+                "pred": 43,
+                "hit50": 17,
+                "onsetOffset": 15,
+                "repeatRef": 5,
+                "repeatPred": 1,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              }
+            }
+          }
+        },
+        {
+          "id": "100270",
+          "results": {
+            "baseline": {
+              "grid": {
+                "ref": 38,
+                "pred": 32,
+                "hit50": 14,
+                "onsetOffset": 9,
+                "repeatRef": 1,
+                "repeatPred": 0,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 38,
+                "pred": 32,
+                "hit50": 14,
+                "onsetOffset": 9,
+                "repeatRef": 1,
+                "repeatPred": 0,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              }
+            },
+            "candidate": {
+              "grid": {
+                "ref": 38,
+                "pred": 32,
+                "hit50": 14,
+                "onsetOffset": 11,
+                "repeatRef": 1,
+                "repeatPred": 0,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 38,
+                "pred": 32,
+                "hit50": 14,
+                "onsetOffset": 11,
+                "repeatRef": 1,
+                "repeatPred": 0,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              }
+            }
+          }
+        },
+        {
+          "id": "100388",
+          "results": {
+            "baseline": {
+              "grid": {
+                "ref": 32,
+                "pred": 24,
+                "hit50": 12,
+                "onsetOffset": 6,
+                "repeatRef": 6,
+                "repeatPred": 2,
+                "repeatHit50": 2,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 32,
+                "pred": 24,
+                "hit50": 12,
+                "onsetOffset": 6,
+                "repeatRef": 6,
+                "repeatPred": 2,
+                "repeatHit50": 2,
+                "heldFalse": 0
+              }
+            },
+            "candidate": {
+              "grid": {
+                "ref": 32,
+                "pred": 24,
+                "hit50": 12,
+                "onsetOffset": 8,
+                "repeatRef": 6,
+                "repeatPred": 2,
+                "repeatHit50": 2,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 32,
+                "pred": 24,
+                "hit50": 12,
+                "onsetOffset": 8,
+                "repeatRef": 6,
+                "repeatPred": 2,
+                "repeatHit50": 2,
+                "heldFalse": 0
+              }
+            }
+          }
+        },
+        {
+          "id": "100400",
+          "results": {
+            "baseline": {
+              "grid": {
+                "ref": 45,
+                "pred": 42,
+                "hit50": 25,
+                "onsetOffset": 23,
+                "repeatRef": 9,
+                "repeatPred": 7,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 45,
+                "pred": 42,
+                "hit50": 25,
+                "onsetOffset": 23,
+                "repeatRef": 9,
+                "repeatPred": 7,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              }
+            },
+            "candidate": {
+              "grid": {
+                "ref": 45,
+                "pred": 42,
+                "hit50": 25,
+                "onsetOffset": 23,
+                "repeatRef": 9,
+                "repeatPred": 7,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 45,
+                "pred": 42,
+                "hit50": 25,
+                "onsetOffset": 23,
+                "repeatRef": 9,
+                "repeatPred": 7,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              }
+            }
+          }
+        },
+        {
+          "id": "100620",
+          "results": {
+            "baseline": {
+              "grid": {
+                "ref": 46,
+                "pred": 39,
+                "hit50": 15,
+                "onsetOffset": 8,
+                "repeatRef": 5,
+                "repeatPred": 0,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 46,
+                "pred": 39,
+                "hit50": 15,
+                "onsetOffset": 8,
+                "repeatRef": 5,
+                "repeatPred": 0,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              }
+            },
+            "candidate": {
+              "grid": {
+                "ref": 46,
+                "pred": 39,
+                "hit50": 15,
+                "onsetOffset": 9,
+                "repeatRef": 5,
+                "repeatPred": 0,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 46,
+                "pred": 39,
+                "hit50": 17,
+                "onsetOffset": 11,
+                "repeatRef": 5,
+                "repeatPred": 1,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              }
+            }
+          }
+        },
+        {
+          "id": "100946",
+          "results": {
+            "baseline": {
+              "grid": {
+                "ref": 41,
+                "pred": 39,
+                "hit50": 24,
+                "onsetOffset": 22,
+                "repeatRef": 5,
+                "repeatPred": 4,
+                "repeatHit50": 3,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 41,
+                "pred": 39,
+                "hit50": 24,
+                "onsetOffset": 22,
+                "repeatRef": 5,
+                "repeatPred": 4,
+                "repeatHit50": 3,
+                "heldFalse": 0
+              }
+            },
+            "candidate": {
+              "grid": {
+                "ref": 41,
+                "pred": 39,
+                "hit50": 24,
+                "onsetOffset": 23,
+                "repeatRef": 5,
+                "repeatPred": 4,
+                "repeatHit50": 3,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 41,
+                "pred": 39,
+                "hit50": 24,
+                "onsetOffset": 23,
+                "repeatRef": 5,
+                "repeatPred": 4,
+                "repeatHit50": 3,
+                "heldFalse": 0
+              }
+            }
+          }
+        },
+        {
+          "id": "101520",
+          "results": {
+            "baseline": {
+              "grid": {
+                "ref": 27,
+                "pred": 28,
+                "hit50": 12,
+                "onsetOffset": 10,
+                "repeatRef": 5,
+                "repeatPred": 4,
+                "repeatHit50": 2,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 27,
+                "pred": 29,
+                "hit50": 13,
+                "onsetOffset": 11,
+                "repeatRef": 5,
+                "repeatPred": 6,
+                "repeatHit50": 3,
+                "heldFalse": 0
+              }
+            },
+            "candidate": {
+              "grid": {
+                "ref": 27,
+                "pred": 28,
+                "hit50": 12,
+                "onsetOffset": 12,
+                "repeatRef": 5,
+                "repeatPred": 4,
+                "repeatHit50": 2,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 27,
+                "pred": 29,
+                "hit50": 13,
+                "onsetOffset": 13,
+                "repeatRef": 5,
+                "repeatPred": 6,
+                "repeatHit50": 3,
+                "heldFalse": 0
+              }
+            }
+          }
+        },
+        {
+          "id": "101550",
+          "results": {
+            "baseline": {
+              "grid": {
+                "ref": 46,
+                "pred": 45,
+                "hit50": 23,
+                "onsetOffset": 18,
+                "repeatRef": 3,
+                "repeatPred": 2,
+                "repeatHit50": 1,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 46,
+                "pred": 46,
+                "hit50": 18,
+                "onsetOffset": 14,
+                "repeatRef": 3,
+                "repeatPred": 3,
+                "repeatHit50": 1,
+                "heldFalse": 0
+              }
+            },
+            "candidate": {
+              "grid": {
+                "ref": 46,
+                "pred": 45,
+                "hit50": 23,
+                "onsetOffset": 22,
+                "repeatRef": 3,
+                "repeatPred": 2,
+                "repeatHit50": 1,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 46,
+                "pred": 46,
+                "hit50": 18,
+                "onsetOffset": 17,
+                "repeatRef": 3,
+                "repeatPred": 3,
+                "repeatHit50": 1,
+                "heldFalse": 0
+              }
+            }
+          }
+        },
+        {
+          "id": "101552",
+          "results": {
+            "baseline": {
+              "grid": {
+                "ref": 27,
+                "pred": 23,
+                "hit50": 13,
+                "onsetOffset": 4,
+                "repeatRef": 5,
+                "repeatPred": 0,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 27,
+                "pred": 26,
+                "hit50": 14,
+                "onsetOffset": 7,
+                "repeatRef": 5,
+                "repeatPred": 3,
+                "repeatHit50": 1,
+                "heldFalse": 0
+              }
+            },
+            "candidate": {
+              "grid": {
+                "ref": 27,
+                "pred": 23,
+                "hit50": 13,
+                "onsetOffset": 4,
+                "repeatRef": 5,
+                "repeatPred": 0,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 27,
+                "pred": 26,
+                "hit50": 14,
+                "onsetOffset": 7,
+                "repeatRef": 5,
+                "repeatPred": 3,
+                "repeatHit50": 1,
+                "heldFalse": 0
+              }
+            }
+          }
+        },
+        {
+          "id": "101696",
+          "results": {
+            "baseline": {
+              "grid": {
+                "ref": 27,
+                "pred": 28,
+                "hit50": 9,
+                "onsetOffset": 6,
+                "repeatRef": 5,
+                "repeatPred": 5,
+                "repeatHit50": 1,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 27,
+                "pred": 28,
+                "hit50": 9,
+                "onsetOffset": 6,
+                "repeatRef": 5,
+                "repeatPred": 5,
+                "repeatHit50": 1,
+                "heldFalse": 0
+              }
+            },
+            "candidate": {
+              "grid": {
+                "ref": 27,
+                "pred": 28,
+                "hit50": 9,
+                "onsetOffset": 8,
+                "repeatRef": 5,
+                "repeatPred": 5,
+                "repeatHit50": 1,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 27,
+                "pred": 28,
+                "hit50": 9,
+                "onsetOffset": 8,
+                "repeatRef": 5,
+                "repeatPred": 5,
+                "repeatHit50": 1,
+                "heldFalse": 0
+              }
+            }
+          }
+        },
+        {
+          "id": "101697",
+          "results": {
+            "baseline": {
+              "grid": {
+                "ref": 65,
+                "pred": 58,
+                "hit50": 36,
+                "onsetOffset": 29,
+                "repeatRef": 5,
+                "repeatPred": 2,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 65,
+                "pred": 59,
+                "hit50": 34,
+                "onsetOffset": 27,
+                "repeatRef": 5,
+                "repeatPred": 3,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              }
+            },
+            "candidate": {
+              "grid": {
+                "ref": 65,
+                "pred": 58,
+                "hit50": 36,
+                "onsetOffset": 32,
+                "repeatRef": 5,
+                "repeatPred": 1,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 65,
+                "pred": 58,
+                "hit50": 34,
+                "onsetOffset": 30,
+                "repeatRef": 5,
+                "repeatPred": 1,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              }
+            }
+          }
+        },
+        {
+          "id": "101763",
+          "results": {
+            "baseline": {
+              "grid": {
+                "ref": 59,
+                "pred": 53,
+                "hit50": 9,
+                "onsetOffset": 6,
+                "repeatRef": 4,
+                "repeatPred": 0,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 59,
+                "pred": 53,
+                "hit50": 9,
+                "onsetOffset": 6,
+                "repeatRef": 4,
+                "repeatPred": 0,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              }
+            },
+            "candidate": {
+              "grid": {
+                "ref": 59,
+                "pred": 53,
+                "hit50": 9,
+                "onsetOffset": 7,
+                "repeatRef": 4,
+                "repeatPred": 0,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 59,
+                "pred": 53,
+                "hit50": 9,
+                "onsetOffset": 7,
+                "repeatRef": 4,
+                "repeatPred": 0,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              }
+            }
+          }
+        },
+        {
+          "id": "101824",
+          "results": {
+            "baseline": {
+              "grid": {
+                "ref": 31,
+                "pred": 28,
+                "hit50": 10,
+                "onsetOffset": 8,
+                "repeatRef": 6,
+                "repeatPred": 2,
+                "repeatHit50": 2,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 31,
+                "pred": 28,
+                "hit50": 10,
+                "onsetOffset": 8,
+                "repeatRef": 6,
+                "repeatPred": 2,
+                "repeatHit50": 2,
+                "heldFalse": 0
+              }
+            },
+            "candidate": {
+              "grid": {
+                "ref": 31,
+                "pred": 28,
+                "hit50": 10,
+                "onsetOffset": 8,
+                "repeatRef": 6,
+                "repeatPred": 2,
+                "repeatHit50": 2,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 31,
+                "pred": 28,
+                "hit50": 10,
+                "onsetOffset": 8,
+                "repeatRef": 6,
+                "repeatPred": 2,
+                "repeatHit50": 2,
+                "heldFalse": 0
+              }
+            }
+          }
+        }
+      ]
+    },
+    "new": {
+      "totals": {
+        "baseline": {
+          "grid": {
+            "ref": 519,
+            "pred": 487,
+            "hit50": 200,
+            "onsetOffset": 140,
+            "repeatRef": 29,
+            "repeatPred": 16,
+            "repeatHit50": 4,
+            "heldFalse": 2,
+            "hit100": 311,
+            "mae": 107.29749999999987,
+            "median": 29.000000000003467,
+            "bothF1": 0.2783300198807157,
+            "onsetF1": 0.3976143141153082
+          },
+          "final": {
+            "ref": 519,
+            "pred": 490,
+            "hit50": 199,
+            "onsetOffset": 143,
+            "repeatRef": 29,
+            "repeatPred": 17,
+            "repeatHit50": 4,
+            "heldFalse": 2,
+            "hit100": 302,
+            "mae": 106.50753768844207,
+            "median": 28.999999999999915,
+            "bothF1": 0.28344895936570863,
+            "onsetF1": 0.39444995044598613
+          }
+        },
+        "candidate": {
+          "grid": {
+            "ref": 519,
+            "pred": 487,
+            "hit50": 200,
+            "onsetOffset": 161,
+            "repeatRef": 29,
+            "repeatPred": 15,
+            "repeatHit50": 4,
+            "heldFalse": 2,
+            "hit100": 311,
+            "mae": 88.19624999999992,
+            "median": -0.24999999999941735,
+            "bothF1": 0.32007952286282304,
+            "onsetF1": 0.3976143141153082
+          },
+          "final": {
+            "ref": 519,
+            "pred": 489,
+            "hit50": 198,
+            "onsetOffset": 163,
+            "repeatRef": 29,
+            "repeatPred": 17,
+            "repeatHit50": 4,
+            "heldFalse": 2,
+            "hit100": 301,
+            "mae": 87.3939393939393,
+            "median": -0.24999999999941735,
+            "bothF1": 0.32341269841269843,
+            "onsetF1": 0.39285714285714285
+          }
+        }
+      },
+      "tracks": [
+        {
+          "id": "101666",
+          "results": {
+            "baseline": {
+              "grid": {
+                "ref": 61,
+                "pred": 52,
+                "hit50": 0,
+                "onsetOffset": 0,
+                "repeatRef": 2,
+                "repeatPred": 2,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 61,
+                "pred": 53,
+                "hit50": 0,
+                "onsetOffset": 0,
+                "repeatRef": 2,
+                "repeatPred": 3,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              }
+            },
+            "candidate": {
+              "grid": {
+                "ref": 61,
+                "pred": 52,
+                "hit50": 0,
+                "onsetOffset": 0,
+                "repeatRef": 2,
+                "repeatPred": 2,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 61,
+                "pred": 53,
+                "hit50": 0,
+                "onsetOffset": 0,
+                "repeatRef": 2,
+                "repeatPred": 3,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              }
+            }
+          }
+        },
+        {
+          "id": "101806",
+          "results": {
+            "baseline": {
+              "grid": {
+                "ref": 13,
+                "pred": 14,
+                "hit50": 6,
+                "onsetOffset": 6,
+                "repeatRef": 0,
+                "repeatPred": 0,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 13,
+                "pred": 14,
+                "hit50": 6,
+                "onsetOffset": 6,
+                "repeatRef": 0,
+                "repeatPred": 0,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              }
+            },
+            "candidate": {
+              "grid": {
+                "ref": 13,
+                "pred": 14,
+                "hit50": 6,
+                "onsetOffset": 6,
+                "repeatRef": 0,
+                "repeatPred": 0,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 13,
+                "pred": 14,
+                "hit50": 6,
+                "onsetOffset": 6,
+                "repeatRef": 0,
+                "repeatPred": 0,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              }
+            }
+          }
+        },
+        {
+          "id": "101813",
+          "results": {
+            "baseline": {
+              "grid": {
+                "ref": 33,
+                "pred": 32,
+                "hit50": 25,
+                "onsetOffset": 17,
+                "repeatRef": 2,
+                "repeatPred": 0,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 33,
+                "pred": 32,
+                "hit50": 25,
+                "onsetOffset": 17,
+                "repeatRef": 2,
+                "repeatPred": 0,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              }
+            },
+            "candidate": {
+              "grid": {
+                "ref": 33,
+                "pred": 32,
+                "hit50": 25,
+                "onsetOffset": 21,
+                "repeatRef": 2,
+                "repeatPred": 0,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 33,
+                "pred": 32,
+                "hit50": 25,
+                "onsetOffset": 21,
+                "repeatRef": 2,
+                "repeatPred": 0,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              }
+            }
+          }
+        },
+        {
+          "id": "101915",
+          "results": {
+            "baseline": {
+              "grid": {
+                "ref": 61,
+                "pred": 62,
+                "hit50": 30,
+                "onsetOffset": 21,
+                "repeatRef": 1,
+                "repeatPred": 2,
+                "repeatHit50": 1,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 61,
+                "pred": 62,
+                "hit50": 31,
+                "onsetOffset": 22,
+                "repeatRef": 1,
+                "repeatPred": 2,
+                "repeatHit50": 1,
+                "heldFalse": 0
+              }
+            },
+            "candidate": {
+              "grid": {
+                "ref": 61,
+                "pred": 62,
+                "hit50": 30,
+                "onsetOffset": 23,
+                "repeatRef": 1,
+                "repeatPred": 2,
+                "repeatHit50": 1,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 61,
+                "pred": 62,
+                "hit50": 31,
+                "onsetOffset": 24,
+                "repeatRef": 1,
+                "repeatPred": 2,
+                "repeatHit50": 1,
+                "heldFalse": 0
+              }
+            }
+          }
+        },
+        {
+          "id": "10194",
+          "results": {
+            "baseline": {
+              "grid": {
+                "ref": 29,
+                "pred": 30,
+                "hit50": 15,
+                "onsetOffset": 14,
+                "repeatRef": 0,
+                "repeatPred": 0,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 29,
+                "pred": 30,
+                "hit50": 16,
+                "onsetOffset": 15,
+                "repeatRef": 0,
+                "repeatPred": 0,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              }
+            },
+            "candidate": {
+              "grid": {
+                "ref": 29,
+                "pred": 30,
+                "hit50": 15,
+                "onsetOffset": 14,
+                "repeatRef": 0,
+                "repeatPred": 0,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 29,
+                "pred": 30,
+                "hit50": 16,
+                "onsetOffset": 15,
+                "repeatRef": 0,
+                "repeatPred": 0,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              }
+            }
+          }
+        },
+        {
+          "id": "102150",
+          "results": {
+            "baseline": {
+              "grid": {
+                "ref": 38,
+                "pred": 36,
+                "hit50": 10,
+                "onsetOffset": 4,
+                "repeatRef": 3,
+                "repeatPred": 2,
+                "repeatHit50": 1,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 38,
+                "pred": 36,
+                "hit50": 9,
+                "onsetOffset": 5,
+                "repeatRef": 3,
+                "repeatPred": 3,
+                "repeatHit50": 1,
+                "heldFalse": 0
+              }
+            },
+            "candidate": {
+              "grid": {
+                "ref": 38,
+                "pred": 36,
+                "hit50": 10,
+                "onsetOffset": 5,
+                "repeatRef": 3,
+                "repeatPred": 2,
+                "repeatHit50": 1,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 38,
+                "pred": 36,
+                "hit50": 9,
+                "onsetOffset": 6,
+                "repeatRef": 3,
+                "repeatPred": 3,
+                "repeatHit50": 1,
+                "heldFalse": 0
+              }
+            }
+          }
+        },
+        {
+          "id": "102173",
+          "results": {
+            "baseline": {
+              "grid": {
+                "ref": 53,
+                "pred": 50,
+                "hit50": 21,
+                "onsetOffset": 8,
+                "repeatRef": 0,
+                "repeatPred": 1,
+                "repeatHit50": 0,
+                "heldFalse": 1
+              },
+              "final": {
+                "ref": 53,
+                "pred": 52,
+                "hit50": 19,
+                "onsetOffset": 8,
+                "repeatRef": 0,
+                "repeatPred": 0,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              }
+            },
+            "candidate": {
+              "grid": {
+                "ref": 53,
+                "pred": 50,
+                "hit50": 21,
+                "onsetOffset": 11,
+                "repeatRef": 0,
+                "repeatPred": 1,
+                "repeatHit50": 0,
+                "heldFalse": 1
+              },
+              "final": {
+                "ref": 53,
+                "pred": 51,
+                "hit50": 18,
+                "onsetOffset": 10,
+                "repeatRef": 0,
+                "repeatPred": 0,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              }
+            }
+          }
+        },
+        {
+          "id": "102192",
+          "results": {
+            "baseline": {
+              "grid": {
+                "ref": 43,
+                "pred": 44,
+                "hit50": 19,
+                "onsetOffset": 15,
+                "repeatRef": 3,
+                "repeatPred": 4,
+                "repeatHit50": 1,
+                "heldFalse": 1
+              },
+              "final": {
+                "ref": 43,
+                "pred": 44,
+                "hit50": 17,
+                "onsetOffset": 13,
+                "repeatRef": 3,
+                "repeatPred": 4,
+                "repeatHit50": 1,
+                "heldFalse": 1
+              }
+            },
+            "candidate": {
+              "grid": {
+                "ref": 43,
+                "pred": 44,
+                "hit50": 19,
+                "onsetOffset": 18,
+                "repeatRef": 3,
+                "repeatPred": 4,
+                "repeatHit50": 1,
+                "heldFalse": 1
+              },
+              "final": {
+                "ref": 43,
+                "pred": 44,
+                "hit50": 17,
+                "onsetOffset": 16,
+                "repeatRef": 3,
+                "repeatPred": 4,
+                "repeatHit50": 1,
+                "heldFalse": 1
+              }
+            }
+          }
+        },
+        {
+          "id": "102214",
+          "results": {
+            "baseline": {
+              "grid": {
+                "ref": 60,
+                "pred": 54,
+                "hit50": 19,
+                "onsetOffset": 11,
+                "repeatRef": 6,
+                "repeatPred": 2,
+                "repeatHit50": 1,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 60,
+                "pred": 54,
+                "hit50": 20,
+                "onsetOffset": 12,
+                "repeatRef": 6,
+                "repeatPred": 3,
+                "repeatHit50": 1,
+                "heldFalse": 1
+              }
+            },
+            "candidate": {
+              "grid": {
+                "ref": 60,
+                "pred": 54,
+                "hit50": 19,
+                "onsetOffset": 14,
+                "repeatRef": 6,
+                "repeatPred": 2,
+                "repeatHit50": 1,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 60,
+                "pred": 54,
+                "hit50": 20,
+                "onsetOffset": 15,
+                "repeatRef": 6,
+                "repeatPred": 3,
+                "repeatHit50": 1,
+                "heldFalse": 1
+              }
+            }
+          }
+        },
+        {
+          "id": "102302",
+          "results": {
+            "baseline": {
+              "grid": {
+                "ref": 67,
+                "pred": 60,
+                "hit50": 33,
+                "onsetOffset": 30,
+                "repeatRef": 5,
+                "repeatPred": 0,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 67,
+                "pred": 60,
+                "hit50": 33,
+                "onsetOffset": 30,
+                "repeatRef": 5,
+                "repeatPred": 0,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              }
+            },
+            "candidate": {
+              "grid": {
+                "ref": 67,
+                "pred": 60,
+                "hit50": 33,
+                "onsetOffset": 31,
+                "repeatRef": 5,
+                "repeatPred": 0,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 67,
+                "pred": 60,
+                "hit50": 33,
+                "onsetOffset": 31,
+                "repeatRef": 5,
+                "repeatPred": 0,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              }
+            }
+          }
+        },
+        {
+          "id": "102341",
+          "results": {
+            "baseline": {
+              "grid": {
+                "ref": 30,
+                "pred": 30,
+                "hit50": 13,
+                "onsetOffset": 8,
+                "repeatRef": 1,
+                "repeatPred": 1,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 30,
+                "pred": 30,
+                "hit50": 13,
+                "onsetOffset": 8,
+                "repeatRef": 1,
+                "repeatPred": 0,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              }
+            },
+            "candidate": {
+              "grid": {
+                "ref": 30,
+                "pred": 30,
+                "hit50": 13,
+                "onsetOffset": 12,
+                "repeatRef": 1,
+                "repeatPred": 0,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 30,
+                "pred": 30,
+                "hit50": 13,
+                "onsetOffset": 12,
+                "repeatRef": 1,
+                "repeatPred": 0,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              }
+            }
+          }
+        },
+        {
+          "id": "102351",
+          "results": {
+            "baseline": {
+              "grid": {
+                "ref": 31,
+                "pred": 23,
+                "hit50": 9,
+                "onsetOffset": 6,
+                "repeatRef": 6,
+                "repeatPred": 2,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 31,
+                "pred": 23,
+                "hit50": 10,
+                "onsetOffset": 7,
+                "repeatRef": 6,
+                "repeatPred": 2,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              }
+            },
+            "candidate": {
+              "grid": {
+                "ref": 31,
+                "pred": 23,
+                "hit50": 9,
+                "onsetOffset": 6,
+                "repeatRef": 6,
+                "repeatPred": 2,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              },
+              "final": {
+                "ref": 31,
+                "pred": 23,
+                "hit50": 10,
+                "onsetOffset": 7,
+                "repeatRef": 6,
+                "repeatPred": 2,
+                "repeatHit50": 0,
+                "heldFalse": 0
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "combined": {
+    "baseline": {
+      "ref": 1095,
+      "pred": 1026,
+      "hit50": 426,
+      "onsetOffset": 312,
+      "repeatRef": 96,
+      "repeatPred": 54,
+      "repeatHit50": 18,
+      "heldFalse": 2,
+      "hit100": 662,
+      "bothF1": 0.2942008486562942,
+      "onsetF1": 0.4016973125884017,
+      "releaseMAEMs": 103.06866197183088
+    },
+    "candidate": {
+      "ref": 1095,
+      "pred": 1024,
+      "hit50": 427,
+      "onsetOffset": 356,
+      "repeatRef": 96,
+      "repeatPred": 53,
+      "repeatHit50": 18,
+      "heldFalse": 2,
+      "hit100": 662,
+      "bothF1": 0.3360075507314771,
+      "onsetF1": 0.40302029259084476,
+      "releaseMAEMs": 84.07377049180324
+    }
+  },
+  "gridProbe": {
+    "old": {
+      "reference": 576,
+      "prediction": 530,
+      "selectedBeats": 9,
+      "changed": 18,
+      "hit50": [
+        235,
+        240
+      ],
+      "hit100": [
+        361,
+        362
+      ]
+    },
+    "new": {
+      "reference": 519,
+      "prediction": 487,
+      "selectedBeats": 6,
+      "changed": 12,
+      "hit50": [
+        201,
+        201
+      ],
+      "hit100": [
+        312,
+        311
+      ]
+    }
+  }
+}

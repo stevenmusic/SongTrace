@@ -188,6 +188,7 @@ const SYLL_LAG = 0.03; // 子音的谷底之後，母音（音高）大約 30 �
 const median = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
 
 /** 寫成音符的規則：一格內有音高的比例至少 voiced 才算有音；和附近音符中位數差超過 octFix 半音就移八度；強度低於 weak 的單格音當雜訊 */
+export const VOCAL_RESTS = { preserveClearGaps:true };
 export const NOTE = { mode: 'seg', refine: 1, voiced: 0.5, octFix: 9, weak: 0.2, wobble: 0, fill: 2 };
 
 /**
@@ -417,13 +418,13 @@ function strengthOnsets(pitch, strength, rate) {
 const SYL_WIN = 0.12;
 
 /** 旋律線 → 依拍點量化的音符 */
-export function notesFromTrack({ pitch, strength }, rate, beats, tuning = 0, { syllables = null, syllableDip = null, onsetAudit = null, gridAudit = null } = {}) {
+export function notesFromTrack({ pitch, strength }, rate, beats, tuning = 0, { syllables = null, syllableDip = null, onsetAudit = null, gridAudit = null, preserveRests = false } = {}) {
   if (NOTE.mode === 'seg') {
     let sy = syllables, dp = syllableDip;
     if (!sy && SEGN.strDip) { const o = strengthOnsets(pitch, strength, rate); sy = o.times; dp = o.dips.map(d => d * SEGN.strScale); }
     const segmented=segmentNotes(pitch, strength, rate, beats, tuning, sy, dp, onsetAudit);
     if(gridAudit)gridAudit.push(...segmented.map(({s,d,p})=>({s,d,p})));
-    return finishNotes(segmented,beats,syllables);
+    return finishNotes(segmented,beats,syllables,preserveRests);
   }
   const frames = pitch.length;
   const nTicks = beats.length * TICKS_PER_BEAT;
@@ -500,11 +501,11 @@ export function notesFromTrack({ pitch, strength }, rate, beats, tuning = 0, { s
       n.d = k - n.s;
     }
   }
-  return finishNotes(notes, beats, syllables);
+  return finishNotes(notes, beats, syllables, preserveRests);
 }
 
 /** 共用的收尾：標字的開頭、八度修正、去掉太弱的單格音、補字間小空隙 */
-function finishNotes(notes, beats, syllables) {
+function finishNotes(notes, beats, syllables, preserveRests) {
   // 字的開頭落在這個音的開頭（前後一格內）→ 標 y（貼歌詞時：這個音多半是新的字，不是拖腔）
   if (syllables) for (const n of notes) {
     if (syllables.some(t => Math.abs(timeToTick(beats, t + SYLL_LAG) - n.s) <= 1)) n.y = 1;
@@ -523,7 +524,8 @@ function finishNotes(notes, beats, syllables) {
   if (NOTE.wobble) notes = notes.filter(n => !n.nf || n.wob / n.nf >= NOTE.wobble);
   // 樂譜寫法：字和字之間的小空隙（歌手提早收尾）算進前一個音，不寫成一堆短休止；比較長的停頓才是休止。
   // 空隙裡有拍子的開頭就不補：在拍頭換氣、晚半拍進來是常見寫法（晴天主歌每小節都是八分休止開頭）
-  if (NOTE.fill) notes.forEach((n, i) => {
+  // The clear voice path can keep actual breaths instead of forcing legato.
+  if (!preserveRests && NOTE.fill) notes.forEach((n, i) => {
     const q = notes[i + 1], e = n.s + n.d;
     if (!q || q.s <= e || q.s - e > NOTE.fill) return;
     for (let k = e; k < q.s; k++) if (k % TICKS_PER_BEAT === 0) return;
@@ -578,13 +580,19 @@ function mixedLead(sal, frames, track) {
   return clear >= voiced * 0.55 && overlap >= low * 0.3 && independent > overlap * 0.25 ? high : track;
 }
 
+export function preserveVocalRests(feat) {
+  return VOCAL_RESTS.preserveClearGaps && feat.fromVocals === true && feat.vocalDominant === true;
+}
+
 /** 從特徵抽出旋律（feat.salience 由 computeFeatures({ melody: true }) 產生） */
 export function extractMelody(feat, beats) {
   if (!feat.salience) return [];
   const frames = feat.salience.length / N_BINS;
   const track = feat.pitchTrack || trackPitch(feat.salience, frames, { refine: NOTE.mode === 'seg' && !!NOTE.refine });
   const lead = feat.fromVocals || !frames ? track : mixedLead(feat.salience, frames, track);
-  const notes = notesFromTrack(lead, feat.onsetRate, beats, feat.tuning, { syllables: feat.syllables, syllableDip: feat.syllableDip });
+  const notes = notesFromTrack(lead, feat.onsetRate, beats, feat.tuning, {
+    syllables:feat.syllables, syllableDip:feat.syllableDip, preserveRests:preserveVocalRests(feat),
+  });
   if (!feat.fromVocals || !feat.mixSalience) return notes;
   return simplifyVocals(notes, feat, beats);
 }
