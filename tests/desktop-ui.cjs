@@ -231,6 +231,8 @@ const assert = require('node:assert/strict');
  await page.getByRole('button',{name:'跟奏練習',exact:true}).click();
  await page.locator('.gp-fret').first().waitFor({timeout:5000});
  await page.locator('.gp-fret').first().click();
+ if(await page.locator('.gp-harmony,.gp-current,.gp-next').count())throw Error('Duplicate harmony panel');
+ if(await page.locator('.gp-facts .gp-fact').count()!==4)throw Error('Missing TAB hints');
  await page.getByRole('button',{name:'返回全譜',exact:true}).click();
  console.log('Guitar practice navigation passed');
  assert(await page.getByRole('button',{name:'MusicXML',exact:true}).isDisabled());

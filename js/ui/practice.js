@@ -54,12 +54,11 @@ export function practice(ctx,notes,video=null,mode='guitar'){
   const bars=ed.displayBars();
   const div=(cls,...nodes)=>h('div',{class:cls},nodes);
   const text=(cls,value)=>h('span',{class:cls},value);
-  const current=text('gp-current','—'),next=text('gp-next','—'),number=text('','');
-  const info=(tab?['弦位','品格','建議指法','建議技巧']:[drums?'目前鼓件':'目前音高',drums?'下一組鼓件':'下一組音符']).map(k=>div('gp-fact',text('',k),h('strong',null,'—')));
+  const number=text('','');
+  const info=(tab?['弦位','品格','建議指法','建議技巧']:[]).map(k=>div('gp-fact',text('',k),h('strong',null,'—')));
   const meter=div('gp-beats',...Array.from({length:doc.beatsPerBar},()=>h('i')));
   const summary=div('gp-summary',div('gp-meta',number,meter,text('',doc.bpm+' BPM')),
-    div('gp-harmony',div('',text('','目前和弦'),current),div('',text('','下一個'),next)),
-    div('gp-facts',info));
+    tab?div('gp-facts',info):null);
   const lane=div('gp-lane'), chapters=div('gp-chapters');
   const board=instrumentMap(mode,timed),jumps=[],sections=[];
   for(const sec of doc.sections||[]){
@@ -80,9 +79,9 @@ export function practice(ctx,notes,video=null,mode='guitar'){
   const monitor=video?h('details',{class:'gp-monitor'},h('summary',null,'演奏影片'),video):null;
   const root=div('gp',chapters,div('gp-stage',summary,div('gp-score',lane),board.el,tab?footer:null),monitor);
   let currentJump=null;
-  let active=null,marker,items=[],page=-1,lastTime=-1,frame,dead=false;
+  let active=null,marker,items=[],symbols=[],page=-1,lastTime=-1,frame,dead=false;
   function paint(index){
-    lane.replaceChildren();items=[];
+    lane.replaceChildren();items=[];symbols=[];
     const first=bars[index],last=bars[Math.min(index+1,bars.length-1)];
     const start=first.start,end=last.end,span=end-start;
     const at=b=>100*(b-start)/span+'%';
@@ -105,7 +104,7 @@ export function practice(ctx,notes,video=null,mode='guitar'){
         const c=ed.chordAt(b);
         if(c&&(c.b===b||b===start)){
           const label=text('gp-symbol',chordParts(c,ed.keyAtBeat(b)).text);
-          label.style.left=at(b);lane.append(label);
+          label.style.left=at(b);lane.append(label);symbols.push({beat:b,label});
         }
       }
     }
@@ -116,8 +115,10 @@ export function practice(ctx,notes,video=null,mode='guitar'){
       if(!tab){
         const row=rows.indexOf(drums?n.type:n.p);
         if(row<0)continue;
+        // A carried drum tail is not a new strike on the next page.
+        if(drums&&b<start)continue;
         const left=Math.max(b,start);
-        const mark=h('button',{class:'gp-event'+(drums?' hit':''),type:'button',title:label(n)+' · '+n.t.toFixed(2)+' 秒','aria-label':label(n),onclick:()=>ctx.player?.seek(n.t)});
+        const mark=h('button',{class:'gp-event'+(drums?' hit':''),type:'button',title:label(n)+' · '+n.t.toFixed(2)+' 秒','aria-label':label(n),onclick:()=>ctx.player?.seek(Math.max(n.t,tickTime(beats,start*4)))});
         let code=short(n);
         if(drums&&ctx.instrumentTakes?.drums?.original?.method?.includes('adt')){
           code=({42:'HH',44:'HH',46:'OH',49:'CR',51:'RD',53:'RB',57:'CR',59:'RD'})[n.p]||code;
@@ -196,22 +197,19 @@ export function practice(ctx,notes,video=null,mode='guitar'){
     }
     const a=bars[first].start,b=bars[Math.min(first+1,bars.length-1)].end;
     marker.style.left=Math.min(100,Math.max(0,100*(beat-a)/(b-a)))+'%';
-    const at=Math.max(0,Math.floor(beat)),c=ed.chordAt(at);
-    const future=doc.chords.find(x=>x.b>at);
-    current.textContent=c?chordParts(c,ed.keyAtBeat(at)).text:'—';
-    next.textContent=future?chordParts(future,ed.keyAtBeat(future.b)).text:'—';
+    const at=Math.max(0,Math.floor(beat));
+    const chord=symbols.findLast(x=>x.beat<=at);
+    for(const x of symbols){
+      if(x===chord){
+        if(!x.label.hasAttribute('aria-current'))x.label.setAttribute('aria-current','true');
+      }else if(x.label.hasAttribute('aria-current'))x.label.removeAttribute('aria-current');
+    }
     number.textContent='第 '+bars[index].num+' 小節';
     [...meter.children].forEach((m,i)=>m.classList.toggle('lit',i===at-bars[index].start));
     const n=timed.findLast(x=>x.t<=time+.012&&time<x.end);
     if(!tab){
       const playing=timed.filter(x=>x.t<=time+.012&&time<x.end);
       board.highlight(playing,time);
-      const upcoming=timed.find(x=>x.t>time+.012);
-      const following=upcoming?timed.filter(x=>x.t>=upcoming.t&&x.t<upcoming.t+.032):[];
-      [playing,following].forEach((group,i)=>{
-        const value=[...new Set(group.map(label))].join(' · ')||'—';
-        if(info[i].lastChild.textContent!==value)info[i].lastChild.textContent=value;
-      });
       const lit=new Set(items.filter(x=>playing.includes(x.n)).map(x=>x.mark));
       for(const x of items)x.mark.classList.toggle('now',lit.has(x.mark));
       return;
