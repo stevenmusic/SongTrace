@@ -168,7 +168,7 @@ export function tickTime(beats, k) {
   const n = beats.length;
   const b = Math.floor(k / TICKS_PER_BEAT), f = (k % TICKS_PER_BEAT) / TICKS_PER_BEAT;
   const ibi = n > 1 ? beats[n - 1] - beats[n - 2] : 0.5;
-  if (b < 0) return beats[0] + k / TICKS_PER_BEAT * ibi;
+  if (b < 0) return beats[0] + k / TICKS_PER_BEAT * (n > 1 ? beats[1] - beats[0] : ibi);
   if (b + 1 < n) return beats[b] + f * (beats[b + 1] - beats[b]);
   return beats[n - 1] + (k / TICKS_PER_BEAT - (n - 1)) * ibi;
 }
@@ -202,8 +202,50 @@ export const NOTE = { mode: 'seg', refine: 1, voiced: 0.5, octFix: 9, weak: 0.2,
  *   3. 太短的片段（不到 minSec 秒：滑進下一個音、句尾掉下來）併到相鄰的音。
  *   4. 每段的音高取中段（去掉開頭 1/4 的滑音）的中位數，最後依拍點時間對到十六分音符格。
  */
-export const SEGN = { sw: 3, swSyl: 0.3, cap: 4, gap: 2, minSec: 0.06, sylWin: 2, mel: 0.75, melSec: 0.12, strong: 5, onsetBefore: 0.15, onsetAfter: 0.05, self: 1, strDip: 3, strScale: 1 };
-function segmentNotes(pitch, strength, rate, beats, tuning, syllables, dips) {
+// 起音只用鄰近的子音谷底校正；遠處谷底會把起音往前拖。
+export const SEGN = { sw: 3, swSyl: 0.3, cap: 4, gap: 2, minSec: 0.06, sylWin: 2, mel: 0.75, melSec: 0.12, strong: 5, onsetBefore: 0.045, onsetAfter: 0.05, self: 1, strDip: 3, strScale: 1 };
+// 同字開頭／結尾：相連的半音狀態可能全是連續滑動，不能只看每個
+// 狀態的長度。只有附近有唱穩的音，且輪廓沒有明顯折返或重新發聲，
+// 才將邊緣的碎音併給主音。中間兩個穩定音的連接不套用這個規則。
+function trimEdgeGlides(runs, pitch, rate) {
+  if (runs.length < 2) return runs;
+  const stableFrames = Math.max(3, 1 + Math.ceil(0.075 * rate));
+  // 連續穩定窗口，也保留偏音準但確實持續的音。
+  const stable = runs.map(r => {
+    for (let start = r.fa; start + stableFrames <= r.fb; start++) {
+      let lo = Infinity, hi = -Infinity;
+      for (let f = start; f < start + stableFrames; f++) {
+        const p = pitch[f];
+        if (!p) { lo = -Infinity; break; }
+        lo = Math.min(lo, p); hi = Math.max(hi, p);
+        if (hi - lo > 0.35) break;
+      }
+      if (hi - lo <= 0.35) return true;
+    }
+    return false;
+  });
+  // 確認輪廓大致單向；跳音、斷音和有折返的裝飾音不在此規則內。
+  const glide = (a, b) => {
+    if (b - a > 0.50 * rate || a >= b) return false;
+    const sign = Math.sign(pitch[b] - pitch[a]);
+    if (Math.abs(pitch[b] - pitch[a]) < 1.25) return false;
+    let peak = sign * pitch[a];
+    for (let f = a + 1; f <= b; f++) {
+      if (!pitch[f] || Math.abs(pitch[f] - pitch[f - 1]) > 0.55) return false;
+      const value = sign * pitch[f];
+      if (peak - value > 0.35) return false;
+      peak = Math.max(peak, value);
+    }
+    return true;
+  };
+  const first = stable.indexOf(true), last = stable.lastIndexOf(true);
+  if (first < 0) return runs;
+  const trimStart = first > 0 && glide(runs[0].fa, runs[first].fa);
+  const trimEnd = last < runs.length - 1 && glide(runs[last].fb - 1, runs[runs.length - 1].fb - 1);
+  return runs.slice(trimStart ? first : 0, trimEnd ? last + 1 : runs.length);
+}
+
+function segmentNotes(pitch, strength, rate, beats, tuning, syllables, dips, onsetAudit = null) {
   const frames = pitch.length;
   // 歌手自己的音準中心：調音偏差是從伴奏估的，但歌手常常整首偏低（或偏高）一點，
   // 偏 0.4 個半音的音四捨五入時就會被寫成隔壁的音。用穩定長音（前後 0.15 秒內晃動 < 0.3 半音）的偏差中位數修正。
@@ -278,7 +320,10 @@ function segmentNotes(pitch, strength, rate, beats, tuning, syllables, dips) {
       // 以原本唱穩的時間判斷，不能把吸收的滑音算進下一個轉音。
       // 同字內鄰音短暫繞回、滑過或收尾，至少要有約一格半才另記。
       const len = r => r.fb - r.fa;
-      const keep = g.filter((r, k) => {
+      const candidate = trimEdgeGlides(g, pitch, rate);
+      const offset = g.indexOf(candidate[0]);
+      const keep = candidate.filter((r, i) => {
+        const k = offset + i;
         const left = g[k - 1], right = g[k + 1];
         const near = q => q && Math.abs(q.p - r.p) <= 2;
         // 快速連續跑音沒有較長主音時，保留原來的切分。
@@ -289,7 +334,7 @@ function segmentNotes(pitch, strength, rate, beats, tuning, syllables, dips) {
         return len(r) >= Math.ceil(Math.max(SEGN.melSec, seconds) * rate - 1e-8);
       });
       // 整字都很短時保留最久的音，不丟字。
-      if (!keep.length) keep.push(g.reduce((a, b) => len(a) >= len(b) ? a : b));
+      if (!keep.length) keep.push(candidate.reduce((a, b) => len(a) >= len(b) ? a : b));
       // 併入的片段只延長時值，不參與主音的音高估計。
       for (const r of keep) { r.coreStart = r.fa; r.coreEnd = r.fb; }
       const first = g[0].fa, end = g[g.length - 1].fb;
@@ -333,6 +378,8 @@ function segmentNotes(pitch, strength, rate, beats, tuning, syllables, dips) {
       for (let k = si; k < sylT.length && sylT[k] <= t0 + SEGN.onsetAfter; k++) if (best == null || Math.abs(sylT[k] - t0) < Math.abs(best - t0)) best = sylT[k];
       if (best != null) t0 = best;
     }
+    // Optional diagnostic, in absolute seconds before notation quantization.
+    if (onsetAudit) onsetAudit.push({ t: t0, frameT: r.fa / rate, end: r.fb / rate, p: r.p });
     const s = Math.round(timeToTick(beats, t0)), e = Math.round(timeToTick(beats, r.fb / rate));
     let d = e - s;
     if (d < 1) { if ((r.fb - r.fa) / rate < 0.5 * tickSec) continue; d = 1; }
@@ -370,11 +417,11 @@ function strengthOnsets(pitch, strength, rate) {
 const SYL_WIN = 0.12;
 
 /** 旋律線 → 依拍點量化的音符 */
-export function notesFromTrack({ pitch, strength }, rate, beats, tuning = 0, { syllables = null, syllableDip = null } = {}) {
+export function notesFromTrack({ pitch, strength }, rate, beats, tuning = 0, { syllables = null, syllableDip = null, onsetAudit = null } = {}) {
   if (NOTE.mode === 'seg') {
     let sy = syllables, dp = syllableDip;
     if (!sy && SEGN.strDip) { const o = strengthOnsets(pitch, strength, rate); sy = o.times; dp = o.dips.map(d => d * SEGN.strScale); }
-    return finishNotes(segmentNotes(pitch, strength, rate, beats, tuning, sy, dp), beats, syllables);
+    return finishNotes(segmentNotes(pitch, strength, rate, beats, tuning, sy, dp, onsetAudit), beats, syllables);
   }
   const frames = pitch.length;
   const nTicks = beats.length * TICKS_PER_BEAT;

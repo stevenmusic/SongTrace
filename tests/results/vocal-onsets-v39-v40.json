@@ -1,0 +1,2420 @@
+{
+  "dataset": "SSVD v2.0",
+  "sourceCommit": "93d36acd28cc46a53cd698260c0df459ec399056",
+  "baselineSongTraceCommit": "a5bd303b464819f1e276a87327a8a64c35475582",
+  "candidate": "v40 edge-glide + 45 ms preceding onset search + negative tick inverse",
+  "licenseNote": "No audio or labels are redistributed; aggregate metrics and file hashes only.",
+  "sets": {
+    "development": {
+      "before": {
+        "stages": {
+          "frame": {
+            "ref": 321,
+            "pred": 296,
+            "hit50": 192,
+            "hit100": 217,
+            "hit200": 231,
+            "repeatRef": 39,
+            "repeatHit50": 21,
+            "repeatHit200": 21,
+            "f1": 0.6223662884927067,
+            "medianMs": -9.931972789114951,
+            "meanAbsMs": 30.048296374826965
+          },
+          "raw": {
+            "ref": 321,
+            "pred": 296,
+            "hit50": 129,
+            "hit100": 210,
+            "hit200": 231,
+            "repeatRef": 39,
+            "repeatHit50": 14,
+            "repeatHit200": 21,
+            "f1": 0.4181523500810373,
+            "medianMs": -41.337868480727735,
+            "meanAbsMs": 48.85777110266883
+          },
+          "grid": {
+            "ref": 321,
+            "pred": 296,
+            "hit50": 115,
+            "hit100": 195,
+            "hit200": 230,
+            "repeatRef": 39,
+            "repeatHit50": 13,
+            "repeatHit200": 21,
+            "f1": 0.3727714748784441,
+            "medianMs": -43.499999999998096,
+            "meanAbsMs": 56.20000000000011
+          },
+          "extract": {
+            "ref": 321,
+            "pred": 296,
+            "hit50": 115,
+            "hit100": 195,
+            "hit200": 230,
+            "repeatRef": 39,
+            "repeatHit50": 13,
+            "repeatHit200": 21,
+            "f1": 0.3727714748784441,
+            "medianMs": -43.499999999998096,
+            "meanAbsMs": 56.20000000000011
+          },
+          "final": {
+            "ref": 321,
+            "pred": 148,
+            "hit50": 60,
+            "hit100": 97,
+            "hit200": 111,
+            "repeatRef": 39,
+            "repeatHit50": 7,
+            "repeatHit200": 14,
+            "f1": 0.255863539445629,
+            "medianMs": -39.750000000001506,
+            "meanAbsMs": 51.69594594594631
+          }
+        },
+        "tracks": [
+          {
+            "id": "100135",
+            "audioSHA256": "97d1c07531f5f495ff8be51fb00d26391f61da7f22b04dac99274e9a97065f42",
+            "labelSHA256": "c3eea9d6bd96ff45c6268f577933e4007b14960030de5718ff26d900af553259",
+            "counts": {
+              "frame": {
+                "ref": 46,
+                "pred": 48,
+                "hit50": 22,
+                "hit100": 26,
+                "hit200": 32,
+                "repeatRef": 3,
+                "repeatHit50": 2,
+                "repeatHit200": 2
+              },
+              "raw": {
+                "ref": 46,
+                "pred": 48,
+                "hit50": 15,
+                "hit100": 26,
+                "hit200": 32,
+                "repeatRef": 3,
+                "repeatHit50": 2,
+                "repeatHit200": 2
+              },
+              "grid": {
+                "ref": 46,
+                "pred": 48,
+                "hit50": 11,
+                "hit100": 24,
+                "hit200": 32,
+                "repeatRef": 3,
+                "repeatHit50": 1,
+                "repeatHit200": 2
+              },
+              "extract": {
+                "ref": 46,
+                "pred": 48,
+                "hit50": 11,
+                "hit100": 24,
+                "hit200": 32,
+                "repeatRef": 3,
+                "repeatHit50": 1,
+                "repeatHit200": 2
+              },
+              "final": {
+                "ref": 46,
+                "pred": 8,
+                "hit50": 1,
+                "hit100": 5,
+                "hit200": 7,
+                "repeatRef": 3,
+                "repeatHit50": 0,
+                "repeatHit200": 1
+              }
+            }
+          },
+          {
+            "id": "100144",
+            "audioSHA256": "71087e493c243dec11d24da880a7310e08efae585a430aa0bcf5775740e2eb7d",
+            "labelSHA256": "3e6bddabc0eaa4290495a317fb10e3116d7957b4ade24531e24529d46630d172",
+            "counts": {
+              "frame": {
+                "ref": 46,
+                "pred": 43,
+                "hit50": 25,
+                "hit100": 32,
+                "hit200": 35,
+                "repeatRef": 5,
+                "repeatHit50": 3,
+                "repeatHit200": 3
+              },
+              "raw": {
+                "ref": 46,
+                "pred": 43,
+                "hit50": 23,
+                "hit100": 32,
+                "hit200": 35,
+                "repeatRef": 5,
+                "repeatHit50": 3,
+                "repeatHit200": 3
+              },
+              "grid": {
+                "ref": 46,
+                "pred": 43,
+                "hit50": 19,
+                "hit100": 29,
+                "hit200": 35,
+                "repeatRef": 5,
+                "repeatHit50": 3,
+                "repeatHit200": 3
+              },
+              "extract": {
+                "ref": 46,
+                "pred": 43,
+                "hit50": 19,
+                "hit100": 29,
+                "hit200": 35,
+                "repeatRef": 5,
+                "repeatHit50": 3,
+                "repeatHit200": 3
+              },
+              "final": {
+                "ref": 46,
+                "pred": 11,
+                "hit50": 3,
+                "hit100": 4,
+                "hit200": 4,
+                "repeatRef": 5,
+                "repeatHit50": 0,
+                "repeatHit200": 0
+              }
+            }
+          },
+          {
+            "id": "100270",
+            "audioSHA256": "15c187ce2081f12465b58ba81e3f3fe9167bfbd996e4554d6797f21845a25d73",
+            "labelSHA256": "eb85113249fa13bf5336756ca6d331414a2d2c7f68b42948ee187891f1cd5e07",
+            "counts": {
+              "frame": {
+                "ref": 38,
+                "pred": 32,
+                "hit50": 24,
+                "hit100": 27,
+                "hit200": 28,
+                "repeatRef": 1,
+                "repeatHit50": 0,
+                "repeatHit200": 0
+              },
+              "raw": {
+                "ref": 38,
+                "pred": 32,
+                "hit50": 20,
+                "hit100": 27,
+                "hit200": 28,
+                "repeatRef": 1,
+                "repeatHit50": 0,
+                "repeatHit200": 0
+              },
+              "grid": {
+                "ref": 38,
+                "pred": 32,
+                "hit50": 14,
+                "hit100": 25,
+                "hit200": 28,
+                "repeatRef": 1,
+                "repeatHit50": 0,
+                "repeatHit200": 0
+              },
+              "extract": {
+                "ref": 38,
+                "pred": 32,
+                "hit50": 14,
+                "hit100": 25,
+                "hit200": 28,
+                "repeatRef": 1,
+                "repeatHit50": 0,
+                "repeatHit200": 0
+              },
+              "final": {
+                "ref": 38,
+                "pred": 32,
+                "hit50": 14,
+                "hit100": 25,
+                "hit200": 28,
+                "repeatRef": 1,
+                "repeatHit50": 0,
+                "repeatHit200": 0
+              }
+            }
+          },
+          {
+            "id": "100388",
+            "audioSHA256": "9071af210dcd7ae33d314a0390257755e889b662bf1e080838a2c4d993e46d67",
+            "labelSHA256": "53fb110c63547b218c8a3035eb9b0ea804cf23787cc9cb123034853d2748865d",
+            "counts": {
+              "frame": {
+                "ref": 32,
+                "pred": 24,
+                "hit50": 17,
+                "hit100": 18,
+                "hit200": 20,
+                "repeatRef": 6,
+                "repeatHit50": 4,
+                "repeatHit200": 4
+              },
+              "raw": {
+                "ref": 32,
+                "pred": 24,
+                "hit50": 7,
+                "hit100": 16,
+                "hit200": 20,
+                "repeatRef": 6,
+                "repeatHit50": 2,
+                "repeatHit200": 4
+              },
+              "grid": {
+                "ref": 32,
+                "pred": 24,
+                "hit50": 8,
+                "hit100": 14,
+                "hit200": 19,
+                "repeatRef": 6,
+                "repeatHit50": 3,
+                "repeatHit200": 4
+              },
+              "extract": {
+                "ref": 32,
+                "pred": 24,
+                "hit50": 8,
+                "hit100": 14,
+                "hit200": 19,
+                "repeatRef": 6,
+                "repeatHit50": 3,
+                "repeatHit200": 4
+              },
+              "final": {
+                "ref": 32,
+                "pred": 24,
+                "hit50": 8,
+                "hit100": 14,
+                "hit200": 19,
+                "repeatRef": 6,
+                "repeatHit50": 3,
+                "repeatHit200": 4
+              }
+            }
+          },
+          {
+            "id": "100400",
+            "audioSHA256": "4d0aac97c8d75f70608eade66a7a772de1d27b47797f600746fb673f2a270abf",
+            "labelSHA256": "5981103ee78a73cb1e0da7cb17a818c638ca960e9b3ba14ea5a42f987e6ee925",
+            "counts": {
+              "frame": {
+                "ref": 45,
+                "pred": 43,
+                "hit50": 30,
+                "hit100": 31,
+                "hit200": 32,
+                "repeatRef": 9,
+                "repeatHit50": 3,
+                "repeatHit200": 3
+              },
+              "raw": {
+                "ref": 45,
+                "pred": 43,
+                "hit50": 21,
+                "hit100": 29,
+                "hit200": 32,
+                "repeatRef": 9,
+                "repeatHit50": 2,
+                "repeatHit200": 3
+              },
+              "grid": {
+                "ref": 45,
+                "pred": 43,
+                "hit50": 20,
+                "hit100": 29,
+                "hit200": 32,
+                "repeatRef": 9,
+                "repeatHit50": 0,
+                "repeatHit200": 3
+              },
+              "extract": {
+                "ref": 45,
+                "pred": 43,
+                "hit50": 20,
+                "hit100": 29,
+                "hit200": 32,
+                "repeatRef": 9,
+                "repeatHit50": 0,
+                "repeatHit200": 3
+              },
+              "final": {
+                "ref": 45,
+                "pred": 43,
+                "hit50": 20,
+                "hit100": 30,
+                "hit200": 33,
+                "repeatRef": 9,
+                "repeatHit50": 0,
+                "repeatHit200": 4
+              }
+            }
+          },
+          {
+            "id": "100620",
+            "audioSHA256": "97ccd5cb9ac06bfd6319c1b79d69d0180ad5c3b65e0708b0a19833c040186e7a",
+            "labelSHA256": "d2dd52e4fb98e81eba2c68708cd21d823a6cb1920ed3754a93b6e626eede842f",
+            "counts": {
+              "frame": {
+                "ref": 46,
+                "pred": 39,
+                "hit50": 23,
+                "hit100": 25,
+                "hit200": 25,
+                "repeatRef": 5,
+                "repeatHit50": 3,
+                "repeatHit200": 3
+              },
+              "raw": {
+                "ref": 46,
+                "pred": 39,
+                "hit50": 17,
+                "hit100": 25,
+                "hit200": 25,
+                "repeatRef": 5,
+                "repeatHit50": 1,
+                "repeatHit200": 3
+              },
+              "grid": {
+                "ref": 46,
+                "pred": 39,
+                "hit50": 14,
+                "hit100": 24,
+                "hit200": 25,
+                "repeatRef": 5,
+                "repeatHit50": 2,
+                "repeatHit200": 3
+              },
+              "extract": {
+                "ref": 46,
+                "pred": 39,
+                "hit50": 14,
+                "hit100": 24,
+                "hit200": 25,
+                "repeatRef": 5,
+                "repeatHit50": 2,
+                "repeatHit200": 3
+              },
+              "final": {
+                "ref": 46,
+                "pred": 20,
+                "hit50": 9,
+                "hit100": 12,
+                "hit200": 13,
+                "repeatRef": 5,
+                "repeatHit50": 2,
+                "repeatHit200": 3
+              }
+            }
+          },
+          {
+            "id": "100946",
+            "audioSHA256": "7dc43fa4133266fbea49a67b3b9f90541f6541d413ea379a970e24892481fb68",
+            "labelSHA256": "d819a72b0470669bf4c3a0d1549d2840433c7ecb38cfdf83b2f0704bc186b00f",
+            "counts": {
+              "frame": {
+                "ref": 41,
+                "pred": 39,
+                "hit50": 29,
+                "hit100": 36,
+                "hit200": 37,
+                "repeatRef": 5,
+                "repeatHit50": 3,
+                "repeatHit200": 3
+              },
+              "raw": {
+                "ref": 41,
+                "pred": 39,
+                "hit50": 11,
+                "hit100": 33,
+                "hit200": 37,
+                "repeatRef": 5,
+                "repeatHit50": 1,
+                "repeatHit200": 3
+              },
+              "grid": {
+                "ref": 41,
+                "pred": 39,
+                "hit50": 17,
+                "hit100": 29,
+                "hit200": 37,
+                "repeatRef": 5,
+                "repeatHit50": 2,
+                "repeatHit200": 3
+              },
+              "extract": {
+                "ref": 41,
+                "pred": 39,
+                "hit50": 17,
+                "hit100": 29,
+                "hit200": 37,
+                "repeatRef": 5,
+                "repeatHit50": 2,
+                "repeatHit200": 3
+              },
+              "final": {
+                "ref": 41,
+                "pred": 2,
+                "hit50": 1,
+                "hit100": 1,
+                "hit200": 1,
+                "repeatRef": 5,
+                "repeatHit50": 0,
+                "repeatHit200": 0
+              }
+            }
+          },
+          {
+            "id": "101520",
+            "audioSHA256": "0284ca5dcac883a04030fd413f20e63d8acdf91f5fa9a3ea55c89099e5de69f8",
+            "labelSHA256": "1df498d44876bafaec4a2d28c59b9c7f2a083a1bc2fca423b2629bcebfdaecce",
+            "counts": {
+              "frame": {
+                "ref": 27,
+                "pred": 28,
+                "hit50": 22,
+                "hit100": 22,
+                "hit200": 22,
+                "repeatRef": 5,
+                "repeatHit50": 3,
+                "repeatHit200": 3
+              },
+              "raw": {
+                "ref": 27,
+                "pred": 28,
+                "hit50": 15,
+                "hit100": 22,
+                "hit200": 22,
+                "repeatRef": 5,
+                "repeatHit50": 3,
+                "repeatHit200": 3
+              },
+              "grid": {
+                "ref": 27,
+                "pred": 28,
+                "hit50": 12,
+                "hit100": 21,
+                "hit200": 22,
+                "repeatRef": 5,
+                "repeatHit50": 2,
+                "repeatHit200": 3
+              },
+              "extract": {
+                "ref": 27,
+                "pred": 28,
+                "hit50": 12,
+                "hit100": 21,
+                "hit200": 22,
+                "repeatRef": 5,
+                "repeatHit50": 2,
+                "repeatHit200": 3
+              },
+              "final": {
+                "ref": 27,
+                "pred": 8,
+                "hit50": 4,
+                "hit100": 6,
+                "hit200": 6,
+                "repeatRef": 5,
+                "repeatHit50": 2,
+                "repeatHit200": 2
+              }
+            }
+          }
+        ]
+      },
+      "slideOnly": {
+        "stages": {
+          "frame": {
+            "ref": 321,
+            "pred": 295,
+            "hit50": 193,
+            "hit100": 218,
+            "hit200": 232,
+            "repeatRef": 39,
+            "repeatHit50": 21,
+            "repeatHit200": 21,
+            "f1": 0.6266233766233766,
+            "medianMs": -9.931972789114951,
+            "meanAbsMs": 29.951129877238227
+          },
+          "raw": {
+            "ref": 321,
+            "pred": 295,
+            "hit50": 130,
+            "hit100": 211,
+            "hit200": 232,
+            "repeatRef": 39,
+            "repeatHit50": 14,
+            "repeatHit200": 21,
+            "f1": 0.42207792207792205,
+            "medianMs": -41.337868480727735,
+            "meanAbsMs": 48.65871061068083
+          },
+          "grid": {
+            "ref": 321,
+            "pred": 295,
+            "hit50": 116,
+            "hit100": 196,
+            "hit200": 231,
+            "repeatRef": 39,
+            "repeatHit50": 13,
+            "repeatHit200": 21,
+            "f1": 0.37662337662337664,
+            "medianMs": -42.99999999999926,
+            "meanAbsMs": 55.96320346320358
+          },
+          "extract": {
+            "ref": 321,
+            "pred": 295,
+            "hit50": 116,
+            "hit100": 196,
+            "hit200": 231,
+            "repeatRef": 39,
+            "repeatHit50": 13,
+            "repeatHit200": 21,
+            "f1": 0.37662337662337664,
+            "medianMs": -42.99999999999926,
+            "meanAbsMs": 55.96320346320358
+          },
+          "final": {
+            "ref": 321,
+            "pred": 147,
+            "hit50": 61,
+            "hit100": 98,
+            "hit200": 112,
+            "repeatRef": 39,
+            "repeatHit50": 7,
+            "repeatHit200": 14,
+            "f1": 0.2606837606837607,
+            "medianMs": -39.750000000001506,
+            "meanAbsMs": 51.247767857143224
+          }
+        },
+        "tracks": [
+          {
+            "id": "100135",
+            "audioSHA256": "97d1c07531f5f495ff8be51fb00d26391f61da7f22b04dac99274e9a97065f42",
+            "labelSHA256": "c3eea9d6bd96ff45c6268f577933e4007b14960030de5718ff26d900af553259",
+            "counts": {
+              "frame": {
+                "ref": 46,
+                "pred": 48,
+                "hit50": 22,
+                "hit100": 26,
+                "hit200": 32,
+                "repeatRef": 3,
+                "repeatHit50": 2,
+                "repeatHit200": 2
+              },
+              "raw": {
+                "ref": 46,
+                "pred": 48,
+                "hit50": 15,
+                "hit100": 26,
+                "hit200": 32,
+                "repeatRef": 3,
+                "repeatHit50": 2,
+                "repeatHit200": 2
+              },
+              "grid": {
+                "ref": 46,
+                "pred": 48,
+                "hit50": 11,
+                "hit100": 24,
+                "hit200": 32,
+                "repeatRef": 3,
+                "repeatHit50": 1,
+                "repeatHit200": 2
+              },
+              "extract": {
+                "ref": 46,
+                "pred": 48,
+                "hit50": 11,
+                "hit100": 24,
+                "hit200": 32,
+                "repeatRef": 3,
+                "repeatHit50": 1,
+                "repeatHit200": 2
+              },
+              "final": {
+                "ref": 46,
+                "pred": 8,
+                "hit50": 1,
+                "hit100": 5,
+                "hit200": 7,
+                "repeatRef": 3,
+                "repeatHit50": 0,
+                "repeatHit200": 1
+              }
+            }
+          },
+          {
+            "id": "100144",
+            "audioSHA256": "71087e493c243dec11d24da880a7310e08efae585a430aa0bcf5775740e2eb7d",
+            "labelSHA256": "3e6bddabc0eaa4290495a317fb10e3116d7957b4ade24531e24529d46630d172",
+            "counts": {
+              "frame": {
+                "ref": 46,
+                "pred": 43,
+                "hit50": 25,
+                "hit100": 32,
+                "hit200": 35,
+                "repeatRef": 5,
+                "repeatHit50": 3,
+                "repeatHit200": 3
+              },
+              "raw": {
+                "ref": 46,
+                "pred": 43,
+                "hit50": 23,
+                "hit100": 32,
+                "hit200": 35,
+                "repeatRef": 5,
+                "repeatHit50": 3,
+                "repeatHit200": 3
+              },
+              "grid": {
+                "ref": 46,
+                "pred": 43,
+                "hit50": 19,
+                "hit100": 29,
+                "hit200": 35,
+                "repeatRef": 5,
+                "repeatHit50": 3,
+                "repeatHit200": 3
+              },
+              "extract": {
+                "ref": 46,
+                "pred": 43,
+                "hit50": 19,
+                "hit100": 29,
+                "hit200": 35,
+                "repeatRef": 5,
+                "repeatHit50": 3,
+                "repeatHit200": 3
+              },
+              "final": {
+                "ref": 46,
+                "pred": 11,
+                "hit50": 3,
+                "hit100": 4,
+                "hit200": 4,
+                "repeatRef": 5,
+                "repeatHit50": 0,
+                "repeatHit200": 0
+              }
+            }
+          },
+          {
+            "id": "100270",
+            "audioSHA256": "15c187ce2081f12465b58ba81e3f3fe9167bfbd996e4554d6797f21845a25d73",
+            "labelSHA256": "eb85113249fa13bf5336756ca6d331414a2d2c7f68b42948ee187891f1cd5e07",
+            "counts": {
+              "frame": {
+                "ref": 38,
+                "pred": 32,
+                "hit50": 24,
+                "hit100": 27,
+                "hit200": 28,
+                "repeatRef": 1,
+                "repeatHit50": 0,
+                "repeatHit200": 0
+              },
+              "raw": {
+                "ref": 38,
+                "pred": 32,
+                "hit50": 20,
+                "hit100": 27,
+                "hit200": 28,
+                "repeatRef": 1,
+                "repeatHit50": 0,
+                "repeatHit200": 0
+              },
+              "grid": {
+                "ref": 38,
+                "pred": 32,
+                "hit50": 14,
+                "hit100": 25,
+                "hit200": 28,
+                "repeatRef": 1,
+                "repeatHit50": 0,
+                "repeatHit200": 0
+              },
+              "extract": {
+                "ref": 38,
+                "pred": 32,
+                "hit50": 14,
+                "hit100": 25,
+                "hit200": 28,
+                "repeatRef": 1,
+                "repeatHit50": 0,
+                "repeatHit200": 0
+              },
+              "final": {
+                "ref": 38,
+                "pred": 32,
+                "hit50": 14,
+                "hit100": 25,
+                "hit200": 28,
+                "repeatRef": 1,
+                "repeatHit50": 0,
+                "repeatHit200": 0
+              }
+            }
+          },
+          {
+            "id": "100388",
+            "audioSHA256": "9071af210dcd7ae33d314a0390257755e889b662bf1e080838a2c4d993e46d67",
+            "labelSHA256": "53fb110c63547b218c8a3035eb9b0ea804cf23787cc9cb123034853d2748865d",
+            "counts": {
+              "frame": {
+                "ref": 32,
+                "pred": 24,
+                "hit50": 17,
+                "hit100": 18,
+                "hit200": 20,
+                "repeatRef": 6,
+                "repeatHit50": 4,
+                "repeatHit200": 4
+              },
+              "raw": {
+                "ref": 32,
+                "pred": 24,
+                "hit50": 7,
+                "hit100": 16,
+                "hit200": 20,
+                "repeatRef": 6,
+                "repeatHit50": 2,
+                "repeatHit200": 4
+              },
+              "grid": {
+                "ref": 32,
+                "pred": 24,
+                "hit50": 8,
+                "hit100": 14,
+                "hit200": 19,
+                "repeatRef": 6,
+                "repeatHit50": 3,
+                "repeatHit200": 4
+              },
+              "extract": {
+                "ref": 32,
+                "pred": 24,
+                "hit50": 8,
+                "hit100": 14,
+                "hit200": 19,
+                "repeatRef": 6,
+                "repeatHit50": 3,
+                "repeatHit200": 4
+              },
+              "final": {
+                "ref": 32,
+                "pred": 24,
+                "hit50": 8,
+                "hit100": 14,
+                "hit200": 19,
+                "repeatRef": 6,
+                "repeatHit50": 3,
+                "repeatHit200": 4
+              }
+            }
+          },
+          {
+            "id": "100400",
+            "audioSHA256": "4d0aac97c8d75f70608eade66a7a772de1d27b47797f600746fb673f2a270abf",
+            "labelSHA256": "5981103ee78a73cb1e0da7cb17a818c638ca960e9b3ba14ea5a42f987e6ee925",
+            "counts": {
+              "frame": {
+                "ref": 45,
+                "pred": 42,
+                "hit50": 31,
+                "hit100": 32,
+                "hit200": 33,
+                "repeatRef": 9,
+                "repeatHit50": 3,
+                "repeatHit200": 3
+              },
+              "raw": {
+                "ref": 45,
+                "pred": 42,
+                "hit50": 22,
+                "hit100": 30,
+                "hit200": 33,
+                "repeatRef": 9,
+                "repeatHit50": 2,
+                "repeatHit200": 3
+              },
+              "grid": {
+                "ref": 45,
+                "pred": 42,
+                "hit50": 21,
+                "hit100": 30,
+                "hit200": 33,
+                "repeatRef": 9,
+                "repeatHit50": 0,
+                "repeatHit200": 3
+              },
+              "extract": {
+                "ref": 45,
+                "pred": 42,
+                "hit50": 21,
+                "hit100": 30,
+                "hit200": 33,
+                "repeatRef": 9,
+                "repeatHit50": 0,
+                "repeatHit200": 3
+              },
+              "final": {
+                "ref": 45,
+                "pred": 42,
+                "hit50": 21,
+                "hit100": 31,
+                "hit200": 34,
+                "repeatRef": 9,
+                "repeatHit50": 0,
+                "repeatHit200": 4
+              }
+            }
+          },
+          {
+            "id": "100620",
+            "audioSHA256": "97ccd5cb9ac06bfd6319c1b79d69d0180ad5c3b65e0708b0a19833c040186e7a",
+            "labelSHA256": "d2dd52e4fb98e81eba2c68708cd21d823a6cb1920ed3754a93b6e626eede842f",
+            "counts": {
+              "frame": {
+                "ref": 46,
+                "pred": 39,
+                "hit50": 23,
+                "hit100": 25,
+                "hit200": 25,
+                "repeatRef": 5,
+                "repeatHit50": 3,
+                "repeatHit200": 3
+              },
+              "raw": {
+                "ref": 46,
+                "pred": 39,
+                "hit50": 17,
+                "hit100": 25,
+                "hit200": 25,
+                "repeatRef": 5,
+                "repeatHit50": 1,
+                "repeatHit200": 3
+              },
+              "grid": {
+                "ref": 46,
+                "pred": 39,
+                "hit50": 14,
+                "hit100": 24,
+                "hit200": 25,
+                "repeatRef": 5,
+                "repeatHit50": 2,
+                "repeatHit200": 3
+              },
+              "extract": {
+                "ref": 46,
+                "pred": 39,
+                "hit50": 14,
+                "hit100": 24,
+                "hit200": 25,
+                "repeatRef": 5,
+                "repeatHit50": 2,
+                "repeatHit200": 3
+              },
+              "final": {
+                "ref": 46,
+                "pred": 20,
+                "hit50": 9,
+                "hit100": 12,
+                "hit200": 13,
+                "repeatRef": 5,
+                "repeatHit50": 2,
+                "repeatHit200": 3
+              }
+            }
+          },
+          {
+            "id": "100946",
+            "audioSHA256": "7dc43fa4133266fbea49a67b3b9f90541f6541d413ea379a970e24892481fb68",
+            "labelSHA256": "d819a72b0470669bf4c3a0d1549d2840433c7ecb38cfdf83b2f0704bc186b00f",
+            "counts": {
+              "frame": {
+                "ref": 41,
+                "pred": 39,
+                "hit50": 29,
+                "hit100": 36,
+                "hit200": 37,
+                "repeatRef": 5,
+                "repeatHit50": 3,
+                "repeatHit200": 3
+              },
+              "raw": {
+                "ref": 41,
+                "pred": 39,
+                "hit50": 11,
+                "hit100": 33,
+                "hit200": 37,
+                "repeatRef": 5,
+                "repeatHit50": 1,
+                "repeatHit200": 3
+              },
+              "grid": {
+                "ref": 41,
+                "pred": 39,
+                "hit50": 17,
+                "hit100": 29,
+                "hit200": 37,
+                "repeatRef": 5,
+                "repeatHit50": 2,
+                "repeatHit200": 3
+              },
+              "extract": {
+                "ref": 41,
+                "pred": 39,
+                "hit50": 17,
+                "hit100": 29,
+                "hit200": 37,
+                "repeatRef": 5,
+                "repeatHit50": 2,
+                "repeatHit200": 3
+              },
+              "final": {
+                "ref": 41,
+                "pred": 2,
+                "hit50": 1,
+                "hit100": 1,
+                "hit200": 1,
+                "repeatRef": 5,
+                "repeatHit50": 0,
+                "repeatHit200": 0
+              }
+            }
+          },
+          {
+            "id": "101520",
+            "audioSHA256": "0284ca5dcac883a04030fd413f20e63d8acdf91f5fa9a3ea55c89099e5de69f8",
+            "labelSHA256": "1df498d44876bafaec4a2d28c59b9c7f2a083a1bc2fca423b2629bcebfdaecce",
+            "counts": {
+              "frame": {
+                "ref": 27,
+                "pred": 28,
+                "hit50": 22,
+                "hit100": 22,
+                "hit200": 22,
+                "repeatRef": 5,
+                "repeatHit50": 3,
+                "repeatHit200": 3
+              },
+              "raw": {
+                "ref": 27,
+                "pred": 28,
+                "hit50": 15,
+                "hit100": 22,
+                "hit200": 22,
+                "repeatRef": 5,
+                "repeatHit50": 3,
+                "repeatHit200": 3
+              },
+              "grid": {
+                "ref": 27,
+                "pred": 28,
+                "hit50": 12,
+                "hit100": 21,
+                "hit200": 22,
+                "repeatRef": 5,
+                "repeatHit50": 2,
+                "repeatHit200": 3
+              },
+              "extract": {
+                "ref": 27,
+                "pred": 28,
+                "hit50": 12,
+                "hit100": 21,
+                "hit200": 22,
+                "repeatRef": 5,
+                "repeatHit50": 2,
+                "repeatHit200": 3
+              },
+              "final": {
+                "ref": 27,
+                "pred": 8,
+                "hit50": 4,
+                "hit100": 6,
+                "hit200": 6,
+                "repeatRef": 5,
+                "repeatHit50": 2,
+                "repeatHit200": 2
+              }
+            }
+          }
+        ]
+      },
+      "after": {
+        "stages": {
+          "frame": {
+            "ref": 321,
+            "pred": 295,
+            "hit50": 193,
+            "hit100": 218,
+            "hit200": 232,
+            "repeatRef": 39,
+            "repeatHit50": 21,
+            "repeatHit200": 21,
+            "f1": 0.6266233766233766,
+            "medianMs": -9.931972789114951,
+            "meanAbsMs": 29.951129877238227
+          },
+          "raw": {
+            "ref": 321,
+            "pred": 295,
+            "hit50": 184,
+            "hit100": 218,
+            "hit200": 232,
+            "repeatRef": 39,
+            "repeatHit50": 20,
+            "repeatHit200": 21,
+            "f1": 0.5974025974025974,
+            "medianMs": -14.829931972787591,
+            "meanAbsMs": 32.79097271092333
+          },
+          "grid": {
+            "ref": 321,
+            "pred": 295,
+            "hit50": 135,
+            "hit100": 212,
+            "hit200": 231,
+            "repeatRef": 39,
+            "repeatHit50": 14,
+            "repeatHit200": 21,
+            "f1": 0.4383116883116883,
+            "medianMs": -29.500000000005855,
+            "meanAbsMs": 47.326839826839965
+          },
+          "extract": {
+            "ref": 321,
+            "pred": 295,
+            "hit50": 135,
+            "hit100": 212,
+            "hit200": 231,
+            "repeatRef": 39,
+            "repeatHit50": 14,
+            "repeatHit200": 21,
+            "f1": 0.4383116883116883,
+            "medianMs": -29.500000000005855,
+            "meanAbsMs": 47.326839826839965
+          },
+          "final": {
+            "ref": 321,
+            "pred": 146,
+            "hit50": 69,
+            "hit100": 106,
+            "hit200": 111,
+            "repeatRef": 39,
+            "repeatHit50": 7,
+            "repeatHit200": 14,
+            "f1": 0.2955032119914347,
+            "medianMs": -18.000000000000682,
+            "meanAbsMs": 42.4414414414418
+          }
+        },
+        "tracks": [
+          {
+            "id": "100135",
+            "audioSHA256": "97d1c07531f5f495ff8be51fb00d26391f61da7f22b04dac99274e9a97065f42",
+            "labelSHA256": "c3eea9d6bd96ff45c6268f577933e4007b14960030de5718ff26d900af553259",
+            "counts": {
+              "frame": {
+                "ref": 46,
+                "pred": 48,
+                "hit50": 22,
+                "hit100": 26,
+                "hit200": 32,
+                "repeatRef": 3,
+                "repeatHit50": 2,
+                "repeatHit200": 2
+              },
+              "raw": {
+                "ref": 46,
+                "pred": 48,
+                "hit50": 22,
+                "hit100": 26,
+                "hit200": 32,
+                "repeatRef": 3,
+                "repeatHit50": 2,
+                "repeatHit200": 2
+              },
+              "grid": {
+                "ref": 46,
+                "pred": 48,
+                "hit50": 12,
+                "hit100": 25,
+                "hit200": 32,
+                "repeatRef": 3,
+                "repeatHit50": 1,
+                "repeatHit200": 2
+              },
+              "extract": {
+                "ref": 46,
+                "pred": 48,
+                "hit50": 12,
+                "hit100": 25,
+                "hit200": 32,
+                "repeatRef": 3,
+                "repeatHit50": 1,
+                "repeatHit200": 2
+              },
+              "final": {
+                "ref": 46,
+                "pred": 8,
+                "hit50": 2,
+                "hit100": 6,
+                "hit200": 7,
+                "repeatRef": 3,
+                "repeatHit50": 0,
+                "repeatHit200": 1
+              }
+            }
+          },
+          {
+            "id": "100144",
+            "audioSHA256": "71087e493c243dec11d24da880a7310e08efae585a430aa0bcf5775740e2eb7d",
+            "labelSHA256": "3e6bddabc0eaa4290495a317fb10e3116d7957b4ade24531e24529d46630d172",
+            "counts": {
+              "frame": {
+                "ref": 46,
+                "pred": 43,
+                "hit50": 25,
+                "hit100": 32,
+                "hit200": 35,
+                "repeatRef": 5,
+                "repeatHit50": 3,
+                "repeatHit200": 3
+              },
+              "raw": {
+                "ref": 46,
+                "pred": 43,
+                "hit50": 25,
+                "hit100": 32,
+                "hit200": 35,
+                "repeatRef": 5,
+                "repeatHit50": 3,
+                "repeatHit200": 3
+              },
+              "grid": {
+                "ref": 46,
+                "pred": 43,
+                "hit50": 21,
+                "hit100": 29,
+                "hit200": 35,
+                "repeatRef": 5,
+                "repeatHit50": 3,
+                "repeatHit200": 3
+              },
+              "extract": {
+                "ref": 46,
+                "pred": 43,
+                "hit50": 21,
+                "hit100": 29,
+                "hit200": 35,
+                "repeatRef": 5,
+                "repeatHit50": 3,
+                "repeatHit200": 3
+              },
+              "final": {
+                "ref": 46,
+                "pred": 10,
+                "hit50": 3,
+                "hit100": 4,
+                "hit200": 4,
+                "repeatRef": 5,
+                "repeatHit50": 0,
+                "repeatHit200": 0
+              }
+            }
+          },
+          {
+            "id": "100270",
+            "audioSHA256": "15c187ce2081f12465b58ba81e3f3fe9167bfbd996e4554d6797f21845a25d73",
+            "labelSHA256": "eb85113249fa13bf5336756ca6d331414a2d2c7f68b42948ee187891f1cd5e07",
+            "counts": {
+              "frame": {
+                "ref": 38,
+                "pred": 32,
+                "hit50": 24,
+                "hit100": 27,
+                "hit200": 28,
+                "repeatRef": 1,
+                "repeatHit50": 0,
+                "repeatHit200": 0
+              },
+              "raw": {
+                "ref": 38,
+                "pred": 32,
+                "hit50": 23,
+                "hit100": 27,
+                "hit200": 28,
+                "repeatRef": 1,
+                "repeatHit50": 0,
+                "repeatHit200": 0
+              },
+              "grid": {
+                "ref": 38,
+                "pred": 32,
+                "hit50": 14,
+                "hit100": 25,
+                "hit200": 28,
+                "repeatRef": 1,
+                "repeatHit50": 0,
+                "repeatHit200": 0
+              },
+              "extract": {
+                "ref": 38,
+                "pred": 32,
+                "hit50": 14,
+                "hit100": 25,
+                "hit200": 28,
+                "repeatRef": 1,
+                "repeatHit50": 0,
+                "repeatHit200": 0
+              },
+              "final": {
+                "ref": 38,
+                "pred": 32,
+                "hit50": 14,
+                "hit100": 25,
+                "hit200": 28,
+                "repeatRef": 1,
+                "repeatHit50": 0,
+                "repeatHit200": 0
+              }
+            }
+          },
+          {
+            "id": "100388",
+            "audioSHA256": "9071af210dcd7ae33d314a0390257755e889b662bf1e080838a2c4d993e46d67",
+            "labelSHA256": "53fb110c63547b218c8a3035eb9b0ea804cf23787cc9cb123034853d2748865d",
+            "counts": {
+              "frame": {
+                "ref": 32,
+                "pred": 24,
+                "hit50": 17,
+                "hit100": 18,
+                "hit200": 20,
+                "repeatRef": 6,
+                "repeatHit50": 4,
+                "repeatHit200": 4
+              },
+              "raw": {
+                "ref": 32,
+                "pred": 24,
+                "hit50": 17,
+                "hit100": 18,
+                "hit200": 20,
+                "repeatRef": 6,
+                "repeatHit50": 4,
+                "repeatHit200": 4
+              },
+              "grid": {
+                "ref": 32,
+                "pred": 24,
+                "hit50": 12,
+                "hit100": 18,
+                "hit200": 19,
+                "repeatRef": 6,
+                "repeatHit50": 3,
+                "repeatHit200": 4
+              },
+              "extract": {
+                "ref": 32,
+                "pred": 24,
+                "hit50": 12,
+                "hit100": 18,
+                "hit200": 19,
+                "repeatRef": 6,
+                "repeatHit50": 3,
+                "repeatHit200": 4
+              },
+              "final": {
+                "ref": 32,
+                "pred": 24,
+                "hit50": 12,
+                "hit100": 18,
+                "hit200": 19,
+                "repeatRef": 6,
+                "repeatHit50": 3,
+                "repeatHit200": 4
+              }
+            }
+          },
+          {
+            "id": "100400",
+            "audioSHA256": "4d0aac97c8d75f70608eade66a7a772de1d27b47797f600746fb673f2a270abf",
+            "labelSHA256": "5981103ee78a73cb1e0da7cb17a818c638ca960e9b3ba14ea5a42f987e6ee925",
+            "counts": {
+              "frame": {
+                "ref": 45,
+                "pred": 42,
+                "hit50": 31,
+                "hit100": 32,
+                "hit200": 33,
+                "repeatRef": 9,
+                "repeatHit50": 3,
+                "repeatHit200": 3
+              },
+              "raw": {
+                "ref": 45,
+                "pred": 42,
+                "hit50": 30,
+                "hit100": 32,
+                "hit200": 33,
+                "repeatRef": 9,
+                "repeatHit50": 3,
+                "repeatHit200": 3
+              },
+              "grid": {
+                "ref": 45,
+                "pred": 42,
+                "hit50": 25,
+                "hit100": 33,
+                "hit200": 33,
+                "repeatRef": 9,
+                "repeatHit50": 0,
+                "repeatHit200": 3
+              },
+              "extract": {
+                "ref": 45,
+                "pred": 42,
+                "hit50": 25,
+                "hit100": 33,
+                "hit200": 33,
+                "repeatRef": 9,
+                "repeatHit50": 0,
+                "repeatHit200": 3
+              },
+              "final": {
+                "ref": 45,
+                "pred": 42,
+                "hit50": 25,
+                "hit100": 34,
+                "hit200": 34,
+                "repeatRef": 9,
+                "repeatHit50": 0,
+                "repeatHit200": 4
+              }
+            }
+          },
+          {
+            "id": "100620",
+            "audioSHA256": "97ccd5cb9ac06bfd6319c1b79d69d0180ad5c3b65e0708b0a19833c040186e7a",
+            "labelSHA256": "d2dd52e4fb98e81eba2c68708cd21d823a6cb1920ed3754a93b6e626eede842f",
+            "counts": {
+              "frame": {
+                "ref": 46,
+                "pred": 39,
+                "hit50": 23,
+                "hit100": 25,
+                "hit200": 25,
+                "repeatRef": 5,
+                "repeatHit50": 3,
+                "repeatHit200": 3
+              },
+              "raw": {
+                "ref": 46,
+                "pred": 39,
+                "hit50": 22,
+                "hit100": 25,
+                "hit200": 25,
+                "repeatRef": 5,
+                "repeatHit50": 2,
+                "repeatHit200": 3
+              },
+              "grid": {
+                "ref": 46,
+                "pred": 39,
+                "hit50": 15,
+                "hit100": 25,
+                "hit200": 25,
+                "repeatRef": 5,
+                "repeatHit50": 2,
+                "repeatHit200": 3
+              },
+              "extract": {
+                "ref": 46,
+                "pred": 39,
+                "hit50": 15,
+                "hit100": 25,
+                "hit200": 25,
+                "repeatRef": 5,
+                "repeatHit50": 2,
+                "repeatHit200": 3
+              },
+              "final": {
+                "ref": 46,
+                "pred": 20,
+                "hit50": 8,
+                "hit100": 12,
+                "hit200": 12,
+                "repeatRef": 5,
+                "repeatHit50": 2,
+                "repeatHit200": 3
+              }
+            }
+          },
+          {
+            "id": "100946",
+            "audioSHA256": "7dc43fa4133266fbea49a67b3b9f90541f6541d413ea379a970e24892481fb68",
+            "labelSHA256": "d819a72b0470669bf4c3a0d1549d2840433c7ecb38cfdf83b2f0704bc186b00f",
+            "counts": {
+              "frame": {
+                "ref": 41,
+                "pred": 39,
+                "hit50": 29,
+                "hit100": 36,
+                "hit200": 37,
+                "repeatRef": 5,
+                "repeatHit50": 3,
+                "repeatHit200": 3
+              },
+              "raw": {
+                "ref": 41,
+                "pred": 39,
+                "hit50": 26,
+                "hit100": 36,
+                "hit200": 37,
+                "repeatRef": 5,
+                "repeatHit50": 3,
+                "repeatHit200": 3
+              },
+              "grid": {
+                "ref": 41,
+                "pred": 39,
+                "hit50": 24,
+                "hit100": 35,
+                "hit200": 37,
+                "repeatRef": 5,
+                "repeatHit50": 3,
+                "repeatHit200": 3
+              },
+              "extract": {
+                "ref": 41,
+                "pred": 39,
+                "hit50": 24,
+                "hit100": 35,
+                "hit200": 37,
+                "repeatRef": 5,
+                "repeatHit50": 3,
+                "repeatHit200": 3
+              },
+              "final": {
+                "ref": 41,
+                "pred": 2,
+                "hit50": 1,
+                "hit100": 1,
+                "hit200": 1,
+                "repeatRef": 5,
+                "repeatHit50": 0,
+                "repeatHit200": 0
+              }
+            }
+          },
+          {
+            "id": "101520",
+            "audioSHA256": "0284ca5dcac883a04030fd413f20e63d8acdf91f5fa9a3ea55c89099e5de69f8",
+            "labelSHA256": "1df498d44876bafaec4a2d28c59b9c7f2a083a1bc2fca423b2629bcebfdaecce",
+            "counts": {
+              "frame": {
+                "ref": 27,
+                "pred": 28,
+                "hit50": 22,
+                "hit100": 22,
+                "hit200": 22,
+                "repeatRef": 5,
+                "repeatHit50": 3,
+                "repeatHit200": 3
+              },
+              "raw": {
+                "ref": 27,
+                "pred": 28,
+                "hit50": 19,
+                "hit100": 22,
+                "hit200": 22,
+                "repeatRef": 5,
+                "repeatHit50": 3,
+                "repeatHit200": 3
+              },
+              "grid": {
+                "ref": 27,
+                "pred": 28,
+                "hit50": 12,
+                "hit100": 22,
+                "hit200": 22,
+                "repeatRef": 5,
+                "repeatHit50": 2,
+                "repeatHit200": 3
+              },
+              "extract": {
+                "ref": 27,
+                "pred": 28,
+                "hit50": 12,
+                "hit100": 22,
+                "hit200": 22,
+                "repeatRef": 5,
+                "repeatHit50": 2,
+                "repeatHit200": 3
+              },
+              "final": {
+                "ref": 27,
+                "pred": 8,
+                "hit50": 4,
+                "hit100": 6,
+                "hit200": 6,
+                "repeatRef": 5,
+                "repeatHit50": 2,
+                "repeatHit200": 2
+              }
+            }
+          }
+        ]
+      }
+    },
+    "holdout": {
+      "before": {
+        "stages": {
+          "frame": {
+            "ref": 255,
+            "pred": 235,
+            "hit50": 133,
+            "hit100": 149,
+            "hit200": 158,
+            "repeatRef": 28,
+            "repeatHit50": 6,
+            "repeatHit200": 7,
+            "f1": 0.5428571428571428,
+            "medianMs": 8.412698412698205,
+            "meanAbsMs": 29.94029679382313
+          },
+          "raw": {
+            "ref": 255,
+            "pred": 235,
+            "hit50": 90,
+            "hit100": 143,
+            "hit200": 158,
+            "repeatRef": 28,
+            "repeatHit50": 6,
+            "repeatHit200": 7,
+            "f1": 0.3673469387755102,
+            "medianMs": -40.45351473922665,
+            "meanAbsMs": 48.73805218289845
+          },
+          "grid": {
+            "ref": 255,
+            "pred": 235,
+            "hit50": 84,
+            "hit100": 139,
+            "hit200": 157,
+            "repeatRef": 28,
+            "repeatHit50": 5,
+            "repeatHit200": 7,
+            "f1": 0.34285714285714286,
+            "medianMs": -35.00000000000014,
+            "meanAbsMs": 52.80891719745237
+          },
+          "extract": {
+            "ref": 255,
+            "pred": 235,
+            "hit50": 84,
+            "hit100": 139,
+            "hit200": 157,
+            "repeatRef": 28,
+            "repeatHit50": 5,
+            "repeatHit200": 7,
+            "f1": 0.34285714285714286,
+            "medianMs": -35.00000000000014,
+            "meanAbsMs": 52.80891719745237
+          },
+          "final": {
+            "ref": 255,
+            "pred": 189,
+            "hit50": 60,
+            "hit100": 109,
+            "hit200": 123,
+            "repeatRef": 28,
+            "repeatHit50": 4,
+            "repeatHit200": 9,
+            "f1": 0.2702702702702703,
+            "medianMs": -41.499999999999204,
+            "meanAbsMs": 55.922764227642446
+          }
+        },
+        "tracks": [
+          {
+            "id": "101550",
+            "audioSHA256": "54039102ca6e751007fa7c791bac5864093a43e0da7b5e596b79a473ef71e05d",
+            "labelSHA256": "27a9c87dd3d36a4e4ddac227bcccce53798dd8f6b39388a393b05adabd427c18",
+            "counts": {
+              "frame": {
+                "ref": 46,
+                "pred": 45,
+                "hit50": 29,
+                "hit100": 32,
+                "hit200": 34,
+                "repeatRef": 3,
+                "repeatHit50": 1,
+                "repeatHit200": 1
+              },
+              "raw": {
+                "ref": 46,
+                "pred": 45,
+                "hit50": 22,
+                "hit100": 31,
+                "hit200": 34,
+                "repeatRef": 3,
+                "repeatHit50": 1,
+                "repeatHit200": 1
+              },
+              "grid": {
+                "ref": 46,
+                "pred": 45,
+                "hit50": 18,
+                "hit100": 31,
+                "hit200": 34,
+                "repeatRef": 3,
+                "repeatHit50": 1,
+                "repeatHit200": 1
+              },
+              "extract": {
+                "ref": 46,
+                "pred": 45,
+                "hit50": 18,
+                "hit100": 31,
+                "hit200": 34,
+                "repeatRef": 3,
+                "repeatHit50": 1,
+                "repeatHit200": 1
+              },
+              "final": {
+                "ref": 46,
+                "pred": 46,
+                "hit50": 16,
+                "hit100": 29,
+                "hit200": 32,
+                "repeatRef": 3,
+                "repeatHit50": 1,
+                "repeatHit200": 2
+              }
+            }
+          },
+          {
+            "id": "101552",
+            "audioSHA256": "fe356cfe40c78d6331c21000065a0f6042aa70af1714c248d29e51351ffb0fcd",
+            "labelSHA256": "48b5feba1de8b0fb5e67a6318feb4fd85dbb7155a78de991b3756674dcf248ef",
+            "counts": {
+              "frame": {
+                "ref": 27,
+                "pred": 23,
+                "hit50": 19,
+                "hit100": 19,
+                "hit200": 19,
+                "repeatRef": 5,
+                "repeatHit50": 1,
+                "repeatHit200": 1
+              },
+              "raw": {
+                "ref": 27,
+                "pred": 23,
+                "hit50": 12,
+                "hit100": 18,
+                "hit200": 19,
+                "repeatRef": 5,
+                "repeatHit50": 1,
+                "repeatHit200": 1
+              },
+              "grid": {
+                "ref": 27,
+                "pred": 23,
+                "hit50": 13,
+                "hit100": 17,
+                "hit200": 19,
+                "repeatRef": 5,
+                "repeatHit50": 1,
+                "repeatHit200": 1
+              },
+              "extract": {
+                "ref": 27,
+                "pred": 23,
+                "hit50": 13,
+                "hit100": 17,
+                "hit200": 19,
+                "repeatRef": 5,
+                "repeatHit50": 1,
+                "repeatHit200": 1
+              },
+              "final": {
+                "ref": 27,
+                "pred": 13,
+                "hit50": 8,
+                "hit100": 10,
+                "hit200": 12,
+                "repeatRef": 5,
+                "repeatHit50": 0,
+                "repeatHit200": 2
+              }
+            }
+          },
+          {
+            "id": "101696",
+            "audioSHA256": "73495ed0420518079e04e1c58f8a6e8b0c8b7a4a33ef05f880e9eb695abfa876",
+            "labelSHA256": "b062810afd174ff75d2e96f393191084d890846cd63a09ce7fb9c4b72350f032",
+            "counts": {
+              "frame": {
+                "ref": 27,
+                "pred": 28,
+                "hit50": 16,
+                "hit100": 17,
+                "hit200": 17,
+                "repeatRef": 5,
+                "repeatHit50": 2,
+                "repeatHit200": 2
+              },
+              "raw": {
+                "ref": 27,
+                "pred": 28,
+                "hit50": 12,
+                "hit100": 17,
+                "hit200": 17,
+                "repeatRef": 5,
+                "repeatHit50": 2,
+                "repeatHit200": 2
+              },
+              "grid": {
+                "ref": 27,
+                "pred": 28,
+                "hit50": 9,
+                "hit100": 16,
+                "hit200": 17,
+                "repeatRef": 5,
+                "repeatHit50": 1,
+                "repeatHit200": 2
+              },
+              "extract": {
+                "ref": 27,
+                "pred": 28,
+                "hit50": 9,
+                "hit100": 16,
+                "hit200": 17,
+                "repeatRef": 5,
+                "repeatHit50": 1,
+                "repeatHit200": 2
+              },
+              "final": {
+                "ref": 27,
+                "pred": 28,
+                "hit50": 9,
+                "hit100": 16,
+                "hit200": 17,
+                "repeatRef": 5,
+                "repeatHit50": 1,
+                "repeatHit200": 2
+              }
+            }
+          },
+          {
+            "id": "101697",
+            "audioSHA256": "9fcfd66f47fdc091c9aa33def763be83d5b5b5ffabcbbf4c8a7ccfbc6f0aae44",
+            "labelSHA256": "4cda10fa56d918672596837650cb79fc5f31f365e8fc22fe352ffc69a9b5ce65",
+            "counts": {
+              "frame": {
+                "ref": 65,
+                "pred": 58,
+                "hit50": 48,
+                "hit100": 50,
+                "hit200": 52,
+                "repeatRef": 5,
+                "repeatHit50": 1,
+                "repeatHit200": 1
+              },
+              "raw": {
+                "ref": 65,
+                "pred": 58,
+                "hit50": 31,
+                "hit100": 49,
+                "hit200": 52,
+                "repeatRef": 5,
+                "repeatHit50": 1,
+                "repeatHit200": 1
+              },
+              "grid": {
+                "ref": 65,
+                "pred": 58,
+                "hit50": 30,
+                "hit100": 46,
+                "hit200": 52,
+                "repeatRef": 5,
+                "repeatHit50": 0,
+                "repeatHit200": 1
+              },
+              "extract": {
+                "ref": 65,
+                "pred": 58,
+                "hit50": 30,
+                "hit100": 46,
+                "hit200": 52,
+                "repeatRef": 5,
+                "repeatHit50": 0,
+                "repeatHit200": 1
+              },
+              "final": {
+                "ref": 65,
+                "pred": 35,
+                "hit50": 14,
+                "hit100": 28,
+                "hit200": 32,
+                "repeatRef": 5,
+                "repeatHit50": 0,
+                "repeatHit200": 1
+              }
+            }
+          },
+          {
+            "id": "101763",
+            "audioSHA256": "a176ddec17b421aa7b05fd552885fa33b6a4f9dafd5859601a43cfae8d936eaf",
+            "labelSHA256": "258dcd509c9e77a2c2a4073ec191b96ac9d4871bbe763d800ce668f1c2c30e13",
+            "counts": {
+              "frame": {
+                "ref": 59,
+                "pred": 53,
+                "hit50": 10,
+                "hit100": 15,
+                "hit200": 17,
+                "repeatRef": 4,
+                "repeatHit50": 0,
+                "repeatHit200": 0
+              },
+              "raw": {
+                "ref": 59,
+                "pred": 53,
+                "hit50": 8,
+                "hit100": 14,
+                "hit200": 17,
+                "repeatRef": 4,
+                "repeatHit50": 0,
+                "repeatHit200": 0
+              },
+              "grid": {
+                "ref": 59,
+                "pred": 53,
+                "hit50": 7,
+                "hit100": 15,
+                "hit200": 17,
+                "repeatRef": 4,
+                "repeatHit50": 0,
+                "repeatHit200": 0
+              },
+              "extract": {
+                "ref": 59,
+                "pred": 53,
+                "hit50": 7,
+                "hit100": 15,
+                "hit200": 17,
+                "repeatRef": 4,
+                "repeatHit50": 0,
+                "repeatHit200": 0
+              },
+              "final": {
+                "ref": 59,
+                "pred": 48,
+                "hit50": 6,
+                "hit100": 12,
+                "hit200": 14,
+                "repeatRef": 4,
+                "repeatHit50": 0,
+                "repeatHit200": 0
+              }
+            }
+          },
+          {
+            "id": "101824",
+            "audioSHA256": "c8dc64dce4968219e4e74cf405b051c8b84c59a260ab9ead203268c6aa88b859",
+            "labelSHA256": "955d2f32398401fb5213df0fb6343d23fd11c6c381b770661f5c0ca4d8441313",
+            "counts": {
+              "frame": {
+                "ref": 31,
+                "pred": 28,
+                "hit50": 11,
+                "hit100": 16,
+                "hit200": 19,
+                "repeatRef": 6,
+                "repeatHit50": 1,
+                "repeatHit200": 2
+              },
+              "raw": {
+                "ref": 31,
+                "pred": 28,
+                "hit50": 5,
+                "hit100": 14,
+                "hit200": 19,
+                "repeatRef": 6,
+                "repeatHit50": 1,
+                "repeatHit200": 2
+              },
+              "grid": {
+                "ref": 31,
+                "pred": 28,
+                "hit50": 7,
+                "hit100": 14,
+                "hit200": 18,
+                "repeatRef": 6,
+                "repeatHit50": 2,
+                "repeatHit200": 2
+              },
+              "extract": {
+                "ref": 31,
+                "pred": 28,
+                "hit50": 7,
+                "hit100": 14,
+                "hit200": 18,
+                "repeatRef": 6,
+                "repeatHit50": 2,
+                "repeatHit200": 2
+              },
+              "final": {
+                "ref": 31,
+                "pred": 19,
+                "hit50": 7,
+                "hit100": 14,
+                "hit200": 16,
+                "repeatRef": 6,
+                "repeatHit50": 2,
+                "repeatHit200": 2
+              }
+            }
+          }
+        ]
+      },
+      "after": {
+        "stages": {
+          "frame": {
+            "ref": 255,
+            "pred": 235,
+            "hit50": 133,
+            "hit100": 149,
+            "hit200": 158,
+            "repeatRef": 28,
+            "repeatHit50": 6,
+            "repeatHit200": 7,
+            "f1": 0.5428571428571428,
+            "medianMs": 8.412698412698205,
+            "meanAbsMs": 29.94029679382313
+          },
+          "raw": {
+            "ref": 255,
+            "pred": 235,
+            "hit50": 133,
+            "hit100": 149,
+            "hit200": 158,
+            "repeatRef": 28,
+            "repeatHit50": 6,
+            "repeatHit200": 7,
+            "f1": 0.5428571428571428,
+            "medianMs": 1.1791383219961205,
+            "meanAbsMs": 31.186027153477536
+          },
+          "grid": {
+            "ref": 255,
+            "pred": 235,
+            "hit50": 100,
+            "hit100": 149,
+            "hit200": 157,
+            "repeatRef": 28,
+            "repeatHit50": 5,
+            "repeatHit200": 7,
+            "f1": 0.40816326530612246,
+            "medianMs": 0,
+            "meanAbsMs": 44.51433121019137
+          },
+          "extract": {
+            "ref": 255,
+            "pred": 235,
+            "hit50": 100,
+            "hit100": 149,
+            "hit200": 157,
+            "repeatRef": 28,
+            "repeatHit50": 5,
+            "repeatHit200": 7,
+            "f1": 0.40816326530612246,
+            "medianMs": 0,
+            "meanAbsMs": 44.51433121019137
+          },
+          "final": {
+            "ref": 255,
+            "pred": 191,
+            "hit50": 69,
+            "hit100": 116,
+            "hit200": 124,
+            "repeatRef": 28,
+            "repeatHit50": 4,
+            "repeatHit200": 9,
+            "f1": 0.3094170403587444,
+            "medianMs": -16.000000000000014,
+            "meanAbsMs": 50.43548387096815
+          }
+        },
+        "tracks": [
+          {
+            "id": "101550",
+            "audioSHA256": "54039102ca6e751007fa7c791bac5864093a43e0da7b5e596b79a473ef71e05d",
+            "labelSHA256": "27a9c87dd3d36a4e4ddac227bcccce53798dd8f6b39388a393b05adabd427c18",
+            "counts": {
+              "frame": {
+                "ref": 46,
+                "pred": 45,
+                "hit50": 29,
+                "hit100": 32,
+                "hit200": 34,
+                "repeatRef": 3,
+                "repeatHit50": 1,
+                "repeatHit200": 1
+              },
+              "raw": {
+                "ref": 46,
+                "pred": 45,
+                "hit50": 29,
+                "hit100": 32,
+                "hit200": 34,
+                "repeatRef": 3,
+                "repeatHit50": 1,
+                "repeatHit200": 1
+              },
+              "grid": {
+                "ref": 46,
+                "pred": 45,
+                "hit50": 23,
+                "hit100": 32,
+                "hit200": 34,
+                "repeatRef": 3,
+                "repeatHit50": 1,
+                "repeatHit200": 1
+              },
+              "extract": {
+                "ref": 46,
+                "pred": 45,
+                "hit50": 23,
+                "hit100": 32,
+                "hit200": 34,
+                "repeatRef": 3,
+                "repeatHit50": 1,
+                "repeatHit200": 1
+              },
+              "final": {
+                "ref": 46,
+                "pred": 46,
+                "hit50": 18,
+                "hit100": 30,
+                "hit200": 32,
+                "repeatRef": 3,
+                "repeatHit50": 1,
+                "repeatHit200": 2
+              }
+            }
+          },
+          {
+            "id": "101552",
+            "audioSHA256": "fe356cfe40c78d6331c21000065a0f6042aa70af1714c248d29e51351ffb0fcd",
+            "labelSHA256": "48b5feba1de8b0fb5e67a6318feb4fd85dbb7155a78de991b3756674dcf248ef",
+            "counts": {
+              "frame": {
+                "ref": 27,
+                "pred": 23,
+                "hit50": 19,
+                "hit100": 19,
+                "hit200": 19,
+                "repeatRef": 5,
+                "repeatHit50": 1,
+                "repeatHit200": 1
+              },
+              "raw": {
+                "ref": 27,
+                "pred": 23,
+                "hit50": 19,
+                "hit100": 19,
+                "hit200": 19,
+                "repeatRef": 5,
+                "repeatHit50": 1,
+                "repeatHit200": 1
+              },
+              "grid": {
+                "ref": 27,
+                "pred": 23,
+                "hit50": 13,
+                "hit100": 19,
+                "hit200": 19,
+                "repeatRef": 5,
+                "repeatHit50": 1,
+                "repeatHit200": 1
+              },
+              "extract": {
+                "ref": 27,
+                "pred": 23,
+                "hit50": 13,
+                "hit100": 19,
+                "hit200": 19,
+                "repeatRef": 5,
+                "repeatHit50": 1,
+                "repeatHit200": 1
+              },
+              "final": {
+                "ref": 27,
+                "pred": 13,
+                "hit50": 8,
+                "hit100": 12,
+                "hit200": 12,
+                "repeatRef": 5,
+                "repeatHit50": 0,
+                "repeatHit200": 2
+              }
+            }
+          },
+          {
+            "id": "101696",
+            "audioSHA256": "73495ed0420518079e04e1c58f8a6e8b0c8b7a4a33ef05f880e9eb695abfa876",
+            "labelSHA256": "b062810afd174ff75d2e96f393191084d890846cd63a09ce7fb9c4b72350f032",
+            "counts": {
+              "frame": {
+                "ref": 27,
+                "pred": 28,
+                "hit50": 16,
+                "hit100": 17,
+                "hit200": 17,
+                "repeatRef": 5,
+                "repeatHit50": 2,
+                "repeatHit200": 2
+              },
+              "raw": {
+                "ref": 27,
+                "pred": 28,
+                "hit50": 16,
+                "hit100": 17,
+                "hit200": 17,
+                "repeatRef": 5,
+                "repeatHit50": 2,
+                "repeatHit200": 2
+              },
+              "grid": {
+                "ref": 27,
+                "pred": 28,
+                "hit50": 9,
+                "hit100": 16,
+                "hit200": 17,
+                "repeatRef": 5,
+                "repeatHit50": 1,
+                "repeatHit200": 2
+              },
+              "extract": {
+                "ref": 27,
+                "pred": 28,
+                "hit50": 9,
+                "hit100": 16,
+                "hit200": 17,
+                "repeatRef": 5,
+                "repeatHit50": 1,
+                "repeatHit200": 2
+              },
+              "final": {
+                "ref": 27,
+                "pred": 28,
+                "hit50": 9,
+                "hit100": 16,
+                "hit200": 17,
+                "repeatRef": 5,
+                "repeatHit50": 1,
+                "repeatHit200": 2
+              }
+            }
+          },
+          {
+            "id": "101697",
+            "audioSHA256": "9fcfd66f47fdc091c9aa33def763be83d5b5b5ffabcbbf4c8a7ccfbc6f0aae44",
+            "labelSHA256": "4cda10fa56d918672596837650cb79fc5f31f365e8fc22fe352ffc69a9b5ce65",
+            "counts": {
+              "frame": {
+                "ref": 65,
+                "pred": 58,
+                "hit50": 48,
+                "hit100": 50,
+                "hit200": 52,
+                "repeatRef": 5,
+                "repeatHit50": 1,
+                "repeatHit200": 1
+              },
+              "raw": {
+                "ref": 65,
+                "pred": 58,
+                "hit50": 48,
+                "hit100": 50,
+                "hit200": 52,
+                "repeatRef": 5,
+                "repeatHit50": 1,
+                "repeatHit200": 1
+              },
+              "grid": {
+                "ref": 65,
+                "pred": 58,
+                "hit50": 36,
+                "hit100": 50,
+                "hit200": 52,
+                "repeatRef": 5,
+                "repeatHit50": 0,
+                "repeatHit200": 1
+              },
+              "extract": {
+                "ref": 65,
+                "pred": 58,
+                "hit50": 36,
+                "hit100": 50,
+                "hit200": 52,
+                "repeatRef": 5,
+                "repeatHit50": 0,
+                "repeatHit200": 1
+              },
+              "final": {
+                "ref": 65,
+                "pred": 36,
+                "hit50": 18,
+                "hit100": 30,
+                "hit200": 32,
+                "repeatRef": 5,
+                "repeatHit50": 0,
+                "repeatHit200": 1
+              }
+            }
+          },
+          {
+            "id": "101763",
+            "audioSHA256": "a176ddec17b421aa7b05fd552885fa33b6a4f9dafd5859601a43cfae8d936eaf",
+            "labelSHA256": "258dcd509c9e77a2c2a4073ec191b96ac9d4871bbe763d800ce668f1c2c30e13",
+            "counts": {
+              "frame": {
+                "ref": 59,
+                "pred": 53,
+                "hit50": 10,
+                "hit100": 15,
+                "hit200": 17,
+                "repeatRef": 4,
+                "repeatHit50": 0,
+                "repeatHit200": 0
+              },
+              "raw": {
+                "ref": 59,
+                "pred": 53,
+                "hit50": 10,
+                "hit100": 15,
+                "hit200": 17,
+                "repeatRef": 4,
+                "repeatHit50": 0,
+                "repeatHit200": 0
+              },
+              "grid": {
+                "ref": 59,
+                "pred": 53,
+                "hit50": 9,
+                "hit100": 15,
+                "hit200": 17,
+                "repeatRef": 4,
+                "repeatHit50": 0,
+                "repeatHit200": 0
+              },
+              "extract": {
+                "ref": 59,
+                "pred": 53,
+                "hit50": 9,
+                "hit100": 15,
+                "hit200": 17,
+                "repeatRef": 4,
+                "repeatHit50": 0,
+                "repeatHit200": 0
+              },
+              "final": {
+                "ref": 59,
+                "pred": 49,
+                "hit50": 8,
+                "hit100": 13,
+                "hit200": 15,
+                "repeatRef": 4,
+                "repeatHit50": 0,
+                "repeatHit200": 0
+              }
+            }
+          },
+          {
+            "id": "101824",
+            "audioSHA256": "c8dc64dce4968219e4e74cf405b051c8b84c59a260ab9ead203268c6aa88b859",
+            "labelSHA256": "955d2f32398401fb5213df0fb6343d23fd11c6c381b770661f5c0ca4d8441313",
+            "counts": {
+              "frame": {
+                "ref": 31,
+                "pred": 28,
+                "hit50": 11,
+                "hit100": 16,
+                "hit200": 19,
+                "repeatRef": 6,
+                "repeatHit50": 1,
+                "repeatHit200": 2
+              },
+              "raw": {
+                "ref": 31,
+                "pred": 28,
+                "hit50": 11,
+                "hit100": 16,
+                "hit200": 19,
+                "repeatRef": 6,
+                "repeatHit50": 1,
+                "repeatHit200": 2
+              },
+              "grid": {
+                "ref": 31,
+                "pred": 28,
+                "hit50": 10,
+                "hit100": 17,
+                "hit200": 18,
+                "repeatRef": 6,
+                "repeatHit50": 2,
+                "repeatHit200": 2
+              },
+              "extract": {
+                "ref": 31,
+                "pred": 28,
+                "hit50": 10,
+                "hit100": 17,
+                "hit200": 18,
+                "repeatRef": 6,
+                "repeatHit50": 2,
+                "repeatHit200": 2
+              },
+              "final": {
+                "ref": 31,
+                "pred": 19,
+                "hit50": 8,
+                "hit100": 15,
+                "hit200": 16,
+                "repeatRef": 6,
+                "repeatHit50": 2,
+                "repeatHit200": 2
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

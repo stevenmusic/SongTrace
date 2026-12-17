@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import { notesFromTrack, tickTime, timeToTick } from '../js/analysis/melody.js';
+import { matchOnsets } from './lib/note-onset-score.mjs';
+const rate=100, beats=[0,.5,1,1.5,2];
+const pitch=new Float32Array(2*rate), strength=new Float32Array(pitch.length);
+for(let i=50;i<100;i++){pitch[i]=60;strength[i]=1;}
+const near=[], far=[];
+notesFromTrack({pitch,strength},rate,beats,0,{syllables:[.46],syllableDip:[8],onsetAudit:near});
+notesFromTrack({pitch,strength},rate,beats,0,{syllables:[.35],syllableDip:[8],onsetAudit:far});
+assert.equal(near.length,1);assert.equal(far.length,1);
+assert(Math.abs(near[0].t-.49)<1e-9,'near syllable cue may refine an onset');
+assert(Math.abs(far[0].t-.50)<1e-9,'a remote cue must not shift an otherwise stable note');
+const variable=[.2,.7,1.3,2.0];
+for(const t of [-.5,-.1,.2,.6,2.5]) assert(Math.abs(tickTime(variable,timeToTick(variable,t))-t)<1e-9);
+const refs=[{p:60,t:.5},{p:60,t:.57}],one=[{p:60,t:.55}];
+const m=matchOnsets(refs,one,.1);
+assert.equal(m.matched,1);assert.equal(m.pairs[0].ref.t,.57);
+assert.equal(matchOnsets(refs,[{p:61,t:.5}],.1).matched,0);
+assert.equal(matchOnsets(refs,[{p:60,t:.5},{p:60,t:.57}],.05).matched,2);
+console.log('PASS local onset cue, distant cue rejection, variable-grid inverse, one-to-one repeated pitch matching');

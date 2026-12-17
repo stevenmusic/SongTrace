@@ -164,3 +164,7 @@ MIR-1K 是卡拉 OK（人聲很大聲），看不出伴奏蓋過人聲的問題�
 ### Detected piano notation (v39)
 
 `node tests/detected-piano-xml.mjs [output.musicxml]` validates an exact 75 BPM, 3/4 pickup + eight-bar note fixture by reading back pitches, timing and ties; tests fine-grid notes and unchanged raw MIDI. The desktop UI regression also runs the real piano DSP worker on an alternate synthesized WAV and exports detected MusicXML/PDF with an explicit independent grid.
+
+### Vocal note-onset audit
+
+See [v40 onset/rearticulation/slide audit](../docs/vocal-onset-audit.md). The new isolated synthetic tests are `onset-offset.mjs`, `melody-same-note.mjs`, and `slide-segmentation.mjs`. `vocal-onsets.mjs` measures independently human-annotated SSVD v2 clips locally, and `compare-vocal-debug.mjs` compares preserved debug exports against separately confirmed manual labels without overwriting prior results. Do not publish private recordings or third-party labels.
