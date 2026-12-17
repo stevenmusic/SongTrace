@@ -242,6 +242,28 @@ export function refineBoundaries(doc,f0,audio,sr,preserveRests=true){
       const score=(after-before)*.75+Math.max(0,rise)*.28-.07*Math.abs(j-at);
       if(after>=3&&score>best){best=score;start=j}
     }
+    // Describe the vocal transition, not a recorded guitar technique.
+    // Remember both endpoints so later edits invalidate the suggestion.
+    if(!protectedNote(prev)&&prev.s+prev.d===n.s&&n.p!==prev.p&&Math.abs(n.p-prev.p)<=5){
+      const a=Math.max(frame(prev.s),at-13,0),b=Math.min(end,at+14,pitch.length);
+      const direction=Math.sign(n.p-prev.p);
+      let first=-1,last=-1,steps=0,voiced=0,backtrack=0;
+      for(let f=a;f<b;f++){
+        if(!pitch[f])continue;
+        voiced++;
+        if(first<0&&Math.abs(pitch[f]-prev.p)<.65)first=f;
+        if(first<0||last>=0)continue;
+        if(Math.abs(pitch[f]-n.p)<.65)last=f;
+        else if((pitch[f]-prev.p)*direction>.65&&(n.p-pitch[f])*direction>.65)steps++;
+        if(f>a&&pitch[f-1])backtrack+=Math.max(0,(pitch[f-1]-pitch[f])*direction-.1);
+      }
+      const connected=first>=0&&last>first&&voiced>=.77*(b-a);
+      const kind=attack(n.s)>=9?'attack':
+        connected&&steps>=3&&backtrack<.8?'glide':
+        connected&&attack(n.s)<5?'legato':'';
+      if(kind)n.transition={kind,from:prev.s,to:n.s,delta:n.p-prev.p};
+    }
+
     n.onsetGrid=n.s;
     n.onset=Math.max(0,start===at?tickTime(beats,n.s):start/100);
     if(prev&&prev.s+prev.d===n.s&&prev.onset!=null)n.onset=Math.max(n.onset,prev.onset+.045);

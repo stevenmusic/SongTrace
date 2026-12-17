@@ -227,7 +227,7 @@ const assert = require('node:assert/strict');
   await flow.openProject('guitar-tab-fixture');
  });
  await page.getByRole('button',{name:'吉他',exact:true}).click();
- await page.getByRole('heading',{name:'吉他 · 單音旋律'}).waitFor();
+ await page.getByRole('heading',{name:'吉他 · 獨奏'}).waitFor();
  await page.getByRole('button',{name:'跟奏練習',exact:true}).click();
  await page.locator('.gp-fret').first().waitFor({timeout:5000});
  await page.locator('.gp-fret').first().click();

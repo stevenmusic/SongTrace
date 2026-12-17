@@ -103,7 +103,7 @@ const assert = require('node:assert/strict');
     await dialog.getByRole('button',{name:'跟奏練習',exact:true}).click();
     await page.locator('.rp-source').getByText('原音辨識',{exact:true}).waitFor();
     await page.locator('.rp-nav').getByRole('button',{name:'鋼琴',exact:true}).click();
-    assert(await page.locator('.rp-source').getByText('原音辨識',{exact:true}).isVisible());
+    assert(await page.locator('.rp-source').getByText('鋼琴獨奏',{exact:true}).isVisible());
     assert.equal(workerCalls,4);
 
     const persisted=await page.evaluate(async()=>{

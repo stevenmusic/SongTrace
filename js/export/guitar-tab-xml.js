@@ -1,3 +1,5 @@
+import {keyFifths} from '../theory/notes.js';
+import {exportBars} from '../model/project.js';
 import { pitchXML, splitTicks, typeXML, tempoDirection } from './musicxml.js';
 
 const escape = s => String(s).replace(/[&<>]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;' })[c]);
@@ -12,13 +14,18 @@ export function toGuitarTabXML(ed, title, notes) {
   if (!Number.isInteger(meter) || meter<1 || !doc.bars?.length ||
       notes.some((n,i)=>!Number.isInteger(n.s)||!Number.isInteger(n.d)||n.d<1||
         (i && notes[i-1].s+notes[i-1].d>n.s))) throw new Error('音符或拍格無法匯出');
-  const bars=doc.bars.map((start,index)=>({index,start,end:doc.bars[index+1]??start+meter}));
+  let bars=doc.bars.map((start,index)=>({index,start,end:doc.bars[index+1]??start+meter}));
   const pickupStart=Math.min(0,notes[0].s/4);
   if(bars[0].start>pickupStart) bars.unshift({index:-1,start:pickupStart,end:bars[0].start,pickup:true});
   const lastNoteEnd = notes.at(-1).s + notes.at(-1).d;
+  // Match the piano export's visible bars, without dropping edited pickups.
+  if(ed.displayBars){
+    const visible=exportBars(ed);
+    if(visible.length&&visible[0].start*4<=notes[0].s&&visible.at(-1).end*4>=lastNoteEnd)bars=visible;
+  }
   const last = bars.at(-1);
   // Do not silently discard a release past the last measured beat.
-  bars[bars.length-1] = {...last,end:Math.max(last.end,last.start+meter)};
+  if(!last.pickup)bars[bars.length-1] = {...last,end:Math.max(last.end,last.start+meter)};
   while (bars.at(-1).end*4 < lastNoteEnd) {
     const start=bars.at(-1).end;
     bars.push({start,end:start+meter,index:bars.at(-1).index+1});
@@ -28,16 +35,18 @@ export function toGuitarTabXML(ed, title, notes) {
     '<part-list><score-part id="P1"><part-name>Guitar</part-name></score-part></part-list><part id="P1">'];
   const validEdge = (a,b) => a && b && a.s+a.d===b.s && a.string===b.string &&
     Object.hasOwn(effect,b.technique) && a.s>=bars[0].start*4;
-  let cursor=0, num=1, prevMeter=0;
+  let cursor=0, num=1, prevMeter=0,prevKey=null;
   for (const [idx,bar] of bars.entries()) {
     const a=bar.start*4,b=bar.end*4, length=bar.pickup?meter:bar.end-bar.start;
     out.push(`<measure number="${bar.pickup?0:num++}"${bar.pickup?' implicit="yes"':''}>`);
-    if (!idx || length!==prevMeter) {
-      out.push('<attributes>'+(!idx?'<divisions>4</divisions>':'')+
-        `<time><beats>${length}</beats><beat-type>4</beat-type></time>`+
+    const key=ed.keyAtBeat?.(bar.start)??doc.key;
+    const keyTag='<key><fifths>'+keyFifths(key)+'</fifths><mode>'+key.mode+'</mode></key>';
+    if (!idx || length!==prevMeter||keyTag!==prevKey) {
+      out.push('<attributes>'+(!idx?'<divisions>4</divisions>':'')+(keyTag!==prevKey?keyTag:'')+
+        (!idx||length!==prevMeter?`<time><beats>${length}</beats><beat-type>4</beat-type></time>`:'')+
         (!idx?`<staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>TAB</sign><line>5</line></clef><staff-details number="2"><staff-lines>6</staff-lines>${tuning}</staff-details><transpose number="1"><chromatic>0</chromatic><octave-change>-1</octave-change></transpose>`:'')+'</attributes>');
     }
-    prevMeter=length;
+    prevKey=keyTag;prevMeter=length;
     if (!idx) out.push(tempoDirection(doc));
     const standard=[], tab=[];
     let t=a;
@@ -65,14 +74,23 @@ export function toGuitarTabXML(ed, title, notes) {
         if(!tieIn && validEdge(notes[i-1],n)) link(n.technique,'stop');
         if(!tieOut && validEdge(n,notes[i+1])) link(notes[i+1].technique,'start');
         const ties=(tag)=>(tieIn?`<${tag} type="stop"/>`:'')+(tieOut?`<${tag} type="start"/>`:'');
+        const chord=ed.chordAt?.(Math.floor(n.s/4));
         const fingering=n.finger && !tieIn ? `<fingering>${n.finger}</fingering>` : '';
         const span = `<duration>${d}</duration>`+ties('tie');
         const standardNotations = ties('tied')+(fingering?`<technical>${fingering}</technical>`:'');
-        standard.push('<note>'+pitchXML(n.p+12,doc.key)+span+'<voice>1</voice>'+typeXML(d)+'<staff>1</staff>'+
+        standard.push('<note>'+pitchXML(n.p+12,key,chord)+span+'<voice>1</voice>'+typeXML(d)+'<staff>1</staff>'+
           (standardNotations?`<notations>${standardNotations}</notations>`:'')+'</note>');
-        tab.push('<note dynamics="0">'+pitchXML(n.p,doc.key)+`<duration>${d}</duration>`+ties('tie')+
+        tab.push('<note dynamics="0">'+pitchXML(n.p,key,chord)+`<duration>${d}</duration>`+ties('tie')+
           '<voice>2</voice>'+typeXML(d)+'<stem>none</stem><staff>2</staff><notations>'+ties('tied')+links+
           `<technical>${fingering}${tech.join('')}<string>${n.string}</string><fret>${n.fret}</fret></technical></notations></note>`);
+        const bass=n.thumbNote;
+        if(bass){
+          const tag='<note><chord/>'+pitchXML(bass.p+12,key,chord)+span;
+          standard.push(tag+'<voice>1</voice>'+typeXML(d)+'<staff>1</staff><notations>'+ties('tied')+'</notations></note>');
+          tab.push('<note dynamics="0"><chord/>'+pitchXML(bass.p,key,chord)+span+
+            '<voice>2</voice>'+typeXML(d)+'<stem>none</stem><staff>2</staff><notations>'+ties('tied')+
+            '<technical><string>'+bass.string+'</string><fret>'+bass.fret+'</fret></technical></notations></note>');
+        }
         t+=d;
       }
     }

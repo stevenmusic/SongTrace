@@ -5,7 +5,7 @@ import { arrangeGuitarTab } from '../arrange/guitar-tab.js';
 import { chordParts, spellMelody } from '../theory/chord.js';
 
 const fingers=['空弦','食指','中指','無名指','小指'];
-const techniques={'hammer-on':'H 搥弦','pull-off':'P 勾弦',slide:'S 滑音'};
+const techniques={'hammer-on':'H 槌音','pull-off':'P 勾音',slide:'S 滑音'};
 
 // Condense simultaneous candidates to a playable single-note suggestion.
 // Keep the detected seconds, including notes faster than the notation grid.
@@ -75,7 +75,7 @@ export function practice(ctx,notes,video=null,mode='guitar'){
     jump.style.flexGrow=String(Math.max(1,sec.endBar-sec.startBar));
     chapters.append(jump);jumps.push({jump,sec});
   }
-  const footer=div('gp-footer',text('',tab?'H 搥弦　 P 勾弦　 S 滑音':drums?'同一拍可同時擊打多個鼓件':'橫條長度代表時值'),text('',tab?'指法與技巧為推測 · 點選品格可跳到該音':'點選音符可跳到該處'));
+  const footer=div('gp-footer',text('',tab?'H 槌音　 P 勾音　 S 滑音':drums?'同一拍可同時擊打多個鼓件':'橫條長度代表時值'),text('',tab?'指法與技巧為推測 · 點選品格可跳到該音':'點選音符可跳到該處'));
   const monitor=video?h('details',{class:'gp-monitor'},h('summary',null,'演奏影片'),video):null;
   const root=div('gp',chapters,div('gp-stage',summary,div('gp-score',lane),board.el,tab?footer:null),monitor);
   let currentJump=null;
@@ -206,7 +206,7 @@ export function practice(ctx,notes,video=null,mode='guitar'){
     }
     number.textContent='第 '+bars[index].num+' 小節';
     [...meter.children].forEach((m,i)=>m.classList.toggle('lit',i===at-bars[index].start));
-    const n=timed.findLast(x=>x.t<=time+.012&&time<x.end);
+    const n=timed.findLast(x=>!x.thumb&&x.t<=time+.012&&time<x.end);
     if(!tab){
       const playing=timed.filter(x=>x.t<=time+.012&&time<x.end);
       board.highlight(playing,time);
@@ -214,15 +214,16 @@ export function practice(ctx,notes,video=null,mode='guitar'){
       for(const x of items)x.mark.classList.toggle('now',lit.has(x.mark));
       return;
     }
-    board.highlight(n?[n]:[]);
+    board.highlight(timed.filter(x=>x.t<=time+.012&&time<x.end));
     if(active!==n){
       active=n;
       const values=n?['第 '+n.string+' 弦',n.fret+' 品',fingers[n.finger],techniques[n.technique]||'—']:Array(4).fill('—');
       info.forEach((node,i)=>node.lastChild.textContent=values[i]);
     }
     for(const x of items){
-      x.mark.classList.toggle('now',x.n===n);
-      x.dur.classList.toggle('now',x.n===n);
+      const sounding=x.n.t<=time+.012&&time<x.n.end;
+      x.mark.classList.toggle('now',sounding);
+      x.dur.classList.toggle('now',sounding);
     }
   }
   update();

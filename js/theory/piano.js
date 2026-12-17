@@ -1,3 +1,4 @@
+import {soloMelody} from '../arrange/solo.js';
 // 鋼琴伴奏編曲（純運算，可在 Node 測試）：依和弦與旋律產生左右手。
 // 時間單位：格（十六分音符，一拍 = 4 格）。音高：MIDI。
 // 回傳 { rh: [{ s, d, ps:[…] }], lh: [...] }：每隻手各是一串不重疊的音（ps 為同時按下的音）。
@@ -176,7 +177,7 @@ export function pianoSource(ed) {
     }),
     changes: doc.chords.map(e => e.b),
     chordAt: b => ed.chordAt(b),
-    melody: doc.melody || [],
+    melody: soloMelody(doc),
     beatsPerBar: doc.beatsPerBar, bpm: doc.bpm,
   };
 }

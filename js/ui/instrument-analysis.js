@@ -134,7 +134,7 @@ sheetHooks.openInstrumentAnalysis = (ctx,initial="piano") => {
         ctx.startPractice && !outputSource && ctx.instrumentTakes?.[outputMode]?.original?.events === output ?
           h('button',{class:'btn primary',onclick:()=>{
             (ctx.useArrangement ??= {})[outputMode] = false; close(); ctx.startPractice(outputMode);
-          }},'跟奏練習') : null,
+          }},['piano','guitar'].includes(outputMode)&&ctx.ed.doc.melody?.some(n=>!n.i)?'跟奏獨奏譜':'跟奏練習') : null,
         outputMode === 'piano' ? (pianoControls ??= pianoExportControls()) : null,
         h('ul', { class: 'menu-list' }, list.map(e =>
           h('li', null, h('button', { onclick: async () => {

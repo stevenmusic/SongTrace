@@ -1,7 +1,7 @@
 import { h, toast } from './dom.js';
 import { sheetHooks } from './sheet-hooks.js';
 import { renderStaff } from './staff.js';
-import { arrangeGuitarTab } from '../arrange/guitar-tab.js';
+import { arrangeGuitarSolo } from '../arrange/guitar-tab.js';
 import { toGuitarTabXML } from '../export/guitar-tab-xml.js';
 import { toDrumXML } from '../export/drum-xml.js';
 import { store } from '../model/store.js';
@@ -18,10 +18,10 @@ sheetHooks.renderGuitarWorkspace = (ctx,{width}) => {
   const g=ctx.guitarWorkspace ??= {octave:0,frets:19,techniques:true};
   const change=(key,value)=>{g[key]=value;ctx.rerender();};
   const source=ctx.ed.doc.melody||[];
-  const sig=JSON.stringify([g.octave,g.frets,g.techniques,source]);
+  const sig=JSON.stringify([g.octave,g.frets,g.techniques,source,ctx.ed.doc.chords,ctx.ed.doc.bars,ctx.ed.doc.beatsPerBar]);
   if(g.sig!==sig) {
     g.sig=sig;
-    g.notes=arrangeGuitarTab(source.map(n=>({...n,p:n.p+g.octave})),{maxFret:g.frets,techniques:g.techniques});
+    g.notes=arrangeGuitarSolo(ctx.ed.doc,{octave:g.octave,maxFret:g.frets,techniques:g.techniques});
   }
   const invalid=g.notes.filter(n=>n.unplayable).length;
   const warning=!g.notes.length?'先在 Lead Sheet 辨識或加入旋律。':invalid?
@@ -29,15 +29,15 @@ sheetHooks.renderGuitarWorkspace = (ctx,{width}) => {
   const controls=h('div',{class:'score-workspace-controls no-print'},
     h('label',null,'音高 ',select(g.octave,[[0,'原音高'],[12,'高八度'],[-12,'低八度']],v=>change('octave',v))),
     h('label',null,'最高品 ',select(g.frets,[19,20,22,24].map(n=>[n,String(n)]),v=>change('frets',v))),
-    h('label',{class:'check'},h('input',{type:'checkbox',checked:g.techniques,onchange:e=>change('techniques',e.target.checked)}),'搥弦／勾弦／滑音'),
+    h('label',{class:'check'},h('input',{type:'checkbox',checked:g.techniques,onchange:e=>change('techniques',e.target.checked)}),'槌音／勾音／滑音'),
     h('button',{class:'btn',onclick:()=>sheetHooks.openGuitarTab?.(ctx,g)},'查看逐音指法'));
-  const box=h('section',{class:'score-workspace'},h('h2',null,'吉他 · 單音旋律'),
-    h('p',{class:'muted score-workspace-help'},'五線譜與六線譜對齊。技巧是編排建議，原譜不會改動。多聲部完整獨奏尚未開放。'),
+  const box=h('section',{class:'score-workspace'},h('h2',null,'吉他 · 獨奏'),
+    h('p',{class:'muted score-workspace-help'},'旋律搭配拇指低音，指法與技巧為編排建議。'),
     controls);
   if(warning){box.append(h('p',{class:'muted',role:'status'},warning));return {el:box,barEls:new Map()};}
-  const xml=toGuitarTabXML(ctx.ed,ctx.project.name+' · 吉他旋律',g.notes);
+  const xml=toGuitarTabXML(ctx.ed,ctx.project.name+' · 吉他獨奏',g.notes);
   const staff=renderStaff(ctx,{width,xml});
-  ctx.workspaceExport=()=>({xml,suffix:'-吉他旋律'});
+  ctx.workspaceExport=()=>({xml,suffix:'-吉他獨奏'});
   box.append(staff.el);
   return {el:box,barEls:staff.barEls};
 };
