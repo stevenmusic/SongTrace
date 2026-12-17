@@ -60,12 +60,14 @@ async function runDrums(ctx, state) {
       signal:job.abort.signal,progress,
     });
     if(state.job!==job)return;
-    state.events=r.events;
-    const method=instrumentEngineName(r.method);
-    const text=r.events.length
-      ? `辨識到 ${r.events.length} 次擊打（${method}），請核對鼓件與拍點。`
-      : `未偵測到清楚的鼓點（${method}）。`;
-    state.status=text+(r.notice?' '+r.notice:'');
+    try {
+      await ctx.saveInstrumentTake('drums', r);
+    } catch (e) {
+      if(state.job===job) state.status='辨識完成，但未儲存：'+(e?.message||e);
+      return;
+    }
+    if(state.job!==job)return;
+    state.status='';
   } catch(e) {
     if(state.job!==job)return;
     state.status='辨識失敗：'+(e?.message||e);
@@ -74,24 +76,27 @@ async function runDrums(ctx, state) {
   }
 }
 sheetHooks.renderDrumWorkspace = (ctx,{width}) => {
-  const d=ctx.drumWorkspace ??= {events:null,job:null,status:'尚未辨識鼓點。'};
+  const d=ctx.drumWorkspace ??= {job:null,status:''};
+  const take=ctx.instrumentTakes?.drums?.original;
+  const events=take?.events;
+  const restored=take ? `已儲存 ${events.length} 次擊打（${instrumentEngineName(take.method)}），請核對鼓件與拍點。${take.notice ? ' ' + take.notice : ''}` : '尚未辨識鼓點。';
   const cancel=()=>{d.job?.abort.abort();d.job=null;};
   ctx.disposeDrums=()=>{cancel();ctx.closeDrumPreview?.();};
-  const status=d.statusEl=h('p',{class:'muted',role:'status'},d.status);
+  const status=d.statusEl=h('p',{class:'muted',role:'status'},d.status||restored);
   const box=h('section',{class:'score-workspace'},h('h2',null,'鼓譜'),
     h('p',{class:'muted score-workspace-help'},'使用作品原音與拍格，轉譜前請核對拍號和第一拍。鼓件分為大鼓、小鼓、中鼓與鈸／踩鈸；實際鼓件可能不同。'),
     h('div',{class:'score-workspace-controls no-print'},
-      h('button',{class:'btn primary',disabled:!!d.job,onclick:()=>runDrums(ctx,d)},d.events?'重新辨識鼓組':'辨識鼓組'),
+      h('button',{class:'btn primary',disabled:!!d.job,onclick:()=>runDrums(ctx,d)},events?'重新辨識鼓組':'辨識鼓組'),
       !isLocalDrumSite() ? h('a',{href:LOCAL_DRUMS_DOC,target:'_blank',rel:'noopener'},'本機高精度說明') : null,
       d.job?h('button',{class:'btn',onclick:()=>{cancel();d.status='已取消辨識';ctx.rerender();}},'取消'):null,
-      d.events?.length&&sheetHooks.previewDrums?h('button',{class:'btn',onclick:()=>sheetHooks.previewDrums(ctx,d.events)},'試聽／停止鼓譜'):null),
+      events?.length&&sheetHooks.previewDrums?h('button',{class:'btn',onclick:()=>sheetHooks.previewDrums(ctx,events)},'試聽／停止鼓譜'):null),
     status,
     h('p',{class:'muted small'},'試聽取樣：ScrollScore／',h('a',{href:'https://github.com/stevenmusic/drum-samples',target:'_blank',rel:'noopener'},'Wilkinson Audio Naked Drums'),
       '（',h('a',{href:'https://creativecommons.org/licenses/by/4.0/',target:'_blank',rel:'noopener'},'CC BY 4.0'),'）。'));
   let barEls=new Map();
-  if(d.events?.length){
+  if(events?.length){
     try{
-      const xml=toDrumXML(ctx.ed.doc,ctx.project.name+' · 鼓譜',d.events);
+      const xml=toDrumXML(ctx.ed.doc,ctx.project.name+' · 鼓譜',events);
       ctx.workspaceExport=()=>({xml,suffix:'-鼓譜'});
       const staff=renderStaff(ctx,{width,xml});box.append(staff.el);barEls=staff.barEls;
     }catch(e){box.append(h('p',{class:'muted'},e?.message||'目前拍格無法產出鼓譜'));}

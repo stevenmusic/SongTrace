@@ -96,9 +96,14 @@ export const flow = {
   },
 
   async openProject(id) {
-    const [p, feat] = await Promise.all([store.getProject(id), store.getFeatures(id)]);
+    const [p, feat, takes] = await Promise.all([
+      store.getProject(id), store.getFeatures(id), store.getInstrumentTakes(id).catch(() => {
+        toast('無法讀取已儲存的樂器辨識');
+        return [];
+      }),
+    ]);
     if (!p || !p.doc) return toast('找不到這個作品');
-    go(renderSheet,p,feat,recentVideo?.id===id?recentVideo:null);
+    return go(renderSheet, p, feat, recentVideo?.id === id ? recentVideo : null, takes);
   },
 };
 

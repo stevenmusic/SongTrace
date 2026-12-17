@@ -21,10 +21,19 @@ const wideMQ = window.matchMedia('(min-width: 1100px) and (orientation: landscap
 
 const fmtSec = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
-export async function renderSheet(project, packedFeatures,pair=null) {
+export async function renderSheet(project, packedFeatures,pair=null,takes=[]) {
   const ed = new Editor(project, packedFeatures);
   const state = { mode: 'edit', playingBar: null, loop: null, abStep: 0 };
   const ctx = { sourceVideo:pair?.file,videoOffset:pair?.offset||0,ed, state, rerender: () => render(), project };
+
+  ctx.instrumentTakes = Object.create(null);
+  for (const take of takes) (ctx.instrumentTakes[take.mode] ??= {})[take.source] = take;
+  ctx.saveInstrumentTake = async (mode, result, file = null) => {
+    const take = await store.putInstrumentTake(project.id, mode, result, file);
+    (ctx.instrumentTakes[mode] ??= {})[take.source] = take;
+    if (!file && ctx.voice === mode && ctx.root?.isConnected) render();
+    return take;
+  };
 
   // ---------- 自動存檔 ----------
   let saveTimer = null;
@@ -211,9 +220,8 @@ export async function renderSheet(project, packedFeatures,pair=null) {
     if(getSettings().view!==v)setSetting('view',v);
   }
 
-  ctx.startPractice=(mode,events)=>{
+  ctx.startPractice=(mode)=>{
     if(!entitlement.paid){sheetHooks.openPaywall?.();return}
-    if(events){(ctx.takes??={})[mode]=events;(ctx.useArrangement??={})[mode]=false;}
     if(studio&&!studio.el.hidden)toggleStudio.click();
     ctx.stopDrumPreview?.();
     state.abStep=0;state.abFirst=null;ctx.voice=mode;

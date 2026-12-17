@@ -32,18 +32,22 @@ function storeError(err) {
   return new Error('儲存失敗' + (err ? '（' + (err.message || err.name) + '）' : ''));
 }
 
-function tx(store, mode, fn) {
+function transaction(stores, mode, fn) {
   return withTimeout(db(), 15000).then(d => withTimeout(new Promise((resolve, reject) => {
-    const t = d.transaction(store, mode);
-    const s = t.objectStore(store);
-    const req = fn(s);
+    const t = d.transaction(stores, mode);
+    const req = fn(t);
     // Safari 寫入失敗時，錯誤先出現在「請求」上，交易本身的 error 還是 null，所以兩個都要看
-    const fail = () => reject(storeError(req?.error || t.error));
+    const fail = event => reject(storeError(t.error || event.target?.error || req?.error));
     t.oncomplete = () => resolve(req ? req.result : undefined);
     t.onerror = fail;
     t.onabort = fail;
   }), 30000));
 }
+
+const tx = (name, mode, fn) => transaction(name, mode, t => fn(t.objectStore(name)));
+const takeKey = (id, mode, source) => ['instrument-take', id, mode, source];
+const audioKey = (id, mode) => ['instrument-audio', id, mode];
+const prefix = (kind, id) => IDBKeyRange.bound([kind, id], [kind, id, []]);
 
 export const store = {
   // 固定鍵與隨機作品 ID 分開，避免升級舊資料庫。只保存唯讀目錄控制代碼。
@@ -71,10 +75,45 @@ export const store = {
   },
   getFeatures: id => tx('features', 'readonly', s => s.get(id)),
   putFeatures: (id, f) => tx('features', 'readwrite', s => s.put(f, id)),
-  async deleteProject(id) {
-    await tx('projects', 'readwrite', s => s.delete(id));
-    await tx('audio', 'readwrite', s => s.delete(id));
-    await tx('features', 'readwrite', s => s.delete(id));
+  // Keep detection outside the editable score and its undo history. Existing
+  // projects need no database migration; string keys in features are unchanged.
+  getInstrumentTakes: id => tx('features', 'readonly', s => s.getAll(prefix('instrument-take', id))),
+  async getInstrumentAudio(id, mode, revision) {
+    const v = await tx('features', 'readonly', s => s.get(audioKey(id, mode)));
+    // A different tab may have replaced the alternate; never play it against stale notes.
+    return v && v.revision === revision ? new Blob([v.buf], {type: v.type}) : null;
+  },
+  async putInstrumentTake(id, mode, result, file = null) {
+    const source = file ? 'alternate' : 'original';
+    const take = {
+      mode, source, revision: newId(), name: file?.name || '',
+      events: result.events, method: result.method, notice: result.notice || '',
+      separated: Boolean(result.separated),
+    };
+    const audio = file && {buf: await file.arrayBuffer(), type: file.type || '', revision: take.revision};
+    let exists = false;
+    await transaction(['projects', 'features'], 'readwrite', t => {
+      const check = t.objectStore('projects').getKey(id);
+      check.onsuccess = () => {
+        if (check.result === undefined) return;
+        exists = true;
+        const s = t.objectStore('features');
+        s.put(take, takeKey(id, mode, source));
+        if (audio) s.put(audio, audioKey(id, mode));
+      };
+    });
+    if (!exists) throw new Error('找不到要儲存的作品');
+    return take;
+  },
+  deleteProject(id) {
+    return transaction(['projects', 'audio', 'features'], 'readwrite', t => {
+      t.objectStore('projects').delete(id);
+      t.objectStore('audio').delete(id);
+      const s = t.objectStore('features');
+      s.delete(id);
+      s.delete(prefix('instrument-take', id));
+      s.delete(prefix('instrument-audio', id));
+    });
   },
 };
 

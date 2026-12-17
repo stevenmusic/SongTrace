@@ -117,7 +117,7 @@ const assert = require('node:assert/strict');
  await page.getByRole('button',{name:'辨識',exact:true}).click();
  await page.getByRole('button',{name:'辨識 MusicXML',exact:true}).waitFor();
  assert(transkunAttempts>0);
- assert(await page.getByText('Transkun V2 無法使用，已改用 Basic Pitch。',{exact:true}).isVisible());
+ assert(await page.getByText(/Transkun V2 無法使用，已改用 Basic Pitch。/).isVisible());
  assert(await page.getByText('Basic Pitch · piano.wav',{exact:true}).isVisible());
  assert(await page.locator('#detected-piano-bpm').isVisible());
  assert.equal(await page.locator('#detected-piano-bpm').inputValue(),'');
@@ -183,7 +183,7 @@ const assert = require('node:assert/strict');
  assert.equal(await page.getByRole('button',{name:/高精度分軌辨識/}).count(),0);
  assert(await page.getByRole('button',{name:'MusicXML',exact:true}).isDisabled());
  await page.getByRole('button',{name:'辨識鼓組',exact:true}).click();
- await page.getByText(/辨識到 .* 次擊打（訊號分析）/).waitFor();
+ await page.getByText(/已儲存 .* 次擊打（訊號分析）/).waitFor();
  if(process.env.SONGTRACE_DRUM_ASSETS){
    await page.locator('.desktop-timeline').fill('0');
    await page.waitForFunction(()=>document.querySelector('.time').textContent==='0:00');

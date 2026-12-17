@@ -6,7 +6,7 @@ import { arrangeGuitarTab } from '../arrange/guitar-tab.js';
 export const voices={lead:'主旋律',piano:'鋼琴',guitar:'吉他',bass:'貝斯',drums:'鼓'};
 export function part(ctx,mode,settings={}){
   const {ed}=ctx,doc=ed.doc;
-  const raw=ctx.takes?.[mode]||(mode==='drums'?ctx.drumWorkspace?.events:null);
+  const raw=ctx.instrumentTakes?.[mode]?.original?.events;
   const detected=raw?.length&&!ctx.useArrangement?.[mode];
   const g=ctx.guitarWorkspace||{};
   const options=mode==='bass'?{maxFret:24,tuning:[43,38,33,28]}:{maxFret:g.frets??22,techniques:g.techniques??true};
