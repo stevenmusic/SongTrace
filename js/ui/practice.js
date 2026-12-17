@@ -1,7 +1,7 @@
 import { instrumentMap } from './instrument-map.js';
 import { h } from './dom.js';
 import { tickTime, timeToTick } from '../analysis/melody.js';
-import { arrangeGuitarTab } from '../arrange/guitar-tab.js';
+import { arrangeGuitarTab,shapeChord,shapeKey } from '../arrange/guitar-tab.js';
 import { chordParts, spellMelody } from '../theory/chord.js';
 
 const fingers=['空弦','食指','中指','無名指','小指'];
@@ -55,7 +55,8 @@ export function practice(ctx,notes,video=null,mode='guitar'){
   const div=(cls,...nodes)=>h('div',{class:cls},nodes);
   const text=(cls,value)=>h('span',{class:cls},value);
   const number=text('','');
-  const info=(tab?['弦位','品格','建議指法','建議技巧']:[]).map(k=>div('gp-fact',text('',k),h('strong',null,'—')));
+  const capo=mode==='guitar'?(notes[0]?.capo||0):0;
+  const info=(tab?['弦位','品格','建議指法']:[]).map(k=>div('gp-fact',text('',k),h('strong',null,'—')));
   const meter=div('gp-beats',...Array.from({length:doc.beatsPerBar},()=>h('i')));
   const summary=div('gp-summary',div('gp-meta',number,meter,text('',doc.bpm+' BPM')),
     tab?div('gp-facts',info):null);
@@ -75,9 +76,8 @@ export function practice(ctx,notes,video=null,mode='guitar'){
     jump.style.flexGrow=String(Math.max(1,sec.endBar-sec.startBar));
     chapters.append(jump);jumps.push({jump,sec});
   }
-  const footer=div('gp-footer',text('',tab?'H 槌音　 P 勾音　 S 滑音':drums?'同一拍可同時擊打多個鼓件':'橫條長度代表時值'),text('',tab?'指法與技巧為推測 · 點選品格可跳到該音':'點選音符可跳到該處'));
   const monitor=video?h('details',{class:'gp-monitor'},h('summary',null,'演奏影片'),video):null;
-  const root=div('gp',chapters,div('gp-stage',summary,div('gp-score',lane),board.el,tab?footer:null),monitor);
+  const root=div('gp',chapters,div('gp-stage',summary,div('gp-score',lane),board.el),monitor);
   let currentJump=null;
   let active=null,marker,items=[],symbols=[],page=-1,lastTime=-1,frame,dead=false;
   function paint(index){
@@ -103,7 +103,7 @@ export function practice(ctx,notes,video=null,mode='guitar'){
       if(b<end){
         const c=ed.chordAt(b);
         if(c&&(c.b===b||b===start)){
-          const label=text('gp-symbol',chordParts(c,ed.keyAtBeat(b)).text);
+          const label=text('gp-symbol',chordParts(shapeChord(c,capo),shapeKey(ed.keyAtBeat(b),capo)).text);
           label.style.left=at(b);lane.append(label);symbols.push({beat:b,label});
         }
       }
@@ -148,7 +148,7 @@ export function practice(ctx,notes,video=null,mode='guitar'){
       const mark=h('button',{class:'gp-fret',type:'button',title:'第 '+n.string+' 弦 · '+n.fret+' 品 · '+fingers[n.finger],
         onclick:()=>ctx.player?.seek(n.t)},String(n.fret));
       mark.style.left=at(b);mark.style.top=62+24*(n.string-1)+'px';
-      if(n.technique){
+      if(mode==='bass'&&n.technique){
         const tech=text('gp-tech',techniques[n.technique][0]);
         tech.style.left=at(b);lane.append(tech);
       }
@@ -206,7 +206,7 @@ export function practice(ctx,notes,video=null,mode='guitar'){
     }
     number.textContent='第 '+bars[index].num+' 小節';
     [...meter.children].forEach((m,i)=>m.classList.toggle('lit',i===at-bars[index].start));
-    const n=timed.findLast(x=>!x.thumb&&x.t<=time+.012&&time<x.end);
+    const n=timed.find(x=>x.t<=time+.012&&time<x.end);
     if(!tab){
       const playing=timed.filter(x=>x.t<=time+.012&&time<x.end);
       board.highlight(playing,time);
@@ -217,7 +217,7 @@ export function practice(ctx,notes,video=null,mode='guitar'){
     board.highlight(timed.filter(x=>x.t<=time+.012&&time<x.end));
     if(active!==n){
       active=n;
-      const values=n?['第 '+n.string+' 弦',n.fret+' 品',fingers[n.finger],techniques[n.technique]||'—']:Array(4).fill('—');
+      const values=n?['第 '+n.string+' 弦',n.fret+' 品',fingers[n.finger]]:Array(3).fill('—');
       info.forEach((node,i)=>node.lastChild.textContent=values[i]);
     }
     for(const x of items){

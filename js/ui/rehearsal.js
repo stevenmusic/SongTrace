@@ -1,7 +1,7 @@
 import { h } from './dom.js';
 import { practice,soloLine } from './practice.js';
 import { arrangePiano,pianoSource } from '../theory/piano.js';
-import { arrangeGuitarTab, arrangeGuitarSolo } from '../arrange/guitar-tab.js';
+import { arrangeGuitarTab, arrangeGuitarSolo,capoLabel,guitarCapo } from '../arrange/guitar-tab.js';
 
 export const voices={lead:'主旋律',piano:'鋼琴',guitar:'吉他',bass:'貝斯',drums:'鼓'};
 export function part(ctx,mode,settings={}){
@@ -11,7 +11,7 @@ export function part(ctx,mode,settings={}){
   const hasLead=solo&&doc.melody?.some(n=>!n.i);
   const detected=!hasLead&&raw?.length&&!ctx.useArrangement?.[mode];
   const g=ctx.guitarWorkspace||{};
-  const options=mode==='bass'?{maxFret:24,tuning:[43,38,33,28]}:{maxFret:g.frets??22,techniques:g.techniques??true};
+  const options=mode==='bass'?{maxFret:24,tuning:[43,38,33,28]}:{maxFret:g.frets??22,techniques:false};
   let notes=[],source=ctx.instrumentTakes?.[mode]?.original?.separated?'分軌辨識':'原音辨識';
   if(detected)notes=['guitar','bass'].includes(mode)?soloLine(raw,doc.beats,options):raw;
   else if(mode==='piano'){
@@ -19,9 +19,8 @@ export function part(ctx,mode,settings={}){
     notes=[a.rh,a.lh].flatMap((hand,i)=>hand.flatMap(n=>n.ps.map(p=>({...n,p,staff:i+1}))));
     source='鋼琴獨奏';
   }else if(mode==='guitar'){
-    notes=arrangeGuitarSolo(doc,{...options,maxFret:g.frets??19,octave:g.octave??0})
-      .flatMap(n=>n.thumbNote?[n.thumbNote,n]:[n]);
-    source='吉他獨奏';
+    notes=arrangeGuitarSolo(doc,{...options,maxFret:g.frets??19,octave:g.octave??0});
+    source=capoLabel(doc.key,guitarCapo(doc.key));
   }else if(mode==='bass'){
     notes=arrangeGuitarTab(doc.bassNotes||[],options);source='低音估計';
   }else if(mode==='lead'){

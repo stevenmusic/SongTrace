@@ -1,6 +1,7 @@
+import {shapeKey,shapeChord,capoLabel} from '../arrange/guitar-tab.js';
 import {keyFifths} from '../theory/notes.js';
 import {exportBars} from '../model/project.js';
-import { pitchXML, splitTicks, typeXML, tempoDirection } from './musicxml.js';
+import { harmonyXML, pitchXML, splitTicks, typeXML, tempoDirection } from './musicxml.js';
 
 const escape = s => String(s).replace(/[&<>]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;' })[c]);
 const tuning = [['E',2],['A',2],['D',3],['G',3],['B',3],['E',4]].map(([p,o],i) =>
@@ -9,6 +10,7 @@ const effect = {'hammer-on':'H','pull-off':'P','slide':''};
 
 export function toGuitarTabXML(ed, title, notes) {
   if (!notes.length || notes.some(n => n.unplayable)) throw new Error('有音符超出可用指板範圍');
+  if(notes[0].capo!=null)return soloXML(ed,title,notes);
   const {doc} = ed, meter = doc.beatsPerBar;
   notes = notes.slice().sort((a,b)=>a.s-b.s);
   if (!Number.isInteger(meter) || meter<1 || !doc.bars?.length ||
@@ -98,4 +100,73 @@ export function toGuitarTabXML(ed, title, notes) {
     out.push(...standard, `<backup><duration>${b-a}</duration></backup>`, ...tab, '</measure>');
   }
   return out.join('\n')+'\n</part></score-partwise>';
+}
+// Two independent voices on the staff. TAB shows only fret attacks.
+function soloXML(ed,title,notes){
+  const {doc}=ed,capo=notes[0].capo;
+  const visible=ed.displayBars?exportBars(ed):doc.bars.map((start,i)=>({start,end:doc.bars[i+1]??start+doc.beatsPerBar,num:i+1}));
+  const label=capoLabel(doc.key,capo);
+  const out=['<?xml version="1.0" encoding="UTF-8"?>',
+    '<score-partwise version="4.0"><work><work-title>'+escape(title+' · '+label)+'</work-title></work>',
+    '<part-list><score-part id="P1"><part-name>Guitar</part-name></score-part></part-list><part id="P1">'];
+  let priorKey='',priorMeter=0;
+  const tabPitch=n=>n.p-capo;
+  for(const [index,bar] of visible.entries()){
+    const a=bar.start*4,b=bar.end*4;
+    const key=shapeKey(ed.keyAtBeat?.(bar.start)??doc.key,capo);
+    const meter=bar.pickup?doc.beatsPerBar:bar.end-bar.start;
+    const keyTag='<key><fifths>'+keyFifths(key)+'</fifths><mode>'+key.mode+'</mode></key>';
+    out.push('<measure number="'+bar.num+'"'+(bar.pickup?' implicit="yes"':'')+'>');
+    if(!index||priorKey!==keyTag||priorMeter!==meter){
+      out.push('<attributes>',index?'':'<divisions>4</divisions>',priorKey===keyTag?'':keyTag,
+        priorMeter===meter?'':'<time><beats>'+meter+'</beats><beat-type>4</beat-type></time>');
+      if(!index)out.push('<staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>TAB</sign><line>5</line></clef>',
+        '<staff-details number="2"><staff-lines>6</staff-lines>'+tuning+(capo?'<capo>'+capo+'</capo>':'')+'</staff-details>',
+        '<transpose number="1"><chromatic>'+capo+'</chromatic><octave-change>-1</octave-change></transpose>');
+      out.push('</attributes>');
+      priorKey=keyTag;priorMeter=meter;
+    }
+    if(!index)out.push(tempoDirection(doc));
+    const events=notes.filter(n=>n.s<b&&n.s+n.d>a);
+    const backup='<backup><duration>'+(b-a)+'</duration></backup>';
+    const localChord=s=>shapeChord(ed.chordAt?.(Math.floor(s/4)),capo);
+    for(const voice of [1,2]){
+      const lower=voice===2;
+      let t=a;
+      const rest=e=>{
+        if(e===t)return;
+        for(const d of splitTicks(e-t,t-a,{bar:b-a,rest:true})){
+          out.push('<note'+(lower?' print-object="no"':'')+'><rest/><duration>'+d+'</duration><voice>'+voice+'</voice>'+typeXML(d)+'<staff>1</staff></note>');
+          t+=d;
+        }
+      };
+      if(lower)out.push(backup);
+      for(const n of events.filter(n=>!!n.thumb===lower)){
+        rest(Math.max(n.s,a));
+        const chord=localChord(n.s);
+        if(lower&&chord?.root!=null&&n.s>=a)out.push(harmonyXML(chord,key));
+        for(const d of splitTicks(Math.min(n.s+n.d,b)-t,t-a,{bar:b-a})){
+          const ties=tag=>(t>n.s?'<'+tag+' type="stop"/>':'')+(t+d<n.s+n.d?'<'+tag+' type="start"/>':'');
+          out.push('<note>'+pitchXML(tabPitch(n)+12,key,chord)+'<duration>'+d+'</duration>'+ties('tie')+
+            '<voice>'+voice+'</voice>'+typeXML(d)+'<stem>'+(lower?'down':'up')+'</stem><staff>1</staff>'+
+            (ties('tied')?'<notations>'+ties('tied')+'</notations>':'')+'</note>');
+          t+=d;
+        }
+      }
+      rest(b);
+    }
+    out.push(backup);
+    const starts=[...new Set([a,...events.filter(n=>n.s>=a).map(n=>n.s),b])];
+    for(let i=0;i<starts.length-1;i++){
+      const t=starts[i],d=starts[i+1]-t,group=events.filter(n=>n.s===t);
+      const type=[1,2,3,4,6,7,8,12,14,16].includes(d)?typeXML(d):'';
+      const time='<duration>'+d+'</duration><voice>3</voice>'+type+'<stem>none</stem><staff>2</staff>';
+      if(!group.length)out.push('<note print-object="no"><rest/>'+time+'</note>');
+      group.forEach((n,j)=>out.push('<note dynamics="0">'+(j?'<chord/>':'')+
+        pitchXML(tabPitch(n),key,localChord(n.s))+time+
+        '<notations><technical><string>'+n.string+'</string><fret>'+n.fret+'</fret></technical></notations></note>'));
+    }
+    out.push('</measure>');
+  }
+  return out.join('')+'</part></score-partwise>';
 }

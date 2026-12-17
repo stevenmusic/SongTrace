@@ -1,3 +1,4 @@
+import {mod12,keyTonicPc,defaultKey,keyLabel} from "../theory/notes.js";
 import {chordTones,QUALITIES} from '../theory/chord.js';
 import {soloMelody} from './solo.js';
 // Lead guitar arrangement suggestions; this does not identify recorded technique.
@@ -97,69 +98,87 @@ export function arrangeGuitarTab(notes,{maxFret=20,techniques=true,tuning=OPEN,p
   return result;
 }
 
-// Thumb notes share the lead's attack and release. Never interrupt a
-// legato figure, span a chord change or borrow the melody's string/finger.
-export function arrangeGuitarSolo(doc,settings={}){
-  const {octave=0,maxFret=19,techniques=true}=settings;
-  const melody=soloMelody(doc).map(n=>({...n,p:n.p+octave}));
+// One fixed capo for the whole song, including any later modulation.
+export function guitarCapo(key){
+  if(!key)return 0;
+  const major=mod12(keyTonicPc(key)+(key.mode==='minor'?3:0));
+  return Math.min(major,mod12(major-7));
+}
+export function shapeKey(key,capo){
+  return capo?defaultKey(keyTonicPc(key)-capo,key.mode):key;
+}
+export function shapeChord(c,capo){
+  return !capo||c?.root==null?c:{...c,root:mod12(c.root-capo),bass:c.bass==null?null:mod12(c.bass-capo)};
+}
+export function capoLabel(key,capo){
+  return keyLabel(shapeKey(key,capo))+' 調指法'+(capo?' · 移調夾第 '+capo+' 格':' · 不用移調夾');
+}
 
+export function arrangeGuitarSolo(doc,{octave=0,maxFret=19}={}){
+  const capo=guitarCapo(doc.key),limit=Math.min(maxFret,24-capo);
+  const tuning=OPEN.map(p=>p+capo);
+  const melody=soloMelody(doc).map(n=>({...n,p:n.p+octave}));
+  if(!melody.length)return [];
   const chords=doc.chords||[];
-  // Only arrange a broken chord when a whole instrumental bar lacks
-  // a detected tune. Never fill a vocal pause or add to the source score.
-  if(melody.length)for(const [i,bar] of (doc.bars||[]).entries()){
+  const changes=chords.filter(c=>c.root!=null);
+  const choices=new Map();
+  for(const c of changes){
+    const list=[];
+    for(let string=6;string>=4;string--){
+      const open=tuning[string-1],fret=mod12((c.bass??c.root)-open);
+      if(fret<=limit)list.push({string,fret,p:open+fret});
+    }
+    choices.set(c.b*4,list.sort((a,b)=>a.fret-b.fret||a.p-b.p));
+  }
+  // A bass can start during a sustained melody note or during a rest.
+  const compatible=(m,b)=>b.string>m.string&&b.p<m.p&&
+    (!b.fret||!m.fret||Math.abs(b.fret-m.fret)<=3);
+  const under=n=>changes.filter(c=>n.s<=4*c.b&&4*c.b<n.s+n.d);
+  const targets=new Map();
+  for(const n of melody){
+    const list=under(n).map(c=>choices.get(4*c.b));
+    if(!list.length)continue;
+    const fits=p=>options(p,limit,tuning).some(m=>list.every(bs=>bs.some(b=>compatible({...m,p},b))));
+    // Raise only an otherwise impossible low melody note by an octave.
+    if(!fits(n.p)&&fits(n.p+12))n.p+=12;
+    targets.set(n.s,list);
+  }
+  // In empty instrumental measures add chord tones above the thumb line.
+  for(const [i,bar] of (doc.bars||[]).entries()){
     const sec=doc.sections?.find(x=>x.startBar<=i&&i<x.endBar);
     if(!['Intro','Interlude','Outro'].includes(sec?.label))continue;
     const end=doc.bars[i+1]??Math.min(bar+doc.beatsPerBar,doc.beats?.length??bar);
     if(end-bar!==doc.beatsPerBar||melody.some(n=>n.s<end*4&&n.s+n.d>bar*4))continue;
     for(let b=bar;b<end;b++){
-      if(doc.noMusic?.some(([a,z])=>a<=doc.beats?.[b]&&doc.beats[b]<z))continue;
       const c=chords.findLast(x=>x.b<=b);
-      if(c?.root==null||!QUALITIES[c.q])continue;
+      if(c?.root==null||!QUALITIES[c.q]||doc.noMusic?.some(([a,z])=>a<=doc.beats?.[b]&&doc.beats[b]<z))continue;
       const pcs=chordTones(c);
-      const pattern=[0,2,1,2],index=b-bar;
-      const pc=index===0||c.b===b?(c.bass??c.root):pcs[pattern[index%4]%pcs.length];
-      const floor=index===0||c.b===b?40:55;
-      const p=floor+(pc-floor%12+12)%12;
+      const pc=pcs[[1,2,0,2][(b-bar)%4]%pcs.length];
+      const p=capo+57+mod12(pc-capo-57);
       melody.push({s:b*4,d:4,p,accompaniment:true});
+      if(choices.has(b*4))targets.set(b*4,[choices.get(b*4)]);
     }
   }
   melody.sort((a,b)=>a.s-b.s);
-  // Prefer melody positions that leave a playable bass on the strong beat.
-  const targets=new Map();
-  for(const n of melody){
-    if(n.accompaniment||n.s%4!==0)continue;
-    const beat=n.s/4,bar=doc.bars?.findLast(b=>b<=beat)??0;
-    const c=chords.findLast(x=>x.b<=beat);
-    if(c?.root==null||chords.some(x=>x.b>beat&&4*x.b<n.s+n.d))continue;
-    const change=beat===bar||beat===c.b;
-    if(!change&&((beat-bar)!==2||doc.beatsPerBar<4))continue;
-    const root=c.bass??c.root;
-    const fifth=(c.root+7)%12;
-    const tones=!change&&c.bass==null&&!/dim|aug|b5|#5|ø|°/.test(c.q||'')?[fifth,root]:[root];
-    targets.set(n.s,tones);
+  const positionCost=(n,state)=>{
+    const m={...state,p:n.p};
+    const bass=(targets.get(n.s)||[]).map(bs=>bs.find(b=>compatible(m,b)));
+    if(bass.some(b=>!b))return 1000;
+    return (state.fret?0:-20)+bass.reduce((sum,b)=>sum+(b.fret?1+b.fret*.15:0),0);
+  };
+  const line=arrangeGuitarTab(melody,{maxFret:limit,techniques:false,tuning,positionCost});
+  const bass=[];
+  for(const c of changes){
+    const s=c.b*4;
+    const m=line.find(n=>n.s<=s&&s<n.s+n.d);
+    const b=choices.get(s).find(x=>!m||compatible(m,x));
+    if(!b)continue;
+    const next=line.find(n=>n.s>s);
+    const d=Math.min(4,next?next.s-s:4);
+    const finger=!b.fret?0:!m?.fret?1:b.fret===m.fret?m.finger:
+      b.fret<m.fret?1:4;
+    bass.push({...b,s,d,thumb:true,finger,technique:null});
   }
-  function choose(n,prev,next){
-    const tones=targets.get(n.s);
-    if(!tones||n.unplayable)return null;
-    let best=null;
-    for(const [rank,pc] of tones.entries())for(let string=6;string>=Math.max(4,n.string+1);string--){
-      const open=OPEN[string-1],fret=(pc-open%12+12)%12,p=open+fret;
-      if(fret>maxFret||p>54||p>n.p-5)continue;
-      const finger=fret?fret-n.position+1:0;
-      if(fret&&(finger<1||finger>4||finger===n.finger))continue;
-      if(fret&&n.technique&&(prev?.finger===finger||prev?.position!==n.position))continue;
-      if(fret&&next?.technique&&(next.finger===finger||next.position!==n.position))continue;
-      if(fret&&n.d===1&&n.fret&&Math.abs(fret-n.fret)>2)continue;
-      const cost=rank*4+(fret?1:0)+fret*.2+(6-string)*.24;
-      if(!best||cost<best.cost)best={cost,note:{s:n.s,d:n.d,p,fret,string,finger,thumb:true}};
-    }
-    return best?.note;
-  }
-  const positionCost=(n,state)=>targets.has(n.s)&&!choose({...n,...state}) ? .52 : 0;
-  const line=arrangeGuitarTab(melody,{maxFret,techniques,positionCost});
-  for(const [i,n] of line.entries()){
-    const bass=choose(n,line[i-1],line[i+1]);
-    if(bass)n.thumbNote=bass;
-  }
-  return line;
+  return [...line,...bass].sort((a,b)=>a.s-b.s||Number(!!a.thumb)-Number(!!b.thumb))
+    .map(n=>({...n,capo}));
 }

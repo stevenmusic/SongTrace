@@ -2477,6 +2477,7 @@ export function engraveSetup(osmd) {
   useMusicalChordAccidentals(osmd.EngravingRules);
   osmd.EngravingRules.AutoGenerateMultipleRestMeasuresFromRestMeasures = false;
   osmd.EngravingRules.RenderPedals = false;
+  osmd.EngravingRules.TabBeamsRendered = false;
 }
 
 /** load 之後、render 之前 */

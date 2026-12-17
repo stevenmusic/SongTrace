@@ -14,15 +14,12 @@ const lead=soloMelody(doc);
 assert.deepEqual(lead.map(n=>n.s),[0,2,3,16,32]);
 assert.deepEqual(pianoSource(ed).melody,lead);
 const g=arrangeGuitarSolo(doc);
-assert.deepEqual(g.map(n=>n.p),lead.map(n=>n.p));
-assert.equal(g[0].thumbNote.p%12,0);
-assert.equal(g[3].thumbNote.p%12,6);
-for(const n of g)if(n.thumbNote){
- const b=n.thumbNote;
- assert(b.string>n.string&&b.p<n.p);
- assert(!b.finger||b.finger!==n.finger);
-}
-assert.match(toGuitarTabXML(ed,'solo',g),/<chord\/>/);
+assert.deepEqual(g.filter(n=>!n.thumb).map(n=>n.p),lead.map(n=>n.p));
+assert.deepEqual(g.filter(n=>n.thumb).map(n=>[n.s,n.p%12]),[[0,0],[16,6]]);
+assert(g.every(n=>!n.technique));
+const xml=toGuitarTabXML(ed,'solo',g);
+assert(!/hammer-on|pull-off|<slide|<fingering/.test(xml));
+assert.match(xml,/<voice>2<\/voice>/);
 const ctx={ed,instrumentTakes:{}};
 for(const mode of ['guitar','piano']){
  ctx.instrumentTakes[mode]={original:{events:[{t:0,d:.4,p:99}]}};
@@ -35,3 +32,19 @@ assert.equal(pair('attack')[1].technique,null);
 assert.equal(pair('glide')[1].technique,'slide');
 assert.equal(pair('legato')[1].technique,'hammer-on');
 console.log('PASS voice priority, instrumental bar, solo bass and acoustic technique hints');
+
+const held={...doc,key:{tonic:'A',mode:'major'},
+ melody:[{s:0,d:12,p:66},{s:20,d:2,p:61}],
+ chords:[{b:0,root:9,q:'maj'},{b:1,root:2,q:'maj',bass:6},{b:4,root:4,q:'7'},{b:5,root:null,q:null}]};
+const solo=arrangeGuitarSolo(held);
+assert.deepEqual(solo.filter(n=>n.thumb).map(n=>[n.s,n.p%12]),[[0,9],[4,6],[16,4]]);
+assert(solo.every(n=>n.capo===2&&!n.technique));
+assert(solo.filter(n=>!n.thumb).every(n=>n.fret===0));
+for(const n of solo)assert.equal(n.p,[0,64,59,55,50,45,40][n.string]+n.capo+n.fret);
+const score=toGuitarTabXML(new Editor({doc:held}),'solo',solo);
+assert.equal(score.match(/<harmony>/g).length,3);
+assert.match(score,/<capo>2<\/capo>/);
+assert.match(score,/<fifths>1<\/fifths>/);
+assert.match(score,/<root-step>G<\/root-step>/);
+assert(!/hammer-on|pull-off|<slide|<fingering/.test(score));
+console.log('PASS capo shapes, open strings, independent bass during sustains and rests');
