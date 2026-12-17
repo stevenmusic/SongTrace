@@ -7,18 +7,12 @@ from pathlib import Path
 import subprocess
 import sys
 
+from drum_pitches import decode_adt_pitch
+
 DEM_FILE = "955717e8-8726e21a.th"
 DEM_HASH = "8726e21a993978c7ba086d3872e7608d7d5bfca646ca4aca459ffda844faa8b4"
 ADT_HASH = "f94d1773d929166e0a3f63d305975aa6667512f8a71d7706872e1f8b23ca930b"
 CFG_HASH = "0bd42e44e87aafd7f94d19e8a0bf1d3bdce729265f4db810dfa3b87bdb238856"
-GROUPS = {
-    p: kind
-    for kind, notes in {
-        "kick": (35, 36), "snare": (37, 38, 39, 40), "tom": (41, 43, 45, 47, 48, 50),
-        "cymbal": (42, 44, 46, 49, 51, 52, 53, 55, 57, 59),
-    }.items()
-    for p in notes
-}
 
 
 def verify(path, expected):
@@ -60,6 +54,8 @@ def analyze(args):
     from adt_transcriber import ADTTranscriber
 
     cfg = yaml.safe_load((assets / "adt" / "adt_config.yaml").read_text(encoding="utf-8"))
+    if cfg["tokenizer"]["ADTOF_mapping"] is not False:
+        raise ValueError("Unexpected ADT_STR drum vocabulary")
     cfg["inference"]["checkpoint_path"] = str(assets / "adt")
     cfg_path = args.output.with_name("config.yaml")
     cfg_path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
@@ -75,12 +71,14 @@ def analyze(args):
         for n in instrument.notes:
             if not 0 <= n.start < duration:
                 continue
-            if n.pitch not in GROUPS:
+            mapped = decode_adt_pitch(n.pitch)
+            if mapped is None:
                 unsupported += 1
                 continue
+            gm, group, detail = mapped
             length = min(n.end, duration) - n.start
             if length > 0:
-                events.append(dict(t=n.start, d=length, p=n.pitch, type=GROUPS[n.pitch], velocity=n.velocity))
+                events.append(dict(t=n.start, d=length, p=gm, type=group, detail=detail, velocity=n.velocity))
     events.sort(key=lambda e: (e["t"], e["p"]))
     args.output.write_text(json.dumps({
         "method": "htdemucs-adt-str" if args.split else "adt-str",

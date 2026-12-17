@@ -2,6 +2,8 @@
 
 此輪只增加研究工具，不變更 SongTrace 的線上辨識器，也不隨專案發佈模型、錄音或逐音標註。數字是小樣本的 F1（兼顧誤報及漏報），不是整首歌的準確率。
 
+後續發現當時將 ADT_STR 的自訂鼓件編號當成標準 MIDI。本頁 ADT_STR 結果保留作為當時的紀錄，勿用來代表修正後的模型；請見[新樣本上的修正前後對照](mix-to-score.md)。鋼琴結果不受此問題影響。
+
 ## 鋼琴：先驗證 Transkun V2
 
 對 [MAESTRO v3](https://magenta.withgoogle.com/datasets/maestro) 官方測試分割的兩首獨奏，各取前 30 秒，使用同一份對齊的 MIDI 標註。對比 SongTrace v45 的 Basic Pitch＋DSP 音尾和 [Transkun 2.0.1](https://github.com/thevoidmain/transkun) 套件預設的 V2 No Pedal Ext checkpoint（不是作者模型卡表格中含踏板延長的 V2 checkpoint）。兩組預測都用同一個 JS 計分器：音高需相同、起音差 ≤50 ms；檢查音尾時，容許差為 50 ms 或標註音長 20%，取較大者。保留原始秒數，不套用量化。

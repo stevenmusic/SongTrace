@@ -5,6 +5,7 @@ Requires pretty_midi; nothing from this utility is shipped to the browser.
 import argparse
 import json
 from pathlib import Path
+import sys
 
 # Map the GM kit to the four MDB comparison groups. Do not silently drop
 # unsupported candidate predictions; they count as unmatched in the JS scorer.
@@ -22,7 +23,7 @@ DRUM_TYPES = {
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["notes", "drums"])
+    parser.add_argument("mode", choices=["notes", "drums", "adt-str"])
     parser.add_argument("file", type=Path)
     parser.add_argument("--end", type=float, help="Optional excerpt end in seconds")
     args = parser.parse_args()
@@ -36,7 +37,7 @@ def main():
     midi = PrettyMIDI(str(args.file))
     notes = []
     for inst in midi.instruments:
-        if inst.notes and (args.mode == "drums") != inst.is_drum:
+        if inst.notes and (args.mode != "notes") != inst.is_drum:
             parser.error("MIDI must contain only drums or only pitched notes for the requested mode")
         for note in inst.notes:
             if args.end is not None and note.start >= args.end:
@@ -44,7 +45,14 @@ def main():
             notes.append(note)
     notes.sort(key=lambda n: (n.start, n.pitch, n.end))
 
-    if args.mode == "drums":
+    if args.mode == "adt-str":
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "local-analysis"))
+        from drum_pitches import decode_adt_pitch
+        rows = []
+        for n in notes:
+            pitch = decode_adt_pitch(n.pitch)
+            rows.append({"t": n.start, "type": pitch[1] if pitch else "unsupported"})
+    elif args.mode == "drums":
         rows = [{"t": n.start, "type": DRUM_TYPES.get(n.pitch, "unsupported")} for n in notes]
     else:
         rows = [
