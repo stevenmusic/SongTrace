@@ -78,7 +78,7 @@ function boundaries(lines, notes, beats) {
   return edges.reverse();
 }
 
-export function matchLyrics(doc, text) {
+export function matchLyrics(doc, text, options) {
   const melody = doc.melody.map(({ l, ...n }) => n).sort((a, b) => a.s - b.s);
   const notes = melody.filter(n => !n.i);
   if (!notes.length) throw new Error('找不到可配詞的人聲旋律');
@@ -91,11 +91,11 @@ export function matchLyrics(doc, text) {
   let result;
   if (!edges) {
     if (total * notes.length > 4000000) throw new Error('歌詞過長，請選擇時間軸版本');
-    result = applyLyrics(plain, melody);
+    result = applyLyrics(plain, melody, options);
   } else {
     result = [...melody.filter(n => n.i), ...notes.slice(0, edges[0]), ...notes.slice(edges.at(-1))];
     lines.forEach((line, i) => {
-      const part = applyLyrics(line.words, notes.slice(edges[i], edges[i + 1]));
+      const part = applyLyrics(line.words, notes.slice(edges[i], edges[i + 1]), options);
       if (part.filter(n => n.l).length < line.count) incomplete.push(i + 1);
       result.push(...part);
     });

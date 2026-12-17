@@ -25,6 +25,8 @@ const assert = require('node:assert/strict');
  const page = await browser.newPage({viewport:{width:1440,height:650},acceptDownloads:true});
  await page.addInitScript(()=>Object.defineProperty(navigator,'deviceMemory',{value:8,configurable:true}));
  page.setDefaultTimeout(180000);const errors=[];page.on('pageerror', e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error') console.log('browser:',m.text().slice(0,300));});
+ page.on('console',m=>{if(m.type()==='error'&&/attribute .*NaN/.test(m.text()))errors.push(m.text())});
+ page.on('response',r=>{if(r.status()===404&&r.url().startsWith(origin+'/'))errors.push('Missing '+r.url())});
  await page.goto(origin);
  await page.waitForSelector('.hero');
  await page.evaluate(async()=>{

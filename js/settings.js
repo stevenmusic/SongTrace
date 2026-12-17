@@ -1,7 +1,7 @@
 // 使用者設定（存在 localStorage）
 const KEY = 'songtrace.settings';
 const DEFAULTS = {
-  theme: 'light',        // light | dark | auto
+  theme: 'auto',        // light | dark | auto
   chordSize: 26,         // 和弦字級（px），最小 20
   notation: 'letter',    // letter（英文和弦）| roman（級數）| both（級數＋英文）
   numeralStyle: 'number', // number（1 2m7 b7）| roman（I ii7 bVII）
@@ -11,7 +11,7 @@ const DEFAULTS = {
   diagrams: 'off',       // 譜面上方的和弦圖：off | guitar | ukulele | mandolin
   lastInstrument: 'guitar',
   leftFeel: 'auto', leftSolo: false,
-  crepe: true,
+  autoLyrics: true,
   pianoLevel: 'mid',     // 鋼琴伴奏程度：easy | mid | hard
   pianoSound: true,      // 播放時加上鋼琴聲
   pianoOriginal: true,   // 播放時保留原曲聲音
@@ -47,5 +47,5 @@ export function applySettings() {
   document.documentElement.dataset.theme = theme;
   document.documentElement.style.setProperty('--chord-size', Math.max(20, s.chordSize) + 'px');
   const meta = document.querySelectorAll('meta[name="theme-color"]');
-  meta.forEach(m => m.setAttribute('content', theme === 'dark' ? '#16171a' : '#f7f7f5'));
+  meta.forEach(m => m.setAttribute('content', theme === 'dark' ? '#100f0e' : '#f7f7f5'));
 }

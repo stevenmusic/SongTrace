@@ -176,19 +176,11 @@ export async function renderSheet(project, packedFeatures,pair=null,takes=[]) {
         h('span', null, d.meter?.needsReview ? h('button', { title: '拍號或第一拍仍需核對', onclick: () => sheetHooks.openAlign?.(ctx) }, `${d.beatsPerBar}/4（第一拍待確認）`) : `${d.beatsPerBar}/4 拍`),
         entitlement.paid && d.melody.some(n => !n.i) ? h('button', { class: 'no-print',
           onclick: () => sheetHooks.openLyrics?.(ctx) }, d.lyrics ? '編輯歌詞' : '自動配詞') : null,
+        wideMQ.matches&&!['chords','jianpu'].includes(currentView())&&sheetHooks.openInstrumentAnalysis?
+          h('button',{class:'no-print',onclick:()=>sheetHooks.openInstrumentAnalysis(ctx)},'樂器辨識'):null,
         d.transpose ? h('span', null, `已轉調 ${d.transpose > 0 ? '+' : ''}${d.transpose}`) : null,
       ),
-      (() => {
-        const { musicStart: ms, musicEnd: me } = ed.musicSpan();
-        const parts = [];
-        if (ms >= 3) parts.push(`開頭 ${fmtSec(ms)}`);
-        if (me != null) parts.push(`${fmtSec(me)} 之後`);
-        return parts.length ? h('p', { class: 'muted small' }, `音檔${parts.join('、')}沒有音樂（例如 MV 的對白、音效），已略過；小節從音樂開始的地方算起。`) : null;
-      })(),
-      leadViews.includes(currentView()) || currentView()==='piano' ? h('div', { class: 'legend' }, h('span', null, h('span', { class: 'chip' }), ' AI 沒把握的和弦'),
-        h('span', null, state.mode === 'edit'
-          ? (currentView() === 'chords' ? '點小節可以修改和弦' : currentView() === 'jianpu' ? '點音符改旋律與歌詞，點上方和弦改和弦' : currentView() === 'piano' ? '鋼琴譜依和弦與旋律自動編寫；改和弦或旋律後會跟著更新' : '五線譜只供檢視；修改請切到簡譜或和弦')
-          : (currentView() === 'chords' ? '點小節從那裡播放' : '點音符從那裡播放'))) : null,
+      currentView()==='piano'?h('small',{class:'muted'},'依旋律與和弦編排'):null,
     ].filter(Boolean));
     const src = d.melodySource;
     banner.replaceChildren(...[src?.mix && d.melody?.length && h('div', { class: 'banner no-print' },
@@ -249,7 +241,7 @@ export async function renderSheet(project, packedFeatures,pair=null,takes=[]) {
       return;
     }
     const summary = entitlement.paid && leadViews.includes(view) ? summaryBlock(ed) : null;
-    const useSide = wideMQ.matches;
+    const useSide = wideMQ.matches && (view==='jianpu'||view==='chords'||!!summary);
     layout.classList.toggle('has-side', useSide);
     const innerWidth = sheetWrap.clientWidth - (useSide ? 32 : 0);
     const width = (innerWidth > 0 ? innerWidth : 0)
@@ -315,7 +307,7 @@ export async function renderSheet(project, packedFeatures,pair=null,takes=[]) {
     });
     return h('div', { class: 'desktop-tools no-print' },
       h('div', { class: 'desk-heading' }, '編輯工具'),
-      h('div', { class: 'editor-tool-grid' }, tools.filter(([label]) => ['調整第一拍與小節線','調整速度','自動配詞／編輯歌詞'].includes(label)||label==='樂器辨識'&&sheetHooks.openInstrumentAnalysis)
+      h('div', { class: 'editor-tool-grid' }, tools.filter(([label]) => label==='調整第一拍與小節線'||label==='樂器辨識'&&sheetHooks.openInstrumentAnalysis)
         .map(([label, action]) => h('button', { type: 'button', class: 'editor-tool', onclick: action }, label))),
       sectionRows.length ? h('div', { class: 'desktop-outline' },
         h('div', { class: 'desk-heading' }, '段落導覽'),

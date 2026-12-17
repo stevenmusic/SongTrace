@@ -35,7 +35,7 @@ export function createStudio(ed, {notesAllowed=true, seek, transport, advanced, 
   const root=h('div',{class:'studio',tabindex:0,'aria-label':'編曲工作區'});
   const box=(cls,...kids)=>h('div',{class:cls},kids);
   const btn=(text,fn,cls='',disabled=false)=>h('button',{class:cls,onclick:fn,disabled,title:text},text);
-  let showContour=true;
+  let showContour=false;
   let bar=start, cursor=ed.barRange(start)[0]*4, width=2, length=2, clipboard=[], selection=new Set();
   let preview, previewEnd, entry=false, octave=4;
   function moveCursor(s){
@@ -116,8 +116,54 @@ export function createStudio(ed, {notesAllowed=true, seek, transport, advanced, 
       if(i<bar||i>=bar+width)bar=i;
       say(next[0].p);
     }
+    draw();return true;
+  }
+  const noteTypes=[[16,'全音符'],[8,'二分音符'],[4,'四分音符'],[2,'八分音符'],[1,'十六分音符']];
+  const durationBase=d=>[3,6,12,24].includes(d)?d*2/3:d;
+  function duration(type){
+    const selected=picked();
+    const lengths=selected.length?selected.map(n=>n.d):[length];
+    const dotted=lengths.every(d=>durationBase(d)!==d);
+    const values=lengths.map(d=>{
+      const base=type||durationBase(d);
+      if(!noteTypes.some(([v])=>v===base))return null;
+      return (type?dotted&&! (type===1):!dotted)?base*1.5:base;
+    });
+    if(values.some(d=>!Number.isInteger(d)))return toast('目前十六分音符無法再加附點');
+    if(selected.length&&!apply(selected.map((n,i)=>({...n,d:values[i]}))))return;
+    length=values[0];
     draw();
   }
+  function durationBar(chosen){
+    const lengths=chosen.length?chosen.map(n=>n.d):[length];
+    const make=(label,active,action,disabled=false)=>{
+      const b=btn(label,action,active?'active':'',disabled);
+      b.setAttribute('aria-label',label);b.setAttribute('aria-pressed',String(active));
+      return b;
+    };
+    const keys=noteTypes.map(([d,label])=>{
+      const key=make(label,lengths.every(v=>durationBase(v)===d),()=>duration(d));
+      const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+      svg.setAttribute('viewBox','0 0 22 30');svg.setAttribute('aria-hidden','true');
+      const shape=(tag,props)=>{
+        const e=document.createElementNS(svg.namespaceURI,tag);
+        for(const [k,v]of Object.entries(props))e.setAttribute(k,v);
+        svg.append(e);
+      };
+      const whole=d===16;
+      shape('ellipse',{cx:whole?11:8,cy:whole?16:23,rx:whole?6.4:5,ry:3.4,fill:d>=8?'none':'currentColor',stroke:'currentColor','stroke-width':d>=8?2.1:1,transform:whole?'':'rotate(-22 8 23)'});
+      if(!whole)shape('path',{d:'M12.5 22V3',stroke:'currentColor','stroke-width':1.65});
+      for(let j=0;j<(d===1?2:d===2?1:0);j++)shape('path',{d:'M12.3 '+(3+j*6)+'c1 4 10 5 6 13 1-6-5-6-6-8Z',fill:'currentColor'});
+      key.replaceChildren(svg);
+      return key;
+    });
+    const canDot=lengths.every(v=>[2,4,8,16].includes(durationBase(v)));
+    const dot=make('附點',lengths.every(v=>durationBase(v)!==v),()=>duration(null),!canDot);
+    dot.textContent='·';dot.setAttribute('aria-keyshortcuts','.');
+    dot.title=canDot?'附點（.）':'目前的最小單位為十六分音符';
+    return box('st-row st-length',...keys,dot);
+  }
+
   function shift(ds,dp,dd=0) {
     if(selection.size) apply(picked().map(n=>({...n,s:n.s+ds,p:n.p+dp,d:n.d+dd})));
   }
@@ -201,8 +247,8 @@ export function createStudio(ed, {notesAllowed=true, seek, transport, advanced, 
       btn('定位原曲',()=>seek?.(doc.beats[beat]),'',!seek),transport&&btn('跟隨播放',()=>{following=!following;draw()},following?'active':''),btn('下一個存疑和弦',uncertain));
     const track=box('st-roll');
     if(notesAllowed&&doc.vocalContour?.data){
-      const toggle=btn('人聲基頻',()=>{showContour=!showContour;draw()},showContour?'active':'');
-      toggle.title='CREPE 估計的原唱音高。曲線中斷代表訊號不穩或沒有發聲。';
+      const toggle=btn('音高曲線',()=>{showContour=!showContour;draw()},showContour?'active':'');
+      toggle.title='原唱音高估計。曲線中斷代表訊號不穩或沒有發聲。';
       toggle.setAttribute('aria-pressed',String(showContour));
       header.append(toggle);
     }
@@ -300,7 +346,7 @@ export function createStudio(ed, {notesAllowed=true, seek, transport, advanced, 
       box('st-row',edit,btn('套用',submit,'active')),
       box('st-row',btn('延續前和弦',()=>{ed.clearChange(beat,{linked:false});draw()},'',!beat||ed.chordAt(beat).b!==beat),
         advanced&&btn('詳細',()=>advanced(pos,beat))),
-      h('small',null,'逐拍輸入 Em7 - Cmaj7 -，減號延續前一拍。'));
+      );
     if(notesAllowed){
       const lyric=h('input',{placeholder:'輸入歌詞',value:active?n.l||'':'',disabled:!active,'aria-label':'歌詞'});
       lyric.onkeydown=e=>{
@@ -316,10 +362,7 @@ export function createStudio(ed, {notesAllowed=true, seek, transport, advanced, 
       lyric.onchange=()=>{if(active)ed.setNote(n.s,{l:lyric.value.trim()})};
       inspector.append(h('hr'),notesAllowed&&btn('試聽旋律',()=>listen(first,last),'st-listen'),h('strong',null,active?pitch(n)+' · '+n.d/4+' 拍':chosen.length?'已選 '+chosen.length+' 音':'音符工具'),
         box('st-row',btn('− 半音',()=>shift(0,-1),'',!n),btn('＋ 半音',()=>shift(0,1),'',!n)),
-        h('small',null,'時值 / 新增音符'),
-        box('st-row st-length',...[1,2,3,4,6,8].map(d=>btn(({1:'1/16',2:'1/8',3:'附點 ♪',4:'1/4',6:'附點 ♩',8:'1/2'})[d],()=>{
-          length=d;if(n)apply(chosen.map(x=>({...x,d})));else draw();
-        },(active?n.d:length)===d?'active':''))),
+        durationBar(chosen),
         lyric,box('st-row',btn('分割',split,'',!active||n.d<2),btn('合併',merge,'',chosen.length<2),
         btn('刪除',()=>apply([]),'danger',!n)),
         box('st-row',btn('複製',copy,'',!n),btn('貼上',paste,'',!clipboard.length)));
@@ -333,7 +376,7 @@ export function createStudio(ed, {notesAllowed=true, seek, transport, advanced, 
       btn('取消選取',()=>{selection.clear();anchor=null;draw()},'',!selection.size));
     const canvas=box('st-canvas',header,strip,box('st-lanes',chords,notesAllowed?track:null),
       visible.some(x=>x.review)&&h('p',{class:'weak-note'},'虛線標出的音符聲音較弱，尚無法確認是否重新起音。'),
-      h('p',null,entry?'A–G 輸入音名，Shift 升半音，Alt 降半音。1 / 2 / 4 / 8 指定十六分格數，0 跳過目前時值。':notesAllowed?'在空白處按兩下可新增音符。拖曳音符可調整音高或位置，拖曳右側邊緣可改變時值。Shift 連選，Ctrl / ⌘ 點選多音。':'點選拍位後，在右側輸入和弦。'));
+      entry&&h('p',null,'A–G 輸入音名　. 附點　0 休止　Esc 結束'));
     const focus=root.contains(document.activeElement);
     root.replaceChildren(list,canvas,inspector);list.scrollTop=oldScroll;
     if(prevLanes){const lanes=root.querySelector('.st-lanes');lanes.scrollLeft=prevLanes.scrollLeft;lanes.scrollTop=prevLanes.scrollTop}
@@ -342,13 +385,16 @@ export function createStudio(ed, {notesAllowed=true, seek, transport, advanced, 
   function keys(e){
     if(e.target.closest('input,textarea,select,[contenteditable]')||document.querySelector('.panel')||e.isComposing)return;
     const cmd=e.metaKey||e.ctrlKey, k=e.key.toLowerCase();
+    if(!cmd&&!e.altKey&&notesAllowed&&k==='.'){
+      e.preventDefault();e.stopPropagation();if(!e.repeat)duration(null);return;
+    }
     if(!cmd&&notesAllowed&&k==='n'){e.preventDefault();stepMode();return}
     if(entry&&!cmd){
       const semis={c:0,d:2,e:4,f:5,g:7,a:9,b:11};
       if(k==='escape'){stepMode();return}
       if(Object.hasOwn(semis,k)){e.preventDefault();if(!e.repeat)step(12*(octave+1)+semis[k]+(e.shiftKey?1:e.altKey?-1:0));return}
       if(k==='0'){e.preventDefault();step(null);return}
-      if(['1','2','4','8'].includes(k)){e.preventDefault();length=+k;selection.clear();draw();return}
+      if(['1','2','4','8'].includes(k)){e.preventDefault();selection.clear();duration(+k);return}
       if(['arrowleft','arrowright'].includes(k)){e.preventDefault();moveCursor(cursor+(k==='arrowleft'?-1:1));return}
     }
     const actions=cmd?{z:()=>e.shiftKey?ed.redo():ed.undo(),y:()=>ed.redo(),c:copy,v:paste}:

@@ -1,13 +1,15 @@
+import { scoreMap } from './score-map.js';
 // A passive view of the same events as the score. No independent play clock.
-export function instrumentMap(mode){
+export function instrumentMap(mode,notes){
+  if(!['guitar','bass'].includes(mode))return scoreMap(mode,notes);
   const node=(tag,attrs={},label='')=>{
     const x=document.createElementNS('http://www.w3.org/2000/svg',tag);
     for(const [k,v] of Object.entries(attrs))x.setAttribute(k,v);
     if(label)x.textContent=label;
     return x;
   };
-  const drums=mode==='drums',tab=['bass','guitar'].includes(mode);
-  const el=node('svg',{viewBox:'0 0 1000 156',role:'img','aria-label':drums?'鼓組':tab?'指板':'鋼琴鍵盤',class:'rp-map'});
+  
+  const el=node('svg',{viewBox:'0 0 1000 156',role:'img','aria-label':'指板',class:'rp-map'});
   const add=(type,attr,label)=>{const item=node(type,attr,label);el.append(item);return item};
   const text=(x,y,label,size=14)=>add('text',{x,y,'text-anchor':'middle','font-size':size,fill:'#cbbda1'},label);
   const line=(x1,y1,x2,y2,stroke,width)=>add('line',{x1,y1,x2,y2,stroke,'stroke-width':width});
@@ -16,28 +18,9 @@ export function instrumentMap(mode){
     if(!nodes.has(key))nodes.set(key,[]);
     nodes.get(key).push(x);
   }
-  let id='',last='';
-  function page(notes){
-    if(tab||drums)return;
-    const ps=notes.map(n=>n.p);
-    const low=Math.min(48,...ps),high=Math.max(83,...ps);
-    const start=Math.max(12,12*Math.floor(low/12)),end=Math.min(127,12*Math.ceil((high+1)/12)-1);
-    if(id===start+'-'+end)return;
-    id=start+'-'+end;last='';nodes.clear();el.replaceChildren();
-    const white=p=>![1,3,6,8,10].includes(p%12);
-    const keys=Array.from({length:end-start+1},(_,i)=>i+start);
-    const w=990/keys.filter(white).length;
-    let x=5;
-    const dark=[];
-    for(const p of keys){
-      if(!white(p)){dark.push([p,x]);continue}
-      bind(p,add('rect',{x,y:6,width:w-2,height:142,rx:4,fill:'#e6dfd1'}));
-      if(p%12===0)text(x+w/2,136,'C'+(p/12-1),12).setAttribute('fill','#473f30');
-      x+=w;
-    }
-    for(const [p,x] of dark)bind(p,add('rect',{x:x-w*.31,y:6,width:w*.62,height:88,rx:3,fill:'#181613',stroke:'#100f0d','stroke-width':2}));
-  }
-  if(tab){
+  let last='';
+  function page(){}
+  {
     const strings=mode==='bass'?'GDAE':'eBGDAE';
     const w=932/24;
     add('rect',{x:52,y:28,width:932,height:118,rx:4,fill:'#2a221b'});
@@ -57,23 +40,9 @@ export function instrumentMap(mode){
         bind((i+1)+'/'+f,dot);
       }
     });
-  }else if(drums){
-    const drum=(x,y,r,type,label)=>{
-      add('circle',{cx:x,cy:y,r:r+4,stroke:'#81745c','stroke-width':2,fill:'#161510'});
-      bind(type,add('circle',{cx:x,cy:y,r,fill:'#47423b'}));
-      text(x,y+5,label,14).setAttribute('class','rp-drum-name');
-    };
-    for(const [x,y] of [[235,55],[765,55]]){
-      line(x,y,x,122,'#897b62',3);line(x-36,127,x,113,'#897b62',2);line(x+36,127,x,113,'#897b62',2);
-      bind('cymbal',add('ellipse',{cx:x,cy:y,rx:76,ry:18,fill:'#907446',stroke:'#d5b26d'}));
-      add('ellipse',{cx:x,cy:y-6,rx:15,ry:6,fill:'#43331a'});
-    }
-    text(235,23,'鈸／踩鈸');text(765,23,'鈸／踩鈸');
-    drum(500,104,43,'kick','大鼓');drum(364,103,39,'snare','小鼓');
-    drum(445,35,27,'tom','中鼓');drum(555,35,27,'tom','中鼓');drum(636,103,39,'tom','中鼓');
   }
   function highlight(notes){
-    const active=new Set(notes.map(n=>tab?n.string+'/'+n.fret:drums?n.type:n.p));
+    const active=new Set(notes.map(n=>n.string+'/'+n.fret));
     const signature=[...active].join(',');
     if(signature===last)return;
     last=signature;

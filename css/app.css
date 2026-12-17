@@ -7,19 +7,19 @@
   --text-2: #555555;
   --line: #d4d4cf;
   --barline: #222222;
-  --accent: #1d4ed8;
+  --accent: #805412;
   --accent-text: #ffffff;
-  --accent-soft: #dbe5ff;
+  --accent-soft: #f9e8c5;
   --danger: #b91c1c;
   --unsure-bg: #fff1c2;
   --unsure-line: #b45309;
-  --playing: #c7f0d2;
-  --loop: #e0e7ff;
+  --playing: #ffe29a;
+  --loop: #ece3d5;
   --shadow: 0 6px 24px rgba(0, 0, 0, .12);
   --radius: 14px;
   --tap: 52px;
   --chord-size: 26px;
-  --g0: #1d4ed8; --g1: #b91c1c; --g2: #047857; --g3: #7c3aed; --g4: #b45309; --g5: #0e7490; --g6: #be185d; --g7: #4d7c0f;
+  --g0: #805412; --g1: #b91c1c; --g2: #805412; --g3: #7c3aed; --g4: #b45309; --g5: #674927; --g6: #be185d; --g7: #875b26;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   /* 手機橫放時瀏海在左或右，內容要避開 */
@@ -28,23 +28,23 @@
   color-scheme: light;
 }
 [data-theme="dark"] {
-  --bg: #16171a;
-  --surface: #202227;
-  --surface-2: #2c2f35;
+  --bg: #100f0e;
+  --surface: #1a1816;
+  --surface-2: #292622;
   --text: #f5f5f2;
-  --text-2: #b9bbc1;
-  --line: #3d4048;
+  --text-2: #c6bdb0;
+  --line: #49433b;
   --barline: #e5e5e0;
-  --accent: #7ea6ff;
-  --accent-text: #0b1220;
-  --accent-soft: #243256;
+  --accent: #f4cd7e;
+  --accent-text: #21190f;
+  --accent-soft: #493718;
   --danger: #ff8a8a;
   --unsure-bg: #4a3a0c;
   --unsure-line: #fbbf24;
-  --playing: #1d4a30;
-  --loop: #2a3157;
+  --playing: #57401a;
+  --loop: #3c3329;
   --shadow: 0 6px 24px rgba(0, 0, 0, .5);
-  --g0: #8fb0ff; --g1: #ff9a9a; --g2: #6ee7b7; --g3: #c4b5fd; --g4: #fcd34d; --g5: #67e8f9; --g6: #f9a8d4; --g7: #bef264;
+  --g0: #ffdf96; --g1: #ff9a9a; --g2: #ffd9ad; --g3: #c4b5fd; --g4: #fcd34d; --g5: #f5ede0; --g6: #f9a8d4; --g7: #e2c8aa;
   color-scheme: dark;
 }
 
@@ -280,7 +280,7 @@ input.text, textarea.text {
 .bar-line.first .handle { background: var(--danger); color: #fff; }
 .bar-line.dragging::before { background: var(--accent); }
 .align-chord { position: absolute; top: 4px; font-weight: 700; font-size: 18px; white-space: nowrap; }
-.playhead { position: absolute; top: 50px; height: 150px; width: 2px; background: #16a34a; pointer-events: none; }
+.playhead { position: absolute; top: 50px; height: 150px; width: 2px; background: #a97423; pointer-events: none; }
 
 /* ---------- 其他 ---------- */
 #toast {

@@ -34,14 +34,18 @@ export const ALIGN = {
  * melody：[{ s, d, p, i?, y? }]（已排序）。回傳和 melody 一樣長的陣列：每個音的字（空陣列或一至多字）。
  * 多個字 = 將這個音細分到十六分音符（見 applyLyrics）。
  */
-export function alignLyrics(text, melody) {
+function supported(n){
+  return [...new Set((n.cuts||[]).filter(t=>Number.isInteger(t)&&t>0&&t<n.d))].sort((a,b)=>a-b);
+}
+export function alignLyrics(text, melody, {evidenceOnly=false}={}) {
   const lines = lyricLines(text);
   const toks = [];
   lines.forEach(l => l.forEach((t, k) => toks.push({ t, first: k === 0 })));
   const idx = [];
   melody.forEach((n, j) => { if (!n.i) idx.push(j); });
   // 每一格最多容納一個字。優先保留完整詞序，不跳過中間的字。
-  const capacity = idx.reduce((sum, j) => sum + melody[j].d, 0);
+  const limits=idx.map(j=>evidenceOnly?1+supported(melody[j]).length:melody[j].d);
+  const capacity = limits.reduce((a,b)=>a+b,0);
   const N = idx.length, T = Math.min(toks.length, capacity);
   const out = melody.map(() => []);
   if (!N || !T) return out;
@@ -73,7 +77,7 @@ export function alignLyrics(text, melody) {
       if (t === T || k === N) continue;
       const n = melody[idx[k]];
       let cost = here + placeCost(t, k);
-      for (let count = 1; count <= n.d && t + count <= T; count++) {
+      for (let count = 1; count <= limits[k] && t + count <= T; count++) {
         if (count > 1) {
           // 先用自然換字點，再分長音。跨行切音及密集十六分音符較昂貴。
           cost += ALIGN.splitTwo + (count * 2 > n.d ? 1.4 : 0) +
@@ -96,15 +100,15 @@ export function alignLyrics(text, melody) {
 }
 
 /** 優先用聲音谷底切字，其餘按時值均分，保留音高、起訖與休止。 */
-export function applyLyrics(text, melody) {
-  const words = alignLyrics(text, melody);
+export function applyLyrics(text, melody, options) {
+  const words = alignLyrics(text, melody, options);
   const out = [];
   melody.forEach((n, i) => {
     const w = words[i];
     const { l, ...rest } = n;
     if (w.length <= 1) { out.push(w.length ? { ...rest, l: w[0] } : rest); return; }
     const { cuts = [], ...base } = rest;
-    const edges = new Set(cuts.filter(t => Number.isInteger(t) && t > 0 && t < n.d).slice(0, w.length - 1));
+    const edges = new Set(supported(n).slice(0,w.length-1));
     while (edges.size < w.length - 1) {
       const sorted = [0, ...[...edges].sort((a, b) => a - b), n.d];
       let best = 0, split = 0;
@@ -119,7 +123,9 @@ export function applyLyrics(text, melody) {
     }
     let start = 0;
     [...edges, n.d].sort((a, b) => a - b).forEach((end, j) => {
-      out.push({ ...base, s: n.s + start, d: end - start, l: w[j], ...(j ? { y: 1 } : {}) });
+      const part={ ...base, s:n.s+start,d:end-start,l:w[j] };
+      if(j){part.y=1;delete part.onset}
+      out.push(part);
       start = end;
     });
   });

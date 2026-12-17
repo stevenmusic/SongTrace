@@ -75,11 +75,25 @@ export function refineBoundaries(doc,f0,audio,sr,preserveRests=true){
     }
     return dip;
   }
+  function softAttack(k,p){
+    const at=frame(k);
+    if(at<12||at+12>=pitch.length)return false;
+    for(let j=at-5;j<=at+5;j++){
+      if(j<13||j+13>=pitch.length)continue;
+      const mean=i=>(level[i-1]+level[i]+level[i+1])/3;
+      const dip=Math.min(mean(j-8),mean(j+8))-mean(j);
+      if(dip<3.5||level[j]<-50)continue;
+      const stable=(a,b)=>pitch.subarray(a,b).filter(x=>Math.abs(x-p)<.8).length>=5;
+      if(stable(j-11,j-4)&&stable(j+4,j+11)&&
+          Math.min(pitch[j-8],pitch[j+8])-pitch[j]>.12&&Math.abs(pitch[j]-p)<1)return true;
+    }
+    return false;
+  }
   const protectedNote=n=>!n||n.i||n.review||n.l;
   const out=[];
   function append(n,moved){
     const last=out.at(-1);
-    if(!protectedNote(last)&&!protectedNote(n)&&last.p===n.p&&last.s+last.d===n.s&&
+    if(!protectedNote(last)&&!protectedNote(n)&&last.p===n.p&&last.s+last.d===n.s&&!(preserveRests&&softAttack(n.s,n.p))&&
         ((moved&&attack(n.s)<6)||(attack(n.s)<1.5&&cell(n.s-1).score(n.p)>.8&&cell(n.s).score(n.p)>.8&&(!n.y||!last.y)))){
       last.d+=n.d;
       last.cuts=[...(last.cuts||[]),n.s-last.s,...(n.cuts||[]).map(x=>n.s-last.s+x)];
@@ -108,7 +122,7 @@ export function refineBoundaries(doc,f0,audio,sr,preserveRests=true){
     let start=n.s;
     for(let k=start+1;k<=end;k++){
       const p=labels[k-1-n.s];
-      if(k<end&&labels[k-n.s]===p&&!(attack(k)>=16&&cell(k).voiced>=6&&cell(k-1).score(p)>=.35&&cell(k).score(p)>=.35))continue;
+      if(k<end&&labels[k-n.s]===p&&!(preserveRests&&n.cuts?.includes(k-n.s)&&k-start>=2&&end-k>=2&&softAttack(k,p))&&!(attack(k)>=16&&cell(k).voiced>=6&&cell(k-1).score(p)>=.35&&cell(k).score(p)>=.35))continue;
       const part={...n,p,s:start,d:k-start};
       delete part.cuts;
       const hints=n.cuts?.map(x=>x+n.s).filter(x=>x>start&&x<k).map(x=>x-start);
@@ -129,6 +143,33 @@ export function refineBoundaries(doc,f0,audio,sr,preserveRests=true){
     if(c.winner===n.p&&c.score(n.p)>.65&&attack(s)<5&&cell(s-1).score(n.p)>.5){
       n.d++;
     }
+  }
+  // For exposed vocals, estimate the sustained vowel rather than the
+  // transition into it. A short consonant may leave a shallow energy dip.
+  if(preserveRests){
+    const proposals=new Map();
+    for(let i=0;i<out.length;i++){
+      const n=out[i];
+      if(protectedNote(n)||n.d<2)continue;
+      const a=frame(n.s),b=frame(n.s+n.d);
+      const lo=a+Math.round((b-a)*.20),hi=b-Math.round((b-a)*.15);
+      const core=[];
+      for(let j=lo;j<hi;j++)if(pitch[j]&&level[j]>-50)core.push(pitch[j]);
+      if(core.length>=Math.max(7,(hi-lo)*.65)){
+        core.sort((x,y)=>x-y);
+        const p=Math.round(core[core.length>>1]);
+        if(Math.abs(n.p-p)===1&&core.filter(x=>Math.abs(x-p)<.5).length>=core.length*.65)proposals.set(n,p);
+      }
+    }
+    const changes=[];
+    for(let i=0;i<out.length;i++){
+      const n=out[i],p=proposals.get(n);
+      if(p==null)continue;
+      const near=[out[i-1],out[i+1]].filter(m=>m&&!protectedNote(m)&&Math.max(m.s-n.s-n.d,n.s-m.s-m.d)<=1);
+      if(near.some(m=>m.p===n.p&&proposals.get(m)!==p))continue;
+      if(near.some(m=>(proposals.get(m)??m.p)===p))changes.push([n,p]);
+    }
+    for(const [n,p] of changes)n.p=p;
   }
   // Keep measured onsets for performance MIDI; the notation stays on the beat grid.
   for(let i=0;i<out.length;i++){

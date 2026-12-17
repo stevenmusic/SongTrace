@@ -82,11 +82,11 @@ export const flow = {
       p.doc.vocalContour = result.vocalContour;
       if (p.doc.lyrics) {
         try {
-          const match = matchLyrics(p.doc, p.doc.lyricLrc || p.doc.lyrics);
+          const match = matchLyrics(p.doc, p.doc.lyricLrc || p.doc.lyrics, {evidenceOnly:p.doc.lyricSource?.id!=null});
           assignLyrics(p.doc, match, p.doc.lyricSource);
         } catch { p.doc.melody = applyLyrics(p.doc.lyrics, p.doc.melody); }
       } else if (result.lyrics) {
-        assignLyrics(p.doc, matchLyrics(p.doc, result.lyricLrc || result.lyrics), result.lyricSource);
+        assignLyrics(p.doc, matchLyrics(p.doc, result.lyricLrc || result.lyrics, {evidenceOnly:result.lyricSource?.id!=null}), result.lyricSource);
       }
       p.updatedAt = Date.now();
       await store.putProject(p);
@@ -165,10 +165,10 @@ async function analyzeProject(project, blob, { melodyOnly = false } = {}) {
               if (cancelled) return;
               const song = bestSong(rows, info);
               if (song) {
-                const match = matchLyrics(doc, song.text);
+                const match = matchLyrics(doc, song.text, {evidenceOnly:true});
                 beforeLyrics = JSON.stringify(doc);
                 assignLyrics(doc, match, { id: song.id, title: song.title, artist: song.artist });
-                toast('LRCLIB 已配詞 ' + match.placed + ' / ' + match.total + ' 字，請在簡譜或五線譜核對', 6500);
+                toast('已配詞 ' + match.placed + ' / ' + match.total + ' 字', 6500);
               } else toast('沒有確定的版本，可從「⋯ → 自動配詞」選歌', 6000);
             } catch {
               if (!cancelled) toast('未能自動配詞，樂譜照常儲存。請從「⋯ → 自動配詞」再試一次', 6000);
@@ -179,7 +179,7 @@ async function analyzeProject(project, blob, { melodyOnly = false } = {}) {
             if(failed.length)toast(failed.join('、')+' 複查未完成，已保留其他辨識結果。',7000);
           if (melodyOnly) { done(doc); return; }
           if (project.doc?.lyrics && melody) {
-            try { assignLyrics(doc, matchLyrics(doc, project.doc.lyricLrc || project.doc.lyrics), project.doc.lyricSource); }
+            try { assignLyrics(doc, matchLyrics(doc, project.doc.lyricLrc || project.doc.lyrics, {evidenceOnly:project.doc.lyricSource?.id!=null}), project.doc.lyricSource); }
             catch { doc.lyrics = project.doc.lyrics; doc.melody = applyLyrics(doc.lyrics, doc.melody); }
           }
           const now = Date.now();
@@ -205,7 +205,7 @@ async function analyzeProject(project, blob, { melodyOnly = false } = {}) {
       };
       worker.onerror = e => { e?.preventDefault?.(); toast('分析失敗：' + errMsg(e), 5000); done(false); };
       // 傳遞所有權，不複製記憶體
-      worker.postMessage({ signal, sampleRate, stereo, options: { melody, crepe: getSettings().crepe } }, [signal.buffer, ...(stereo || []).map(c => c.buffer)]);
+      worker.postMessage({ signal, sampleRate, stereo, options: { melody, crepe: true } }, [signal.buffer, ...(stereo || []).map(c => c.buffer)]);
     } catch (e) {
       toast(errMsg(e, '分析失敗'), 5000);
       done(false);

@@ -1,3 +1,4 @@
+import { transportIcon } from './transport.js';
 import { toMidi } from '../export/midi.js';
 // 譜面的播放列、A-B 循環、慢速、小節線調整
 import { h, toast, fmtTime } from './dom.js';
@@ -173,6 +174,7 @@ sheetHooks.mount = (ctx, { bottom }) => {
   const rateBtn = h('button', { class: 'chip-btn', onclick: () => cycleRate() }, '原速');
   const backBtn = h('button', { class: 'chip-btn', 'aria-label': '回到開頭', onclick: () => player?.seek(state.loop ? barStartTime(state.loop[0]) : 0) }, '⏮');
   const hint = h('div', { class: 'hint-bar hidden' });
+  transportIcon(playBtn,'play');transportIcon(backBtn,'back');
   bottom.append(hint, h('div', { class: 'player' }, backBtn, playBtn, timeWrap, timeline, abBtn, rateBtn));
 
   store.getAudio(ed.project.id).then(blob => {
@@ -190,7 +192,7 @@ sheetHooks.mount = (ctx, { bottom }) => {
 
   function update() {
     if (!player) return;
-    playBtn.textContent = player.paused ? '▶' : '⏸';
+    transportIcon(playBtn,player.paused?'play':'pause');
     playBtn.setAttribute('aria-label', player.paused ? '播放' : '暫停');
     rateBtn.textContent = player.rate === 1 ? '原速' : `慢速 ${Math.round(player.rate * 100)}%`;
     rateBtn.classList.toggle('on', player.rate !== 1);
@@ -214,6 +216,7 @@ sheetHooks.mount = (ctx, { bottom }) => {
       timeline.disabled = false;
       if (+timeline.max !== d) { timeline.max = d; durationText.textContent = ' / ' + fmtTime(d); }
       timeline.value = Math.min(d, Math.max(0, t));
+      timeline.style.setProperty('--progress',100*timeline.value/d+'%');
       timeline.setAttribute('aria-valuetext', ts + ' / ' + fmtTime(d));
     }
   }

@@ -79,6 +79,23 @@ async function drawStaff(box, xml, width, { print = false } = {}) {
   await osmd.load(finalXml);
   E.engraveAfterLoad(osmd, finalXml);
   osmd.zoom = width < 600 ? 0.7 : 0.9;
-  E.engraveRender(osmd);
-  E.engraveSVG(osmd, box);
+  // Switching scores during load can detach a cached page. VexFlow needs
+  // a measurable SVG for section labels even when that page is off screen.
+  let host,anchor;
+  if(!box.isConnected||!box.clientWidth){
+    anchor=document.createComment('staff');
+    box.replaceWith(anchor);
+    host=h('div',{'aria-hidden':'true',style:{position:'absolute',left:'-20000px',top:'0',width:Math.max(300,width)+'px',visibility:'hidden'}});
+    // During print preview the stylesheet hides siblings of #print-score.
+    // Keep this temporary measuring box in layout, never visible or printed.
+    host.style.setProperty('display','block','important');
+    document.body.append(host);
+    host.append(box);
+  }
+  try{
+    E.engraveRender(osmd);
+    E.engraveSVG(osmd, box);
+  }finally{
+    if(host){anchor.replaceWith(box);host.remove()}
+  }
 }

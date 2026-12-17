@@ -1,4 +1,4 @@
-import { getSettings, setSetting } from '../settings.js';
+import { getSettings, onSettingsChange } from '../settings.js';
 import { entitlement } from '../entitlement.js';
 import { openLibrary } from './library.js';
 // 首頁：上傳音檔、作品列表
@@ -79,20 +79,10 @@ export async function renderHome() {
         h('div', { class: 'hero' },
           h('h2', null, '聽歌記譜'),
           h('p', null, '拖入音檔或影片，自動辨識和弦與段落。'),
-          h('button', { class: 'btn primary big block', onclick: () => openLibrary(file => flow.newProject(file)) }, '搜尋裝置裡的歌曲'),
-          h('button', { class: 'btn big block', style: { marginTop: '10px' }, onclick: () => fileInput.click() }, '＋ 選取音檔或影片'),
-          entitlement.paid ? h('label', { style: { display: 'block', marginTop: '14px' } },
-              h('input',{type:'checkbox',checked:getSettings().crepe,onchange:e=>setSetting('crepe',e.target.checked)}),
-              ' CREPE 人聲基頻複查',
-              h('span',{class:'muted small',style:{display:'block',marginTop:'4px'}},
-                '在本機追蹤音高並顯示曲線。四分鐘歌曲可能多花約一至兩分鐘。')) : null,
-entitlement.paid ? h('label', { style: { display: 'block', marginTop: '14px' } },
-            h('input', { type: 'checkbox', checked: getSettings().autoLyrics, onchange: e => setSetting('autoLyrics', e.target.checked) }),
-            ' 匯入時自動查歌詞並配到音符',
-            h('span', { class: 'muted small', style: { display: 'block', marginTop: '4px' } },
-              '開啟後會記住設定。從檔名推測歌名和歌手，並將這兩項資訊傳送至 LRCLIB，音檔不會上傳。')) : null,
-          h('button', { class: 'btn big block', style: { marginTop: '10px' }, onclick: () => openLinkImport() }, '從影音連結匯入'),
-          h('p', { class: 'muted small', style: { marginTop: '10px' } }, '支援 mp3、m4a、wav，以及螢幕錄影的 mov、mp4。檔案只存在這台裝置，不會上傳。'),
+          h('button', { class: 'btn primary big block', onclick: () => fileInput.click() }, '＋ 選取音檔或影片'),
+          h('button', { class: 'btn big block', style: { marginTop: '10px' }, onclick: () => openLibrary(file => flow.newProject(file)) }, '搜尋音樂資料夾'),
+          h('button', { class:'btn block',style:{marginTop:'10px'},onclick:()=>openLinkImport() },'從影音連結匯入'),
+          h('p',{class:'muted small lyric-notice'}),
         ),
         listWrap,
         fileInput,
@@ -110,5 +100,10 @@ entitlement.paid ? h('label', { style: { display: 'block', marginTop: '14px' } }
     flow.newProject(file);
   };
   refresh().then(filter);
-  return { el };
+  const notice=el.querySelector('.lyric-notice');
+  const update=()=>{notice.textContent=entitlement.paid&&getSettings().autoLyrics?
+    '自動配詞會將檔名推測的歌名與歌手傳至 LRCLIB，可在設定關閉。':'音檔只在本機處理。'};
+  update();
+  const unsubscribe=onSettingsChange(update);
+  return { el,destroy:unsubscribe };
 }
