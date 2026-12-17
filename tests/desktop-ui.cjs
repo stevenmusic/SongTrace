@@ -93,6 +93,58 @@ const assert = require('node:assert/strict');
  assert(await page.locator('#print-score svg').count()>1);
  await page.pdf({path:path.join(outputs,'piano.pdf'),preferCSSPageSize:true,printBackground:true});
  await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
+ // Real Worker run on an alternate WAV; manual grid must not inherit project time.
+ await page.getByRole('button',{name:'樂器辨識',exact:true}).click();
+ const sr=22050, samples=sr*2, wav=Buffer.alloc(44+samples*2);
+ wav.write('RIFF',0);wav.writeUInt32LE(wav.length-8,4);wav.write('WAVEfmt ',8);
+ wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);
+ wav.writeUInt32LE(sr,24);wav.writeUInt32LE(sr*2,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);
+ wav.write('data',36);wav.writeUInt32LE(samples*2,40);
+ const sound=new Float32Array(samples);
+ for(const [p,t,d,amp] of [[48,.24,.37,.28],[60,.24,.37,.2],[64,.24,.37,.2],[67,.24,.37,.2],[72,.72,.29,.33],[72,1.05,.39,.3]]){
+   const f=440*2**((p-69)/12);
+   for(let i=0;i<d*sr;i++){const x=i/sr,env=Math.min(x/.006,1,(d-x)/.025)*Math.exp(-2*x);
+     sound[Math.round(t*sr)+i]+=amp*env*(Math.sin(2*Math.PI*f*x)+.33*Math.sin(4*Math.PI*f*x)+.16*Math.sin(6*Math.PI*f*x)+.07*Math.sin(8*Math.PI*f*x));}
+ }
+ sound.forEach((x,i)=>wav.writeInt16LE(Math.round(Math.max(-1,Math.min(1,x))*32767),44+2*i));
+ await page.locator('#instrument-analysis-source').setInputFiles({name:'piano.wav',mimeType:'audio/wav',buffer:wav});
+ await page.getByText('鋼琴模型（推薦，實驗）',{exact:true}).click();
+ await page.getByRole('button',{name:'辨識',exact:true}).click();
+ await page.getByRole('button',{name:'辨識 MusicXML',exact:true}).waitFor();
+ assert(await page.locator('#detected-piano-bpm').isVisible());
+ assert.equal(await page.locator('#detected-piano-bpm').inputValue(),'');
+ await page.locator('#detected-piano-bpm').fill('75');
+ await page.locator('#detected-piano-meter').fill('3');
+ await page.locator('#detected-piano-pickup').fill('1');
+ const detDownload=page.waitForEvent('download');
+ await page.getByRole('button',{name:'辨識 MusicXML',exact:true}).click();
+ await (await detDownload).saveAs(path.join(outputs,'detected.musicxml'));
+ const detected=fs.readFileSync(path.join(outputs,'detected.musicxml'),'utf8');
+ assert(detected.includes('<staves>2</staves>')&&detected.includes('<beats>3</beats>')&&detected.includes('<per-minute>75</per-minute>')&&detected.includes('<pitch>'));
+ assert(!detected.includes('<harmony>'));
+ await page.evaluate(()=>window.__printed=false);
+ await page.getByRole('button',{name:'辨識 PDF',exact:true}).click();
+ await page.waitForFunction(()=>window.__printed===true);
+ assert(await page.locator('#print-score svg').count()>0);
+ await page.pdf({path:path.join(outputs,'detected.pdf'),preferCSSPageSize:true,printBackground:true});
+ await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
+ // Check original audio uses the project's beat grid, without changing the source selector behavior.
+ await page.evaluate(async bytes=>{
+  const {store}=await import('/js/model/store.js');
+  await store.putAudio('test',new Blob([new Uint8Array(bytes)],{type:'audio/wav'}));
+ },Array.from(wav));
+ await page.getByRole('button',{name:'改用作品原音',exact:true}).click();
+ await page.getByRole('button',{name:'辨識',exact:true}).click();
+ await page.getByRole('button',{name:'辨識 MusicXML',exact:true}).waitFor();
+ assert(await page.getByText('使用作品拍格（原音）',{exact:true}).isVisible());
+ assert(!(await page.locator('#detected-piano-bpm').isVisible()));
+ const originalGridDl=page.waitForEvent('download');
+ await page.getByRole('button',{name:'辨識 MusicXML',exact:true}).click();
+ await (await originalGridDl).saveAs(path.join(outputs,'detected-original.musicxml'));
+ const originalGrid=fs.readFileSync(path.join(outputs,'detected-original.musicxml'),'utf8');
+ assert(originalGrid.includes('<beats>4</beats>')&&originalGrid.includes('<per-minute>120</per-minute>')&&originalGrid.includes('第一拍待確認'));
+ await page.getByRole('button',{name:'關閉',exact:true}).click();
+ console.log('Detected piano Worker, original/standalone grids, XML and PDF passed');
  await page.setViewportSize({width:390,height:844});await page.waitForTimeout(1000);
  assert(!(await page.getByRole('button',{name:'MusicXML',exact:true}).isVisible()));
  await page.getByRole('button',{name:'更多',exact:true}).click();

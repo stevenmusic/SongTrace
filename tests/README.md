@@ -160,3 +160,7 @@ MIR-1K 是卡拉 OK（人聲很大聲），看不出伴奏蓋過人聲的問題�
 另外試過但沒採用（測試沒有變好）：依調性決定音名（唱不準時優先選調內的音）、慢歌的滑音併入下一個音、
 先依音高穩定段切音再對格子、兩段式 HPSS、立體聲中央聲道抽取。
 
+
+### Detected piano notation (v39)
+
+`node tests/detected-piano-xml.mjs [output.musicxml]` validates an exact 75 BPM, 3/4 pickup + eight-bar note fixture by reading back pitches, timing and ties; tests fine-grid notes and unchanged raw MIDI. The desktop UI regression also runs the real piano DSP worker on an alternate synthesized WAV and exports detected MusicXML/PDF with an explicit independent grid.
