@@ -13,7 +13,7 @@ import { renderStaff } from './staff.js';
 export function currentArrangement(ctx) {
   const level = getSettings().pianoLevel || 'mid';
   const src = pianoSource(ctx.ed);
-  const sig = level + '|' + JSON.stringify([ctx.ed.doc.chords, ctx.ed.doc.melody, src.bars, ctx.ed.doc.transpose]);
+  const sig = level + '|' + JSON.stringify([ctx.ed.doc.chords, ctx.ed.doc.melody, src.bars, src.bpm, src.beatsPerBar, ctx.ed.doc.beats, ctx.ed.doc.transpose]);
   if (ctx._piano?.sig !== sig) {
     const arr = arrangePiano(src, level);
     ctx._piano = { sig, arr, level, events: null };
@@ -30,12 +30,13 @@ export function pianoEvents(ctx) {
     const changes = doc.chords.map(e => e.b * 4).sort((a, b) => a - b);
     const nextChange = k => { for (const c of changes) if (c > k) return c; return null; };
     const ev = [];
+    const downbeats = new Set(doc.bars.map(b=>b*4));
     for (const [list, hand] of [[pa.arr.rh, 'rh'], [pa.arr.lh, 'lh']]) {
       for (const n of list) {
         const t = tickTime(beats, n.s), e = tickTime(beats, n.s + n.d);
         const nc = nextChange(n.s), h = nc != null ? tickTime(beats, nc) : null;
         const top = Math.max(...n.ps);
-        const down = n.s % (doc.beatsPerBar * 4) === 0; // 小節第一拍（近似）
+        const down = downbeats.has(n.s); // 跟作品實際小節線，包含弱起
         for (const p of n.ps) {
           // 力度：旋律（右手最高音）突出、伴奏收、低音不加重（ScrollScore 的旋律 +4／伴奏 −3 原則）
           const v = (hand === 'rh' ? (p === top ? 80 : 60) : 56) + (down ? 3 : 0);

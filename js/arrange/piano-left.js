@@ -1,0 +1,98 @@
+// Choose a bass path over the phrase before committing to register. Durations
+// are score ticks; every left-hand event checks the entire overlapping RH.
+import { chordTones } from '../theory/chord.js';
+const pc=p=>((p%12)+12)%12;
+const pitches=(classes,lo,hi)=>{
+  const out=[];
+  for(let p=lo;p<=hi;p++)if(classes.includes(pc(p)))out.push(p);
+  return out;
+};
+const motion=(a,b,fast=false)=>{
+  const d=Math.abs(a-b);
+  return d + Math.max(0,d-7)*(fast?3:1.5);
+};
+const nearest=(options,target)=>options.reduce((best,n)=>
+  best==null||Math.abs(n-target)<Math.abs(best-target)?n:best,null);
+
+export function arrangeLeftHand(segments,rh,melody,{level='mid',bpm=100,beatsPerBar=4}={}){
+  const rows=[];
+  function firstOverlapping(list,s){
+    let lo=0,hi=list.length;
+    while(lo<hi){const i=(lo+hi)>>>1;if(list[i].s+list[i].d<=s)lo=i+1;else hi=i;}
+    return lo;
+  }
+  function ceiling(s,e){
+    let top=56;
+    for(let i=firstOverlapping(rh,s);i<rh.length&&rh[i].s<e;i++)top=Math.min(top,Math.min(...rh[i].ps)-2);
+    return top;
+  }
+  for(const g of segments){
+    const len=g.e-g.s,c=g.c,bassPc=pc(c.bass??c.root),tones=[...new Set(chordTones(c).map(pc))];
+    let lo=0,hi=melody.length;
+    while(lo<hi){const i=(lo+hi)>>>1;if(melody[i].s<g.s)lo=i+1;else hi=i;}
+    let count=0;
+    for(let i=lo;i<melody.length&&melody[i].s<g.e;i++)count++;
+    const dense=count>=Math.max(3,Math.ceil(len/2));
+    // A fast harmonic change gets its bass, not a fragment of an exercise.
+    const kind=level==='easy'||len<8||dense?'hold':level==='mid'?'basic':'flow';
+    const slots=[g.s];
+    if(kind==='basic'){
+      if(beatsPerBar===3&&len===12&&g.s===g.barTick)slots.push(g.s+4,g.s+8);
+      else slots.push(g.s+Math.floor(len/8)*4);
+    }else if(kind==='flow'){
+      const step=bpm>144?4:2;
+      for(let s=g.s+step;s<g.e;s+=step)slots.push(s);
+    }
+    const ends=slots.slice(1).concat(g.e);
+    const cap=ceiling(slots[0],ends[0]);
+    let basses=pitches([bassPc],32,Math.min(52,cap));
+    if(!basses.length)basses=pitches([bassPc],21,Math.min(52,cap));
+    const choices=basses.map(bass=>{
+      const events=[{s:g.s,d:ends[0]-g.s,ps:[bass]}];
+      let prior=bass,cost=.25*Math.abs(bass-41)+Math.max(0,33-bass)*.8;
+      const fifth=pc(c.root+7);
+      for(let i=1;i<slots.length;i++){
+        const s=slots[i],e=ends[i],hi=ceiling(s,e);
+        const upper=tones.filter(p=>p!==bassPc);
+        const wanted=kind==='basic'&&tones.includes(fifth)&&fifth!==bassPc?[fifth]:upper;
+        const target=kind==='flow'?bass+[0,5,8,5][i%4]:bass+5;
+        const inReach=classes=>pitches(classes,Math.max(28,prior-7,bass-5),Math.min(hi,prior+7,bass+10));
+        const available=inReach(wanted);
+        const pitch=nearest(available.length?available:inReach(tones),target);
+        if(pitch==null)continue; // leave space rather than force a hand crossing
+        const ps=[pitch];
+        if(kind==='basic'&&beatsPerBar===3&&len===12&&g.s===g.barTick&&pitch>=42){
+          const dyad=pitches(upper.filter(p=>p!==pc(pitch)),pitch+3,Math.min(hi,pitch+7,bass+10));
+          if(dyad.length)ps.push(dyad[0]);
+        }
+        cost+=.20*motion(prior,pitch,kind==='flow');prior=pitch;
+        events.push({s,d:e-s,ps});
+      }
+      return {bass,last:prior,events,cost};
+    });
+    // Rare (RH below all playable instances of this bass): keep this
+    // segment unaccompanied instead of silently changing the harmony.
+    if(!choices.length)choices.push({bass:null,last:null,events:[],cost:0});
+    const prev=rows.at(-1);
+    for(const ch of choices){
+      ch.total=ch.cost;ch.back=0;
+      if(prev){
+        let score=Infinity;
+        for(const [i,x] of prev.choices.entries()){
+          const gap=g.s-prev.end, fast=gap<2&&prev.len<=8;
+          const route=x.last==null||ch.bass==null?0:motion(x.last,ch.bass,fast)*(gap>=8?.25:1);
+          const sum=x.total+route;
+          if(sum<score){score=sum;ch.back=i;}
+        }
+        ch.total+=score;
+      }
+    }
+    rows.push({choices,end:g.e,len});
+  }
+  const tail=rows.at(-1);
+  if(!tail)return [];
+  let index=tail.choices.reduce((best,n,i)=>n.total<tail.choices[best].total?i:best,0);
+  const path=[];
+  for(let i=rows.length-1;i>=0;i--){const ch=rows[i].choices[index];path.push(ch.events);index=ch.back;}
+  return path.reverse().flat();
+}

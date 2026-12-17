@@ -176,3 +176,7 @@ See [v40 onset/rearticulation/slide audit](../docs/vocal-onset-audit.md). The ne
 ### Guitar TAB (v42)
 
 `node tests/guitar-tab.mjs` checks fingerboard paths and conservative technique suggestions. `node tests/guitar-tab-xml.mjs [output.musicxml]` checks MusicXML for tuning, complete technique pairs, rests, pickup and ties. The desktop browser regression exercises the panel, range guard, MusicXML download and printed PDF.
+
+### Piano left hand and vocal boundary attribution (v44)
+
+`node tests/piano-left.mjs` checks slash bass, sustained hand separation, melody rhythm, 3/4 and density. `node tests/vocal-boundaries.mjs` checks independent onset+offset matching, same-pitch re-attacks and false splits. `vocal-onsets.mjs` reports these at each stage in absolute time and includes a labelled nearest-grid timing diagnostic.

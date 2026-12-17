@@ -8,8 +8,8 @@ import { createHash } from 'node:crypto';
 import { computeFeatures } from '../js/analysis/dsp.js';
 import { detectBeats } from '../js/analysis/beats.js';
 import { analyzeFeatures } from '../js/analysis/analyze.js';
-import { notesFromTrack, extractMelody, tickTime } from '../js/analysis/melody.js';
-import { onsetStats } from './lib/note-onset-score.mjs';
+import { notesFromTrack, extractMelody, tickTime, timeToTick } from '../js/analysis/melody.js';
+import { onsetStats, boundaryStats } from './lib/note-onset-score.mjs';
 
 const [dir,out,...ids]=process.argv.slice(2);
 if(!dir||!out)throw Error('Usage: node tests/vocal-onsets.mjs DIR NEW_OUTPUT.json [ids...]');
@@ -18,7 +18,7 @@ const names=ids.length?ids:fs.readdirSync(dir).filter(f=>f.endsWith('.flac')).ma
 if(!names.length)throw Error('No input tracks');
 const sr=22050;
 const hash=file=>createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-const stages={},tracks=[];
+const stages={}, boundaries={}, tracks=[];
 for(const id of names){
   const file=path.join(dir,id+'.flac'), label=path.join(dir,id+'.txt');
   const reference=fs.readFileSync(label,'utf8').trim().split(/\r?\n/).map((line,i)=>{
@@ -33,19 +33,29 @@ for(const id of names){
   // A cappella is already an isolated vocal, so use the same separate-vocal path.
   const feat=computeFeatures(signal,sr,()=>{},{melody:true,vocals:signal});
   const {times}=detectBeats(feat);
-  const raw=[];
-  const seg=notesFromTrack(feat.pitchTrack,feat.onsetRate,times,feat.tuning,{syllables:feat.syllables,syllableDip:feat.syllableDip,onsetAudit:raw});
+  const raw=[], gridRaw=[];
+  const seg=notesFromTrack(feat.pitchTrack,feat.onsetRate,times,feat.tuning,{syllables:feat.syllables,syllableDip:feat.syllableDip,onsetAudit:raw,gridAudit:gridRaw});
   const time=(notes,beats)=>notes.filter(n=>!n.i).map(n=>({t:tickTime(beats,n.s),p:n.p+feat.tuning,end:tickTime(beats,n.s+n.d)}));
   const extracted=extractMelody(feat,times), {doc}=analyzeFeatures(feat,()=>{},{melody:true});
-  const predictions={frame:raw.map(n=>({...n,t:n.frameT,p:n.p+feat.tuning})),raw:raw.map(n=>({...n,p:n.p+feat.tuning})),grid:time(seg,times),extract:time(extracted,times),final:time(doc.melody,doc.beats)};
-  const scores={};
+  const predictions={frame:raw.map(n=>({...n,t:n.frameT,p:n.p+feat.tuning})),raw:raw.map(n=>({...n,p:n.p+feat.tuning})),gridRaw:time(gridRaw,times),grid:time(seg,times),extract:time(extracted,times),final:time(doc.melody,doc.beats)};
+  // Quantize independent labels to measure timing due to the grid only;
+  // simultaneous rounded results remain separate here by design.
+  predictions.nearestGrid=reference.map(n=>{
+    const s=Math.round(timeToTick(times,n.t));
+    return {...n,t:tickTime(times,s),end:tickTime(times,Math.max(s+1,Math.round(timeToTick(times,n.end))))};
+  });
+  const scores={}, edges={};
   for(const [stage,pred] of Object.entries(predictions)){
     const s=onsetStats(reference,pred);scores[stage]=s;
     const a=stages[stage]??={ref:0,pred:0,hit50:0,hit100:0,hit200:0,repeatRef:0,repeatHit50:0,repeatHit200:0,offsets:[]};
     for(const k of ['ref','pred','hit50','hit100','hit200','repeatRef','repeatHit50','repeatHit200'])a[k]+=s[k];
     a.offsets.push(...s.offsets);
+    const b=edges[stage]=boundaryStats(reference,pred);
+    const g=boundaries[stage]??={startMs:[],releaseMs:[]};
+    for(const k of ['ref','pred','hit50','onsetOffset','repeatRef','repeatPred','repeatHit50','heldFalse'])g[k]=(g[k]||0)+b[k];
+    g.startMs.push(...b.startMs);g.releaseMs.push(...b.releaseMs);
   }
-  tracks.push({id,audioSHA256:hash(file),labelSHA256:hash(label),reference,predictions,scores});
+  tracks.push({id,audioSHA256:hash(file),labelSHA256:hash(label),reference,predictions,scores,boundaries:edges});
   console.log(id,'ref',reference.length,'final50',scores.final.hit50,'final200',scores.final.hit200);
 }
 const quantile=(a,q)=>a.slice().sort((x,y)=>x-y)[Math.floor((a.length-1)*q)]??null;
@@ -54,4 +64,10 @@ for(const [stage,a] of Object.entries(stages)){
   a.medianMs=quantile(a.offsets,.5);a.meanAbsMs=a.offsets.reduce((s,x)=>s+Math.abs(x),0)/Math.max(1,a.offsets.length);
   console.log(stage,JSON.stringify({...a,offsets:undefined}));
 }
-fs.writeFileSync(out,JSON.stringify({dataset:'SSVD-v2.0',sr,stages,tracks},null,2),{flag:'wx'});
+for(const [stage,g] of Object.entries(boundaries)){
+  g.onsetOffsetF1=2*g.onsetOffset/Math.max(1,g.ref+g.pred);
+  g.releaseMedianMs=quantile(g.releaseMs,.5);
+  g.releaseMAEMs=g.releaseMs.length?g.releaseMs.reduce((sum,x)=>sum+Math.abs(x),0)/g.releaseMs.length:null;
+  console.log('boundaries',stage,JSON.stringify({...g,startMs:undefined,releaseMs:undefined}));
+}
+fs.writeFileSync(out,JSON.stringify({dataset:'SSVD-v2.0',sr,stages,boundaries,tracks},null,2),{flag:'wx'});

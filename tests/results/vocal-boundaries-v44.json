@@ -1,0 +1,431 @@
+{
+  "sourceCommit": "93d36acd28cc46a53cd698260c0df459ec399056",
+  "detectorCommit": "56b9813c9cbcff8e216d8180c5d0f94c47552f03",
+  "detectorChange": false,
+  "sets": {
+    "old": {
+      "tracks": [
+        {
+          "id": "100135",
+          "audioSHA256": "97d1c07531f5f495ff8be51fb00d26391f61da7f22b04dac99274e9a97065f42",
+          "labelSHA256": "c3eea9d6bd96ff45c6268f577933e4007b14960030de5718ff26d900af553259"
+        },
+        {
+          "id": "100144",
+          "audioSHA256": "71087e493c243dec11d24da880a7310e08efae585a430aa0bcf5775740e2eb7d",
+          "labelSHA256": "3e6bddabc0eaa4290495a317fb10e3116d7957b4ade24531e24529d46630d172"
+        },
+        {
+          "id": "100270",
+          "audioSHA256": "15c187ce2081f12465b58ba81e3f3fe9167bfbd996e4554d6797f21845a25d73",
+          "labelSHA256": "eb85113249fa13bf5336756ca6d331414a2d2c7f68b42948ee187891f1cd5e07"
+        },
+        {
+          "id": "100388",
+          "audioSHA256": "9071af210dcd7ae33d314a0390257755e889b662bf1e080838a2c4d993e46d67",
+          "labelSHA256": "53fb110c63547b218c8a3035eb9b0ea804cf23787cc9cb123034853d2748865d"
+        },
+        {
+          "id": "100400",
+          "audioSHA256": "4d0aac97c8d75f70608eade66a7a772de1d27b47797f600746fb673f2a270abf",
+          "labelSHA256": "5981103ee78a73cb1e0da7cb17a818c638ca960e9b3ba14ea5a42f987e6ee925"
+        },
+        {
+          "id": "100620",
+          "audioSHA256": "97ccd5cb9ac06bfd6319c1b79d69d0180ad5c3b65e0708b0a19833c040186e7a",
+          "labelSHA256": "d2dd52e4fb98e81eba2c68708cd21d823a6cb1920ed3754a93b6e626eede842f"
+        },
+        {
+          "id": "100946",
+          "audioSHA256": "7dc43fa4133266fbea49a67b3b9f90541f6541d413ea379a970e24892481fb68",
+          "labelSHA256": "d819a72b0470669bf4c3a0d1549d2840433c7ecb38cfdf83b2f0704bc186b00f"
+        },
+        {
+          "id": "101520",
+          "audioSHA256": "0284ca5dcac883a04030fd413f20e63d8acdf91f5fa9a3ea55c89099e5de69f8",
+          "labelSHA256": "1df498d44876bafaec4a2d28c59b9c7f2a083a1bc2fca423b2629bcebfdaecce"
+        },
+        {
+          "id": "101550",
+          "audioSHA256": "54039102ca6e751007fa7c791bac5864093a43e0da7b5e596b79a473ef71e05d",
+          "labelSHA256": "27a9c87dd3d36a4e4ddac227bcccce53798dd8f6b39388a393b05adabd427c18"
+        },
+        {
+          "id": "101552",
+          "audioSHA256": "fe356cfe40c78d6331c21000065a0f6042aa70af1714c248d29e51351ffb0fcd",
+          "labelSHA256": "48b5feba1de8b0fb5e67a6318feb4fd85dbb7155a78de991b3756674dcf248ef"
+        },
+        {
+          "id": "101696",
+          "audioSHA256": "73495ed0420518079e04e1c58f8a6e8b0c8b7a4a33ef05f880e9eb695abfa876",
+          "labelSHA256": "b062810afd174ff75d2e96f393191084d890846cd63a09ce7fb9c4b72350f032"
+        },
+        {
+          "id": "101697",
+          "audioSHA256": "9fcfd66f47fdc091c9aa33def763be83d5b5b5ffabcbbf4c8a7ccfbc6f0aae44",
+          "labelSHA256": "4cda10fa56d918672596837650cb79fc5f31f365e8fc22fe352ffc69a9b5ce65"
+        },
+        {
+          "id": "101763",
+          "audioSHA256": "a176ddec17b421aa7b05fd552885fa33b6a4f9dafd5859601a43cfae8d936eaf",
+          "labelSHA256": "258dcd509c9e77a2c2a4073ec191b96ac9d4871bbe763d800ce668f1c2c30e13"
+        },
+        {
+          "id": "101824",
+          "audioSHA256": "c8dc64dce4968219e4e74cf405b051c8b84c59a260ab9ead203268c6aa88b859",
+          "labelSHA256": "955d2f32398401fb5213df0fb6343d23fd11c6c381b770661f5c0ca4d8441313"
+        }
+      ],
+      "boundaries": {
+        "frame": {
+          "ref": 576,
+          "pred": 530,
+          "hit50": 326,
+          "onsetOffset": 287,
+          "repeatRef": 67,
+          "repeatPred": 32,
+          "repeatHit50": 16,
+          "heldFalse": 0,
+          "onsetOffsetF1": 0.5189873417721519,
+          "releaseMedianMs": 3.764172335603888,
+          "releaseMAEMs": 71.74950961979884
+        },
+        "raw": {
+          "ref": 576,
+          "pred": 530,
+          "hit50": 317,
+          "onsetOffset": 280,
+          "repeatRef": 67,
+          "repeatPred": 32,
+          "repeatHit50": 16,
+          "heldFalse": 0,
+          "onsetOffsetF1": 0.5063291139240507,
+          "releaseMedianMs": 3.650793650791684,
+          "releaseMAEMs": 67.06503000779708
+        },
+        "gridRaw": {
+          "ref": 576,
+          "pred": 530,
+          "hit50": 235,
+          "onsetOffset": 196,
+          "repeatRef": 67,
+          "repeatPred": 29,
+          "repeatHit50": 12,
+          "heldFalse": 0,
+          "onsetOffsetF1": 0.35443037974683544,
+          "releaseMedianMs": 10.000000000005116,
+          "releaseMAEMs": 93.4712765957446
+        },
+        "grid": {
+          "ref": 576,
+          "pred": 530,
+          "hit50": 235,
+          "onsetOffset": 173,
+          "repeatRef": 67,
+          "repeatPred": 30,
+          "repeatHit50": 12,
+          "heldFalse": 0,
+          "onsetOffsetF1": 0.3128390596745027,
+          "releaseMedianMs": 35.99999999999959,
+          "releaseMAEMs": 111.82340425531902
+        },
+        "extract": {
+          "ref": 576,
+          "pred": 530,
+          "hit50": 235,
+          "onsetOffset": 173,
+          "repeatRef": 67,
+          "repeatPred": 30,
+          "repeatHit50": 12,
+          "heldFalse": 0,
+          "onsetOffsetF1": 0.3128390596745027,
+          "releaseMedianMs": 35.99999999999959,
+          "releaseMAEMs": 111.82340425531902
+        },
+        "final": {
+          "ref": 576,
+          "pred": 536,
+          "hit50": 227,
+          "onsetOffset": 169,
+          "repeatRef": 67,
+          "repeatPred": 37,
+          "repeatHit50": 14,
+          "heldFalse": 0,
+          "onsetOffsetF1": 0.3039568345323741,
+          "releaseMedianMs": 35.00000000000014,
+          "releaseMAEMs": 100.05396475770921
+        },
+        "nearestGrid": {
+          "ref": 576,
+          "pred": 576,
+          "hit50": 441,
+          "onsetOffset": 422,
+          "repeatRef": 67,
+          "repeatPred": 67,
+          "repeatHit50": 53,
+          "heldFalse": 0,
+          "onsetOffsetF1": 0.7326388888888888,
+          "releaseMedianMs": 0.5000000000006111,
+          "releaseMAEMs": 31.177437641723248
+        }
+      }
+    },
+    "new": {
+      "tracks": [
+        {
+          "id": "101666",
+          "audioSHA256": "27db2f69e7f78ed99305c371817e9ab9605054bac707b4679b525bb7bc5b9382",
+          "labelSHA256": "7a51ba50c498d0373ae2c5acab65cc82b19b582e76b0b6c37de0f41918402803"
+        },
+        {
+          "id": "101806",
+          "audioSHA256": "0b59cd6ee8d71f25a20c27cb6202f961c7b7fd1521d40b0cf86825bf1189de3a",
+          "labelSHA256": "eb7b9700a6f1a8d2f07336a24b4beba47e9aa96a209b7219e2be6a98f347db43"
+        },
+        {
+          "id": "101813",
+          "audioSHA256": "f5176cac0593279109232cdfef152041ebc50241f9b5e84d6c4d9562785d7558",
+          "labelSHA256": "bf81c40047dd66acdf4d45474e2f68682f0555b332369ba2fdb2061172840c66"
+        },
+        {
+          "id": "101915",
+          "audioSHA256": "c520c6d8c205eec096cb353b922b80049a6e0a8842015bb0e27ee3352b60147b",
+          "labelSHA256": "453ee4970b2a5704a3f4bf8ba17663d51fdeb57241676ab7db0a1bab7b72f52c"
+        },
+        {
+          "id": "10194",
+          "audioSHA256": "cdc26035d2814b4d3fbab518245c90f1bdd6914c6ef9a16e52b5a2d3c75797c1",
+          "labelSHA256": "56c5186aa3b31e0ee33c715777d435995e305a1ce579d0fbce4b7f1af9a10075"
+        },
+        {
+          "id": "102150",
+          "audioSHA256": "30f4fa6434ace343fb21b76b835010e0deaff93417df1fa029c0e81bfc47c351",
+          "labelSHA256": "4de4b005bb413877baac56c9c39c1ee705ee754818dae1952ece68bb313e2463"
+        },
+        {
+          "id": "102173",
+          "audioSHA256": "12dacbf1ef42c4ebf4f6ff2c86cbe32c58ebb3f28bf54bfaa811f8c3e78db6c0",
+          "labelSHA256": "58223f7a293849f1aeb9540a9f72df40c791868598b7b0d233fa1fbddaa96190"
+        },
+        {
+          "id": "102192",
+          "audioSHA256": "073aae75f30f1f194bede328c46f986699e82f75a1f4bf617376b29f258f8b68",
+          "labelSHA256": "ee6ed180bc334b32831c4b54b77d1bb3e3b24de384812156def017c2069f3515"
+        },
+        {
+          "id": "102214",
+          "audioSHA256": "d23700d8a01d5527d1a1fcf16cd48cf4af134d6dc1d52c80f0cea4438831cee4",
+          "labelSHA256": "a03170085e6220ba36ffb271669c620db6e12a2ce4b33f68a8c917d96cbb8718"
+        },
+        {
+          "id": "102302",
+          "audioSHA256": "b41877fa5d0f46ea649c9380e2ccb0deb63c33adc1f9b384368224691d28b4cf",
+          "labelSHA256": "dcb407101f41aa12a91e169507cb00b7a33cfc4d543e2aa4e430ea242c2b47b1"
+        },
+        {
+          "id": "102341",
+          "audioSHA256": "f236813cb46ee9a3adb93ae2d16b21ac5f90c3b60fc342a37d667eec19cef71d",
+          "labelSHA256": "269f4b66f42942c5d195db5397c4b487e25b12621bc3c5e612be1cf412945045"
+        },
+        {
+          "id": "102351",
+          "audioSHA256": "fc1f4802d19c5d4120b8f123f91453777fcc666deb2a0c2acb027e48bd5c2bc4",
+          "labelSHA256": "0e0ba53a115d5b698053e4250c00897e92ffd63fb0ac8f475c398849619c507d"
+        }
+      ],
+      "boundaries": {
+        "frame": {
+          "ref": 519,
+          "pred": 487,
+          "hit50": 289,
+          "onsetOffset": 258,
+          "repeatRef": 29,
+          "repeatPred": 16,
+          "repeatHit50": 6,
+          "heldFalse": 2,
+          "onsetOffsetF1": 0.5129224652087475,
+          "releaseMedianMs": -0.5442176870751325,
+          "releaseMAEMs": 65.02601040416174
+        },
+        "raw": {
+          "ref": 519,
+          "pred": 487,
+          "hit50": 286,
+          "onsetOffset": 256,
+          "repeatRef": 29,
+          "repeatPred": 16,
+          "repeatHit50": 6,
+          "heldFalse": 2,
+          "onsetOffsetF1": 0.5089463220675944,
+          "releaseMedianMs": -0.4761904761885205,
+          "releaseMAEMs": 64.90041704327422
+        },
+        "gridRaw": {
+          "ref": 519,
+          "pred": 487,
+          "hit50": 201,
+          "onsetOffset": 162,
+          "repeatRef": 29,
+          "repeatPred": 15,
+          "repeatHit50": 4,
+          "heldFalse": 2,
+          "onsetOffsetF1": 0.3220675944333996,
+          "releaseMedianMs": -0.24999999999941735,
+          "releaseMAEMs": 87.91666666666661
+        },
+        "grid": {
+          "ref": 519,
+          "pred": 487,
+          "hit50": 200,
+          "onsetOffset": 140,
+          "repeatRef": 29,
+          "repeatPred": 16,
+          "repeatHit50": 4,
+          "heldFalse": 2,
+          "onsetOffsetF1": 0.2783300198807157,
+          "releaseMedianMs": 29.000000000003467,
+          "releaseMAEMs": 107.2974999999998
+        },
+        "extract": {
+          "ref": 519,
+          "pred": 487,
+          "hit50": 200,
+          "onsetOffset": 140,
+          "repeatRef": 29,
+          "repeatPred": 16,
+          "repeatHit50": 4,
+          "heldFalse": 2,
+          "onsetOffsetF1": 0.2783300198807157,
+          "releaseMedianMs": 29.000000000003467,
+          "releaseMAEMs": 107.2974999999998
+        },
+        "final": {
+          "ref": 519,
+          "pred": 490,
+          "hit50": 199,
+          "onsetOffset": 143,
+          "repeatRef": 29,
+          "repeatPred": 17,
+          "repeatHit50": 4,
+          "heldFalse": 2,
+          "onsetOffsetF1": 0.28344895936570863,
+          "releaseMedianMs": 28.999999999999915,
+          "releaseMAEMs": 106.50753768844204
+        },
+        "nearestGrid": {
+          "ref": 519,
+          "pred": 519,
+          "hit50": 372,
+          "onsetOffset": 343,
+          "repeatRef": 29,
+          "repeatPred": 27,
+          "repeatHit50": 19,
+          "heldFalse": 0,
+          "onsetOffsetF1": 0.6608863198458574,
+          "releaseMedianMs": 1.2499999999988631,
+          "releaseMAEMs": 34.29032258064512
+        }
+      }
+    }
+  },
+  "combined": {
+    "frame": {
+      "ref": 1095,
+      "pred": 1017,
+      "hit50": 615,
+      "onsetOffset": 545,
+      "repeatRef": 96,
+      "repeatPred": 48,
+      "repeatHit50": 22,
+      "heldFalse": 2,
+      "onsetF1": 0.5823863636363636,
+      "onsetOffsetF1": 0.5160984848484849,
+      "releaseMedianMs": 2.72108843537211,
+      "releaseMAEMs": 68.59001161440196
+    },
+    "raw": {
+      "ref": 1095,
+      "pred": 1017,
+      "hit50": 603,
+      "onsetOffset": 536,
+      "repeatRef": 96,
+      "repeatPred": 48,
+      "repeatHit50": 22,
+      "heldFalse": 2,
+      "onsetF1": 0.5710227272727273,
+      "onsetOffsetF1": 0.5075757575757576,
+      "releaseMedianMs": 2.4943310657583595,
+      "releaseMAEMs": 66.0383644889687
+    },
+    "gridRaw": {
+      "ref": 1095,
+      "pred": 1017,
+      "hit50": 436,
+      "onsetOffset": 358,
+      "repeatRef": 96,
+      "repeatPred": 44,
+      "repeatHit50": 16,
+      "heldFalse": 2,
+      "onsetF1": 0.4128787878787879,
+      "onsetOffsetF1": 0.3390151515151515,
+      "releaseMedianMs": 6.250000000001421,
+      "releaseMAEMs": 90.91055045871548
+    },
+    "grid": {
+      "ref": 1095,
+      "pred": 1017,
+      "hit50": 435,
+      "onsetOffset": 313,
+      "repeatRef": 96,
+      "repeatPred": 46,
+      "repeatHit50": 16,
+      "heldFalse": 2,
+      "onsetF1": 0.4119318181818182,
+      "onsetOffsetF1": 0.29640151515151514,
+      "releaseMedianMs": 33.00000000000125,
+      "releaseMAEMs": 109.74252873563206
+    },
+    "extract": {
+      "ref": 1095,
+      "pred": 1017,
+      "hit50": 435,
+      "onsetOffset": 313,
+      "repeatRef": 96,
+      "repeatPred": 46,
+      "repeatHit50": 16,
+      "heldFalse": 2,
+      "onsetF1": 0.4119318181818182,
+      "onsetOffsetF1": 0.29640151515151514,
+      "releaseMedianMs": 33.00000000000125,
+      "releaseMAEMs": 109.74252873563206
+    },
+    "final": {
+      "ref": 1095,
+      "pred": 1026,
+      "hit50": 426,
+      "onsetOffset": 312,
+      "repeatRef": 96,
+      "repeatPred": 54,
+      "repeatHit50": 18,
+      "heldFalse": 2,
+      "onsetF1": 0.4016973125884017,
+      "onsetOffsetF1": 0.2942008486562942,
+      "releaseMedianMs": 31.000000000000583,
+      "releaseMAEMs": 103.0686619718309
+    },
+    "nearestGrid": {
+      "ref": 1095,
+      "pred": 1095,
+      "hit50": 813,
+      "onsetOffset": 765,
+      "repeatRef": 96,
+      "repeatPred": 94,
+      "repeatHit50": 72,
+      "heldFalse": 0,
+      "onsetF1": 0.7424657534246575,
+      "onsetOffsetF1": 0.6986301369863014,
+      "releaseMedianMs": 0.9999999999976694,
+      "releaseMAEMs": 32.60178351783508
+    }
+  }
+}

@@ -417,11 +417,13 @@ function strengthOnsets(pitch, strength, rate) {
 const SYL_WIN = 0.12;
 
 /** 旋律線 → 依拍點量化的音符 */
-export function notesFromTrack({ pitch, strength }, rate, beats, tuning = 0, { syllables = null, syllableDip = null, onsetAudit = null } = {}) {
+export function notesFromTrack({ pitch, strength }, rate, beats, tuning = 0, { syllables = null, syllableDip = null, onsetAudit = null, gridAudit = null } = {}) {
   if (NOTE.mode === 'seg') {
     let sy = syllables, dp = syllableDip;
     if (!sy && SEGN.strDip) { const o = strengthOnsets(pitch, strength, rate); sy = o.times; dp = o.dips.map(d => d * SEGN.strScale); }
-    return finishNotes(segmentNotes(pitch, strength, rate, beats, tuning, sy, dp, onsetAudit), beats, syllables);
+    const segmented=segmentNotes(pitch, strength, rate, beats, tuning, sy, dp, onsetAudit);
+    if(gridAudit)gridAudit.push(...segmented.map(({s,d,p})=>({s,d,p})));
+    return finishNotes(segmented,beats,syllables);
   }
   const frames = pitch.length;
   const nTicks = beats.length * TICKS_PER_BEAT;
