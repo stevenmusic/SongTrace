@@ -91,9 +91,9 @@ export function refineBoundaries(doc,f0,audio,sr,preserveRests=true){
   }
   const protectedNote=n=>!n||n.i||n.review||n.l;
   const out=[];
-  function append(n,moved){
+  function append(n,moved,confirmed){
     const last=out.at(-1);
-    if(!protectedNote(last)&&!protectedNote(n)&&last.p===n.p&&last.s+last.d===n.s&&!(preserveRests&&softAttack(n.s,n.p))&&
+    if(!protectedNote(last)&&!protectedNote(n)&&last.p===n.p&&last.s+last.d===n.s&&!confirmed&&!(preserveRests&&softAttack(n.s,n.p))&&
         ((moved&&attack(n.s)<6)||(attack(n.s)<1.5&&cell(n.s-1).score(n.p)>.8&&cell(n.s).score(n.p)>.8&&(!n.y||!last.y)))){
       last.d+=n.d;
       last.cuts=[...(last.cuts||[]),n.s-last.s,...(n.cuts||[]).map(x=>n.s-last.s+x)];
@@ -119,15 +119,24 @@ export function refineBoundaries(doc,f0,audio,sr,preserveRests=true){
         labels.fill(p,k-n.s,stop-n.s);
       k=stop;
     }
-    let start=n.s;
+    let start=n.s,confirmed=false;
     for(let k=start+1;k<=end;k++){
       const p=labels[k-1-n.s];
-      if(k<end&&labels[k-n.s]===p&&!(preserveRests&&n.cuts?.includes(k-n.s)&&k-start>=2&&end-k>=2&&softAttack(k,p))&&!(attack(k)>=16&&cell(k).voiced>=6&&cell(k-1).score(p)>=.35&&cell(k).score(p)>=.35))continue;
+      let splitHint=false;
+      if(k<end&&labels[k-n.s]===p){
+        const hinted=n.cuts?.includes(k-n.s);
+        // A long beat can fit a full syllable in one sixteenth. Require
+        // an upstream cut plus a local dip and stable pitch on both sides.
+        const room=(k-start>=2&&end-k>=2)||(!preserveRests&&frame(k)-frame(start)>=17&&frame(end)-frame(k)>=17);
+        if(hinted&&room&&softAttack(k,p))splitHint=true;
+        else if(!(attack(k)>=16&&cell(k).voiced>=6&&cell(k-1).score(p)>=.35&&cell(k).score(p)>=.35))continue;
+      }
       const part={...n,p,s:start,d:k-start};
       delete part.cuts;
       const hints=n.cuts?.map(x=>x+n.s).filter(x=>x>start&&x<k).map(x=>x-start);
       if(hints?.length)part.cuts=hints;
-      append(part,start===n.s&&(p!==n.p||out.at(-1)?.p!==prev?.p));
+      append(part,start===n.s&&(p!==n.p||out.at(-1)?.p!==prev?.p),confirmed);
+      confirmed=splitHint;
       start=k;
     }
   }
@@ -171,12 +180,34 @@ export function refineBoundaries(doc,f0,audio,sr,preserveRests=true){
     }
     for(const [n,p] of changes)n.p=p;
   }
+  // A grid tick straddling two notes can get assigned to the wrong side.
+  for(let i=1;i<out.length;i++){
+    const left=out[i-1],right=out[i];
+    if(protectedNote(left)||protectedNote(right)||left.s+left.d!==right.s||Math.abs(left.p-right.p)<2)continue;
+    const k=right.s;
+    // In a full mix, keep eighth-note anchors and confirmed reattacks.
+    if(!preserveRests&&k%2===0)continue;
+    if(left.cuts?.includes(left.d-1)||right.cuts?.includes(1))continue;
+    if(out[i-2]?.p===left.p||out[i+1]?.p===right.p)continue;
+    for(const step of [-1,1]){
+      const donor=step===1?right:left,receiver=step===1?left:right;
+      const tick=step===1?k:k-1,other=tick-step;
+      const c=cell(tick);
+      if(donor.d<2||c.winner!==receiver.p||c.score(receiver.p)<.60||cell(other).score(receiver.p)<.45||cell(tick+step).score(donor.p)<.4)continue;
+      if(attack(k)>6&&attack(k+step)<attack(k))continue;
+      left.d+=step;right.s+=step;right.d-=step;
+      if(right.cuts)right.cuts=right.cuts.map(x=>x-step);
+      break;
+    }
+  }
+
+
   // Keep measured onsets for performance MIDI; the notation stays on the beat grid.
   for(let i=0;i<out.length;i++){
     const n=out[i],prev=out[i-1];
     if(protectedNote(n))continue;
     const at=frame(n.s),end=frame(n.s+n.d);
-    const reach=Math.min(13,Math.floor((frame(n.s+1)-at)*.74));
+    const reach=Math.min(14,Math.floor((frame(n.s+1)-at)*.86));
     let best=2.1,start=at;
     for(let j=at-reach;j<=at+reach;j++){
       if(j<6||j+6>=pitch.length||j+4>end)continue;
@@ -186,9 +217,10 @@ export function refineBoundaries(doc,f0,audio,sr,preserveRests=true){
         if(Math.abs(pitch[j+f]-n.p)<.75)after++;
       }
       const rise=Math.min(14,level[j+3]-Math.min(level[j-1],level[j-2],level[j-3]));
-      const score=(after-before)*.75+Math.max(0,rise)*.28-.13*Math.abs(j-at);
+      const score=(after-before)*.75+Math.max(0,rise)*.28-.07*Math.abs(j-at);
       if(after>=3&&score>best){best=score;start=j}
     }
+    n.onsetGrid=n.s;
     n.onset=Math.max(0,start===at?tickTime(beats,n.s):start/100);
     if(prev&&prev.s+prev.d===n.s&&prev.onset!=null)n.onset=Math.max(n.onset,prev.onset+.045);
   }
