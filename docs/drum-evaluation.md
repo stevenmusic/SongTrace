@@ -18,3 +18,11 @@
 更新版只命中 87/236 個鈸類標註，Britpop 仍多報 81 個通鼓。這四首是小型診斷樣本，不足以宣稱真實流行歌準確度大幅提升；更不能推論能從混音分離鼓軌。下一步宜以不同鼓手和鼓組的標註資料比較多標籤模型，並獨立計算各鼓件的 precision、recall 和 F1。
 
 [Magenta E-GMD](https://magenta.withgoogle.com/datasets/e-gmd) 資料集 CC BY 4.0，提供 43 個鼓組的對齊 MIDI／音訊與固定分割，可用於下一輪跨鼓組測試；[OaF Drums](https://magenta.withgoogle.com/oaf-drums) 可作為含力度的多鼓件基準，發佈前仍需核對 checkpoint 本身的授權和瀏覽器執行成本。作者的 [ADTOF 程式與模型材料](https://github.com/MZehren/ADTOF) 標示 CC BY-NC-SA 4.0，不應直接打包進可能商用的 SongTrace。
+
+## 後續：獨立高頻起音與通鼓尾音
+
+鈸類改以 6.5–10.5 kHz 的起音峰定位，仍以周圍低／中頻與鈸聲比例判別；低取樣率改用原頻帶。通鼓在原本的判斷之上，另檢查接下來 40 ms 內是否有集中於少數頻譜格的鼓皮共振；拒絕候選不改變既有最短重擊間隔。合成的同時擊鼓、踩鈸與長尾交疊回歸仍通過。
+
+- 原四首：341/489 → 342/484（F1 65.01% → 65.52%）。
+- 另七首有通鼓標註的鼓軌（Beatles、FreeJazz、FunkJazz、FusionJazz、Grunge、LatinJazz、Punk）：1355/2154 → 1371/2140（F1 55.60% → 56.42%；標註 2720 個）。通鼓真命中保持 33/90，預測 565 → 536；不是通鼓召回率提升。這批資料也用於檢查候選，並非未看過的最終驗證。
+- `node tests/drums-mdb.mjs "/path/to/MDB Drums" Beatles FreeJazz FunkJazz FusionJazz Grunge LatinJazz Punk`。將作者的不同爵士套鼓技法歸入四大類，排除暫不輸出的鈴鼓；音檔及標註不隨專案發佈。

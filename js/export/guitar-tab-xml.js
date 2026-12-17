@@ -1,0 +1,75 @@
+import { pitchXML, splitTicks, typeXML, tempoDirection } from './musicxml.js';
+
+const escape = s => String(s).replace(/[&<>]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;' })[c]);
+const tuning = [['E',2],['A',2],['D',3],['G',3],['B',3],['E',4]].map(([p,o],i) =>
+  `<staff-tuning line="${i+1}"><tuning-step>${p}</tuning-step><tuning-octave>${o}</tuning-octave></staff-tuning>`).join('');
+const effect = {'hammer-on':'H','pull-off':'P','slide':''};
+
+export function toGuitarTabXML(ed, title, notes) {
+  if (!notes.length || notes.some(n => n.unplayable)) throw new Error('有音符超出可用指板範圍');
+  const {doc} = ed, meter = doc.beatsPerBar;
+  notes = notes.slice().sort((a,b)=>a.s-b.s);
+  if (!Number.isInteger(meter) || meter<1 || !doc.bars?.length ||
+      notes.some((n,i)=>!Number.isInteger(n.s)||!Number.isInteger(n.d)||n.d<1||
+        (i && notes[i-1].s+notes[i-1].d>n.s))) throw new Error('音符或拍格無法匯出');
+  const bars=doc.bars.map((start,index)=>({index,start,end:doc.bars[index+1]??start+meter}));
+  const pickupStart=Math.min(0,notes[0].s/4);
+  if(bars[0].start>pickupStart) bars.unshift({index:-1,start:pickupStart,end:bars[0].start,pickup:true});
+  const lastNoteEnd = notes.at(-1).s + notes.at(-1).d;
+  const last = bars.at(-1);
+  // Do not silently discard a release past the last measured beat.
+  bars[bars.length-1] = {...last,end:Math.max(last.end,last.start+meter)};
+  while (bars.at(-1).end*4 < lastNoteEnd) {
+    const start=bars.at(-1).end;
+    bars.push({start,end:start+meter,index:bars.at(-1).index+1});
+  }
+  const out = ['<?xml version="1.0" encoding="UTF-8"?>',
+    '<score-partwise version="4.0">', `<work><work-title>${escape(title)}</work-title></work>`,
+    '<part-list><score-part id="P1"><part-name>Guitar TAB</part-name></score-part></part-list><part id="P1">'];
+  const validEdge = (a,b) => a && b && a.s+a.d===b.s && a.string===b.string &&
+    Object.hasOwn(effect,b.technique) && a.s>=bars[0].start*4;
+  let cursor=0, num=1, prevMeter=0;
+  for (const [idx,bar] of bars.entries()) {
+    const a=bar.start*4,b=bar.end*4, length=bar.pickup?meter:bar.end-bar.start;
+    out.push(`<measure number="${bar.pickup?0:num++}"${bar.pickup?' implicit="yes"':''}>`);
+    if (!idx || length!==prevMeter) {
+      out.push('<attributes>'+(!idx?'<divisions>4</divisions>':'')+
+        `<time><beats>${length}</beats><beat-type>4</beat-type></time>`+
+        (!idx?`<clef><sign>TAB</sign><line>5</line></clef><staff-details><staff-lines>6</staff-lines>${tuning}</staff-details>`:'')+'</attributes>');
+    }
+    prevMeter=length;
+    if (!idx) out.push(tempoDirection(doc));
+    let t=a;
+    const restTo = e => {
+      for (const d of splitTicks(e-t,t-a,{bar:b-a,rest:true})) {
+        out.push(`<note><rest/><duration>${d}</duration><voice>1</voice>${typeXML(d)}</note>`);
+        t+=d;
+      }
+    };
+    while(cursor<notes.length && notes[cursor].s+notes[cursor].d<=a) cursor++;
+    for(let i=cursor;i<notes.length && notes[i].s<b;i++){
+      const n=notes[i], start=Math.max(t,n.s), end=Math.min(b,n.s+n.d);
+      if(end<=start) continue;
+      restTo(start);
+      for(const d of splitTicks(end-start,start-a,{bar:b-a})){
+        const tieIn=t>n.s, tieOut=t+d<n.s+n.d;
+        const tech=[];
+        let links='';
+        const link=(kind,type)=> {
+          const tag=`<${kind} number="1" type="${type}">${type==='start'?effect[kind]:''}</${kind}>`;
+          if(kind==='slide') links+=tag; else tech.push(tag);
+        };
+        if(!tieIn && validEdge(notes[i-1],n)) link(n.technique,'stop');
+        if(!tieOut && validEdge(n,notes[i+1])) link(notes[i+1].technique,'start');
+        const ties=(tag)=>(tieIn?`<${tag} type="stop"/>`:'')+(tieOut?`<${tag} type="start"/>`:'');
+        const fingering=n.finger && !tieIn ? `<fingering>${n.finger}</fingering>` : '';
+        out.push('<note>'+pitchXML(n.p,doc.key)+`<duration>${d}</duration>`+ties('tie')+
+          '<voice>1</voice>'+typeXML(d)+'<stem>none</stem><notations>'+ties('tied')+links+
+          `<technical>${fingering}${tech.join('')}<string>${n.string}</string><fret>${n.fret}</fret></technical></notations></note>`);
+        t+=d;
+      }
+    }
+    restTo(b); out.push('</measure>');
+  }
+  return out.join('\n')+'\n</part></score-partwise>';
+}

@@ -251,6 +251,7 @@ export async function renderSheet(project, packedFeatures) {
         openDiagrams(ctx);
       }],
       sheetHooks.openInstrumentAnalysis ? ['🎧', '樂器辨識', () => sheetHooks.openInstrumentAnalysis(ctx)] : null,
+      sheetHooks.openGuitarTab ? ['🎸', '吉他獨奏 TAB', () => sheetHooks.openGuitarTab(ctx)] : null,
       ['🎤', '自動配詞／編輯歌詞', () => sheetHooks.openLyrics?.(ctx)],
       entitlement.paid ? ['🎵', '重新辨識旋律', async () => {
         if (await confirmDialog('重新辨識旋律？目前的旋律修改會被取代（和弦不受影響，之後可以按「復原」找回）。', { ok: '重新辨識' })) sheetHooks.redoMelody?.(ctx);

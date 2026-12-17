@@ -145,6 +145,35 @@ const assert = require('node:assert/strict');
  assert(originalGrid.includes('<beats>4</beats>')&&originalGrid.includes('<per-minute>120</per-minute>')&&originalGrid.includes('第一拍待確認'));
  await page.getByRole('button',{name:'關閉',exact:true}).click();
  console.log('Detected piano Worker, original/standalone grids, XML and PDF passed');
+ await page.evaluate(async()=>{
+  const {store}=await import('/js/model/store.js');const {flow}=await import('/js/flow.js');
+  const beats=Array.from({length:12},(_,i)=>i*.6);
+  const doc={beats,bpm:100,beatsPerBar:3,bars:[1,4,7,10],chords:[{b:0,root:null,q:null,bass:null,conf:1}],key:{tonic:'C',mode:'major'},
+   sections:[{id:'tab',label:'試彈',group:'A',startBar:0,endBar:4,key:null}],
+   melody:[{s:0,d:1,p:64},{s:1,d:1,p:66},{s:2,d:1,p:64},{s:8,d:2,p:80},{s:10,d:2,p:84},{s:14,d:6,p:67}]};
+  await store.putProject({id:'guitar-tab-fixture',name:'吉他試彈',doc,original:structuredClone(doc),updatedAt:Date.now()});
+  await flow.openProject('guitar-tab-fixture');
+ });
+ await page.getByRole('button',{name:'更多',exact:true}).click();
+ await page.getByRole('button',{name:/吉他獨奏 TAB/}).click();
+ await page.getByRole('heading',{name:'吉他獨奏 TAB'}).waitFor();
+ assert(await page.getByRole('button',{name:'吉他 TAB MusicXML',exact:true}).isDisabled());
+ await page.locator('#guitar-tab-frets').selectOption('20');
+ assert(await page.getByText(/第 [1-6] 弦/).count()>0);
+ const tabDl=page.waitForEvent('download');
+ await page.getByRole('button',{name:'吉他 TAB MusicXML',exact:true}).click();
+ await (await tabDl).saveAs(path.join(outputs,'guitar-tab.musicxml'));
+ const tabXml=fs.readFileSync(path.join(outputs,'guitar-tab.musicxml'),'utf8');
+ assert(tabXml.includes('<sign>TAB</sign>')&&tabXml.includes('<staff-lines>6</staff-lines>')&&tabXml.includes('<fret>'));
+ for(const technique of ['hammer-on','pull-off','slide'])assert(tabXml.includes('<'+technique+' number="1" type="start">'));
+ await page.evaluate(()=>window.__printed=false);
+ await page.getByRole('button',{name:'吉他 TAB PDF',exact:true}).click();
+ await page.waitForFunction(()=>window.__printed===true);
+ assert(await page.locator('#print-score svg').count()>0);
+ await page.pdf({path:path.join(outputs,'guitar-tab.pdf'),preferCSSPageSize:true,printBackground:true});
+ await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
+ await page.getByRole('button',{name:'關閉',exact:true}).click();
+ console.log('Guitar TAB panel, MusicXML download and rendered A4 PDF passed');
  await page.setViewportSize({width:390,height:844});await page.waitForTimeout(1000);
  assert(!(await page.getByRole('button',{name:'MusicXML',exact:true}).isVisible()));
  await page.getByRole('button',{name:'更多',exact:true}).click();

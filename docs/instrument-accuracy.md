@@ -67,3 +67,7 @@ GuitarSet 是 Basic Pitch 上游用過的資料集，這三段不能視為保證
 - `node tests/detected-piano-xml.mjs`：75 BPM、3/4、1 拍弱起及 8 個完整小節，包含重疊音、同音重彈及跨小節連結線。往返解析後合成參考案例的音高、起音及音長全部一致；原始 MIDI 位元組不變。
 - 參考 [W3C MusicXML 4.0](https://www.w3.org/2021/06/musicxml40/) 的 measure、tie/tied、chord、backup 與 duration 定義；案例通過官方 XSD 驗證。
 - 這是記譜／匯出正確性的測試，不代表真實錄音的偵測準確率有提升。實錄音長仍須修正；使用者應核對樂譜與拍格。尚未以 Flat 或 iPad 實際匯入測試。
+
+### v42 鋼琴快速同音重彈
+
+修正 Basic Pitch＋DSP 音尾配對：同一 DSP 包絡只屬於時間最近的同音模型起音，不能同時縮短鄰近兩個音。固定回歸中，舊版把第二個 250 ms 音符誤縮成 80 ms，新版保留 250 ms；第二音有自己的 DSP 音尾時仍可縮短。合成 ONNX 回歸維持不變。Scarlatti K.525 前 30 秒以同一官方 WAV／MIDI 重新 A/B，兩版起音 F1 均 71.04%，起音＋音尾 F1 均 16.00%；這是針對快速重彈的修錯，沒有實錄整體音尾準確度提升的結論。

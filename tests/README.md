@@ -172,3 +172,7 @@ See [v40 onset/rearticulation/slide audit](../docs/vocal-onset-audit.md). The ne
 ### Solo-voice mask / rearticulation (v41)
 
 `node tests/solo-vocal-mask.mjs` verifies the retained melody when accompaniment-only tonality incorrectly removes an isolated vocal, and unchanged mixed-song behavior. `node tests/vocal-reattack.mjs <SSVD directory> <new JSON> [ids...]` scores same-pitch note boundaries and clear sustained-note over-splits on the local human-annotated test set. See [v41 audit](../docs/vocal-reattack-audit.md). The unvalidated consonant/pitch-reset rearticulation candidate was rejected.
+
+### Guitar TAB (v42)
+
+`node tests/guitar-tab.mjs` checks fingerboard paths and conservative technique suggestions. `node tests/guitar-tab-xml.mjs [output.musicxml]` checks MusicXML for tuning, complete technique pairs, rests, pickup and ties. The desktop browser regression exercises the panel, range guard, MusicXML download and printed PDF.

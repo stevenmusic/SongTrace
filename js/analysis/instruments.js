@@ -171,7 +171,7 @@ function sharpenAttack(x, sr, e) {
 function drums(signal, sr, progress) {
   const n = 1024, hop = Math.max(1, Math.round(sr * 0.008)), dt = hop / sr;
   const bands = [[28, 148], [148, 530], [530, 3200], [3200, Math.min(10500, sr / 2)], [6500, Math.min(10500, sr / 2)]];
-  const all = [], last = [0, 0, 0, 0, 0], peaks = [0, 0, 0, 0, 0];
+  const all = [], tomResonance = [], last = [0, 0, 0, 0, 0], peaks = [0, 0, 0, 0, 0];
   stft(signal, n, hop, (f, mag) => {
     const E = bands.map(([a, b]) => {
       let sum = 0;
@@ -184,6 +184,13 @@ function drums(signal, sr, progress) {
       last[j] = e;
       return v;
     });
+    // A tom can have broadband onset noise, then a pitched drumhead tail.
+    let bodyPower = 0, bodyPeak = 0;
+    for (let k = Math.ceil(148 * n / sr); k < Math.ceil(530 * n / sr) && k < mag.length; k++) {
+      const power = mag[k] ** 2;
+      bodyPower += power; bodyPeak = Math.max(bodyPeak, power);
+    }
+    tomResonance.push(bodyPower ? bodyPeak / bodyPower : 0);
     all.push(F);
   }, p => progress(p * 0.75));
   const out = [], hold = [-Infinity, -Infinity, -Infinity, -Infinity];
@@ -194,12 +201,14 @@ function drums(signal, sr, progress) {
   for (let f = 0; f < all.length; f++) {
     const a = all[f];
     for (let j = 0; j < 4; j++) {
-      const v = a[j];
-      if (f - hold[j] < Math.ceil((j === 3 ? 0.04 : 0.058) / dt) || v < Math.max(1e-7, inputPeak * 0.00085, peaks[j] * 0.095)) continue;
+      // Pick the metallic transient itself; nearby air/body still vet the class.
+      const band = j === 3 && sr >= 16000 ? 4 : j;
+      const v = a[band];
+      if (f - hold[j] < Math.ceil((j === 3 ? 0.04 : 0.058) / dt) || v < Math.max(1e-7, inputPeak * 0.00085, peaks[band] * 0.095)) continue;
       let local = 0, count = 0, best = true;
       for (let d = -avg; d <= avg; d++) {
         if (!d || !all[f + d]) continue;
-        const q = all[f + d][j];
+        const q = all[f + d][band];
         if (Math.abs(d) <= radius) { if (q > v || (q === v && d < 0)) best = false; }
         else { local += q; count++; }
       }
@@ -221,6 +230,15 @@ function drums(signal, sr, progress) {
       const brightAttack = high > air * 0.68 && edge < air * 0.95;
       if (j === 3 && (edge > air * 0.74 || low > air * 6.0 || body > air * 2.3) && !brightAttack) continue;
       hold[j] = f;
+      if (j === 1) {
+        // Use the strongest resonance during the first 40 ms of decay, not
+        // the noisy strike itself. Keep the original refractory timing even
+        // for rejected candidates, so rejection cannot add a new tom hit.
+        let resonance = 0;
+        const end = Math.min(all.length, f + 1 + Math.round(0.040 / dt));
+        for (let q = f; q < end; q++) resonance = Math.max(resonance, tomResonance[q]);
+        if (resonance < 0.30) continue;
+      }
       const type = types[j], t = Math.min(signal.length / sr, Math.max(0, (f - 1) * dt));
       out.push({ t, d: 0.065, type, p: PERCUSSION[type] });
     }

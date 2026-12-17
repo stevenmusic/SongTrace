@@ -113,3 +113,10 @@ try {
     assert.deepEqual(await basicPitch(new Float32Array(sr), sr, model, () => {}, PIANO_EXPERIMENTAL), []);
   }
 } finally { await model.release(); }
+
+{
+  const repeated=[{t:0,d:.07,p:60},{t:.07,d:.25,p:60}];
+  assert.deepEqual(shortenMatchedPianoTails(repeated,[{t:.03,d:.12,p:60}]),repeated);
+  const both=shortenMatchedPianoTails(repeated,[{t:.03,d:.12,p:60},{t:.08,d:.08,p:60}]);
+  assert(Math.abs(both[1].d-.09)<1e-10);
+}

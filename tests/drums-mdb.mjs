@@ -9,8 +9,11 @@ import { detectInstrument } from '../js/analysis/instruments.js';
 const base = process.argv[2];
 if (!base) throw new Error('Usage: node tests/drums-mdb.mjs "/path/to/MDB Drums"');
 const sr = 22050, window = .05;
-const tracks = ['Rock', 'Hendrix', 'Britpop', '80sRock'];
-const types = { KD: 'kick', SD: 'snare', SDG: 'snare', CHH: 'cymbal', OHH: 'cymbal', CRC: 'cymbal' };
+const tracks = process.argv.length > 3 ? process.argv.slice(3) : ['Rock', 'Hendrix', 'Britpop', '80sRock'];
+const types = { KD: 'kick' };
+for (const label of ['SD', 'SDG', 'SDB', 'SDD', 'SDF', 'SDNS', 'SST']) types[label] = 'snare';
+for (const label of ['CHH', 'OHH', 'CRC', 'CHC', 'PHH', 'RDB', 'RDC', 'SPC']) types[label] = 'cymbal';
+for (const label of ['HFT', 'HIT', 'LFT', 'MHT']) types[label] = 'tom';
 const all = { matched: 0, predicted: 0, reference: 0 };
 const score = ({ matched, predicted, reference }) => ({
   matched, predicted, reference,
@@ -23,11 +26,12 @@ for (const track of tracks) {
   const pcm = execFileSync('ffmpeg', [
     '-v', 'error', '-i', join(base, 'audio', 'drum_only', id + '_Drum.wav'),
     '-ac', '1', '-ar', String(sr), '-f', 'f32le', '-',
-  ], { maxBuffer: 8 * 1024 * 1024 });
+  ], { maxBuffer: 32 * 1024 * 1024 });
   const signal = new Float32Array(pcm.buffer, pcm.byteOffset, pcm.byteLength / 4);
   const pred = detectInstrument(signal, sr, 'drums');
   const ref = readFileSync(join(base, 'annotations', 'subclass', id + '_subclass.txt'), 'utf8')
     .trim().split(/\r?\n/).map(row => row.trim().split(/\s+/))
+    .filter(([, label]) => label !== 'TMB') // tambourine is outside the four emitted groups
     .map(([time, label]) => {
       if (!types[label]) throw new Error('Unexpected label on these fixed tracks: ' + label);
       return { t: Number(time), type: types[label] };

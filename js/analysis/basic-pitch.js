@@ -94,16 +94,29 @@ export const PIANO_EXPERIMENTAL = { attack: 0.55, sustain: 0.40, min: 0.07 };
  * Do not extrapolate the key-up time from audio: resonance and pedal remain ambiguous.
  */
 export function shortenMatchedPianoTails(modelEvents, dspEvents) {
-  const byPitch = new Map();
-  for (const e of dspEvents) {
-    if (!byPitch.has(e.p)) byPitch.set(e.p, []);
-    byPitch.get(e.p).push(e);
+  const models = new Map(), matches = new Map();
+  modelEvents.forEach((e, i) => {
+    if (!models.has(e.p)) models.set(e.p, []);
+    models.get(e.p).push(i);
+  });
+  for (const ids of models.values()) ids.sort((a,b) => modelEvents[a].t - modelEvents[b].t || a-b);
+  for (const d of dspEvents) {
+    const ids = models.get(d.p);
+    if (!ids) continue;
+    let lo = 0, hi = ids.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (modelEvents[ids[mid]].t < d.t) lo = mid + 1;
+      else hi = mid;
+    }
+    const error = k => Math.abs(modelEvents[ids[k]].t - d.t);
+    const j = lo === ids.length || (lo > 0 && error(lo-1) <= error(lo)) ? lo-1 : lo;
+    const idx = ids[j], dt = error(j);
+    // A DSP envelope belongs to its nearest model attack, not both repeats.
+    if (dt <= .045 && (!matches.has(idx) || dt < matches.get(idx).dt)) matches.set(idx, {end:d.t+d.d,dt});
   }
-  return modelEvents.map(e => {
-    const ds = byPitch.get(e.p) || [];
-    const matched = ds.filter(d => Math.abs(d.t - e.t) <= 0.045)
-      .sort((a, b) => Math.abs(a.t - e.t) - Math.abs(b.t - e.t))[0];
-    const end = matched ? matched.t + matched.d : 0;
-    return matched && end > e.t + 0.055 && end < e.t + e.d - 0.07 ? { ...e, d: end - e.t } : e;
+  return modelEvents.map((e,i) => {
+    const end = matches.get(i)?.end;
+    return end > e.t+.055 && end < e.t+e.d-.07 ? {...e,d:end-e.t} : e;
   });
 }
