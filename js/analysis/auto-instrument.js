@@ -1,7 +1,7 @@
 // Shared by the instrument panel and the drum workspace. Model selection is
 // based on the declared source and device, not a guess from a filename.
 import { decodeToMono } from '../audio/decode.js';
-import { analyzeLocalDrums, isLocalDrumSite, localDrumStatus } from './local-drums.js';
+import { localStem, analyzeLocalDrums, isLocalDrumSite, localDrumStatus } from './local-drums.js';
 
 const WORKER_URL = new URL('./instrument-worker.js', import.meta.url);
 const ENGINE_NAMES = {
@@ -80,6 +80,28 @@ export async function recognizeInstrument(blob, {
     wasm: typeof WebAssembly !== 'undefined', secure: Boolean(globalThis.crypto?.subtle),
   });
   let local = null, decoded = null, localNotice = '';
+  let separated=false;
+  if(!singleTrack && (mode==='bass'||mode==='guitar') && isLocalDrumSite()){
+    const ping=new AbortController(),timeout=setTimeout(()=>ping.abort(),4000);
+    try{
+      const status=await localDrumStatus({signal:ping.signal});
+      assertActive(signal);
+      if(status?.stems?.includes(mode)){
+        if(Math.min(duration??0,maxSeconds)>480)throw Error('分軌長度限制');
+        const audio=await decodeToMono(blob,{maxSeconds,stereo:true});
+        assertActive(signal);
+        decoded=audio;
+        if(audio.stereo[0].length>44100*480)throw Error('分軌長度限制');
+        progress('正在這台電腦分離'+(mode==='guitar'?'吉他':'貝斯')+'…');
+        decoded=await localStem(audio.stereo,mode,signal);
+        separated=true;
+        singleTrack=true;
+      }
+    }catch{
+      assertActive(signal);
+      localNotice='本機分軌未完成，改用原音估計。';
+    }finally{clearTimeout(timeout)}
+  }
   if (mode === 'drums' && isLocalDrumSite()) {
     const ping = new AbortController();
     const stop = () => ping.abort();
@@ -133,9 +155,10 @@ export async function recognizeInstrument(blob, {
       assertActive(signal);
       const notice = localNotice || (result.method !== initial
         ? `${instrumentEngineName(initial)} 無法使用，已改用 ${instrumentEngineName(result.method)}。` : '');
-      return { ...result, notice };
+      return { ...result, notice: separated ? '已用 HTDemucs 分軌。'+notice : notice, separated };
     } catch (e) {
       assertActive(signal);
+      if (separated) { separated=false; localNotice="分軌辨識未完成，已改用原音。"; }
       decoded = null; // A terminated worker owns the transferred buffer.
       failure = e;
     }

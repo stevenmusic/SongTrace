@@ -1,0 +1,156 @@
+import {tickTime} from './melody.js';
+import {resample} from './resample.js';
+
+// A short period estimate fills in the time between CREPE frames. Match
+// candidate periods on a fixed length window so long lags are not penalized.
+function contour(audio,sr,f0){
+  const x=resample(audio,sr,8000), count=Math.ceil(x.length/80);
+  const pitch=new Float32Array(count),level=new Float32Array(count);
+  const correlation=new Float64Array(104);
+  for(let i=0;i<count;i++){
+    const center=i*80;
+    let rms=0;
+    for(let j=center-60;j<center+60;j++)rms+=(x[j]||0)**2;
+    level[i]=10*Math.log10(rms/120+1e-10);
+    if(level[i]<-54||center<240||center+240>=x.length)continue;
+    const k=Math.round(i*f0.rate/100),neural=f0.confidence[k]>=.55?f0.pitch[k]:0;
+    let highest=0,peak=0;
+    for(let lag=9;lag<=103;lag++){
+      let a=0,b=0,c=0;
+      const start=center-144-(lag>>1);
+      for(let j=start;j<start+288;j+=2){
+        const u=x[j],v=x[j+lag];
+        a+=u*u;b+=v*v;c+=u*v;
+      }
+      correlation[lag]=2*c/(a+b+1e-10);
+    }
+    for(let lag=10;lag<103;lag++){
+      const v=correlation[lag];
+      if(v<.64||v<=correlation[lag-1]||v<correlation[lag+1])continue;
+      const target=neural&&Math.abs(69+12*Math.log2(8000/lag/440)-neural)<1;
+      const score=v-.001*lag+(target ? .09 : 0);
+      if(score>highest){peak=lag;highest=score}
+    }
+    if(peak){
+      const l=correlation[peak-1],r=correlation[peak+1];
+      const lag=peak+.5*(l-r)/(l+r-2*correlation[peak]);
+      const p=69+12*Math.log2(8000/lag/440);
+      if(!neural||Math.abs(neural-p)<1.5)pitch[i]=p;
+      else if(f0.confidence[k]>.75)pitch[i]=neural;
+    }else if(neural&&f0.confidence[k]>.68)pitch[i]=neural;
+  }
+  return {pitch,level};
+}
+
+export function refineBoundaries(doc,f0,audio,sr,preserveRests=true){
+  const {melody,beats}=doc;
+  if(!f0?.pitch?.length||!audio?.length||!melody.length)return melody;
+  const {pitch,level}=contour(audio,sr,f0);
+  const frame=k=>Math.round(tickTime(beats,k)*100);
+  const cells=new Map();
+  function cell(k){
+    if(cells.has(k))return cells.get(k);
+    const a=frame(k),b=frame(k+1),counts=new Map();
+    let voiced=0;
+    for(let j=a;j<b;j++){
+      if(!pitch[j])continue;
+      const p=Math.round(pitch[j]);
+      counts.set(p,(counts.get(p)||0)+1);voiced++;
+    }
+    const [p,hits]=[...counts].sort((x,y)=>y[1]-x[1])[0]||[0,0];
+    const winner=hits>=Math.max(5,.40*(b-a),.58*voiced)?p:0;
+    const result={winner,voiced,hits,score:q=>(counts.get(q)||0)/Math.max(1,b-a)};
+    cells.set(k,result);return result;
+  }
+  // Measure the fall and subsequent recovery relative to both adjacent vowels.
+  function attack(k){
+    const at=frame(k),span=Math.min(7,Math.floor((frame(k+1)-at)*.36));
+    let dip=0;
+    for(let i=at-span;i<=at+span;i++){
+      if(i<10||i+10>=level.length)continue;
+      const mean=j=>(level[j-1]+level[j]+level[j+1])/3;
+      const floor=mean(i);
+      const depth=Math.min(mean(i-6),mean(i+6))-floor;
+      dip=Math.max(dip,depth-.5*Math.abs(i-at));
+    }
+    return dip;
+  }
+  const protectedNote=n=>!n||n.i||n.review||n.l;
+  const out=[];
+  function append(n,moved){
+    const last=out.at(-1);
+    if(!protectedNote(last)&&!protectedNote(n)&&last.p===n.p&&last.s+last.d===n.s&&
+        ((moved&&attack(n.s)<6)||(attack(n.s)<1.5&&cell(n.s-1).score(n.p)>.8&&cell(n.s).score(n.p)>.8&&(!n.y||!last.y)))){
+      last.d+=n.d;
+      last.cuts=[...(last.cuts||[]),n.s-last.s,...(n.cuts||[]).map(x=>n.s-last.s+x)];
+    }else out.push(n);
+  }
+  for(let i=0;i<melody.length;i++){
+    const n=melody[i],prev=melody[i-1],next=melody[i+1];
+    if(protectedNote(n)){out.push({...n});continue}
+    const end=n.s+n.d;
+    const labels=Array(n.d).fill(n.p);
+    for(let k=n.s;k<end;){
+      const c=cell(k),p=c.winner;
+      if(!p||p===n.p||Math.abs(p-n.p)>5){k++;continue}
+      let stop=k+1;
+      while(stop<end&&cell(stop).winner===p)stop++;
+      const nearLeft=k===n.s&&!protectedNote(prev)&&prev.s+prev.d===k&&prev.p===p;
+      const nearRight=stop===end&&!protectedNote(next)&&next.s===end&&next.p===p;
+      const whole=k===n.s&&stop===end;
+      const distinct=Math.abs(p-n.p)>=2;
+      const strong=c.score(p)-c.score(n.p)>.42;
+      if(whole?strong&&(distinct||c.score(p)>.72):
+          n.d>=3&&((nearLeft||nearRight)&&strong&&attack(k)<5||(strong&&distinct&&stop-k>=2&&attack(k)>5&&attack(stop)>5)))
+        labels.fill(p,k-n.s,stop-n.s);
+      k=stop;
+    }
+    let start=n.s;
+    for(let k=start+1;k<=end;k++){
+      const p=labels[k-1-n.s];
+      if(k<end&&labels[k-n.s]===p&&!(attack(k)>=16&&cell(k).voiced>=6&&cell(k-1).score(p)>=.35&&cell(k).score(p)>=.35))continue;
+      const part={...n,p,s:start,d:k-start};
+      delete part.cuts;
+      const hints=n.cuts?.map(x=>x+n.s).filter(x=>x>start&&x<k).map(x=>x-start);
+      if(hints?.length)part.cuts=hints;
+      append(part,start===n.s&&(p!==n.p||out.at(-1)?.p!==prev?.p));
+      start=k;
+    }
+  }
+  // Extend only through a voiced cell continuous with the vowel. A silent
+  // consonant or a breath at either edge keeps its rest.
+  for(let i=0;i<out.length;i++){
+    if(preserveRests)break;
+    const n=out[i],right=out[i+1];
+    if(protectedNote(n)||protectedNote(right))continue;
+    const s=n.s+n.d,gap=right.s-s;
+    if(gap<1||gap>4)continue;
+    const c=cell(s);
+    if(c.winner===n.p&&c.score(n.p)>.65&&attack(s)<5&&cell(s-1).score(n.p)>.5){
+      n.d++;
+    }
+  }
+  // Keep measured onsets for performance MIDI; the notation stays on the beat grid.
+  for(let i=0;i<out.length;i++){
+    const n=out[i],prev=out[i-1];
+    if(protectedNote(n))continue;
+    const at=frame(n.s),end=frame(n.s+n.d);
+    const reach=Math.min(13,Math.floor((frame(n.s+1)-at)*.74));
+    let best=2.1,start=at;
+    for(let j=at-reach;j<=at+reach;j++){
+      if(j<6||j+6>=pitch.length||j+4>end)continue;
+      let before=0,after=0;
+      for(let f=0;f<5;f++){
+        if(Math.abs(pitch[j-1-f]-n.p)<.75)before++;
+        if(Math.abs(pitch[j+f]-n.p)<.75)after++;
+      }
+      const rise=Math.min(14,level[j+3]-Math.min(level[j-1],level[j-2],level[j-3]));
+      const score=(after-before)*.75+Math.max(0,rise)*.28-.13*Math.abs(j-at);
+      if(after>=3&&score>best){best=score;start=j}
+    }
+    n.onset=Math.max(0,start===at?tickTime(beats,n.s):start/100);
+    if(prev&&prev.s+prev.d===n.s&&prev.onset!=null)n.onset=Math.max(n.onset,prev.onset+.045);
+  }
+  return out;
+}
+

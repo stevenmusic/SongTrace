@@ -38,8 +38,15 @@ def main():
     parser.add_argument("--assets", type=Path, required=True)
     parser.add_argument("--research-drums", action="store_true",
                         help="Download the research-only HTDemucs checkpoint")
+    parser.add_argument("--research-stems", action="store_true", help="Download research-only guitar and bass models")
     args = parser.parse_args()
     assets = args.assets.resolve()
+    if args.research_stems:
+        from stem_engine import MODELS
+        for filename, digest in MODELS.values():
+            obtain(DEM_URL + filename, assets / "torch" / "hub" / "checkpoints" / filename, digest, 100 * 1024**2)
+        if not args.research_drums:
+            return
     if shutil.which("git") is None:
         parser.error("需要 Git 下載固定版本的 ADT_STR")
 

@@ -738,7 +738,7 @@ function mergeRestMeasures(xmlText){
 /* OSMD(實際上是底層的VexFlow)畫符桿時用固定長度,不會因為音符離譜表越遠(加線越多)
    就自動加長——這是VexFlow已知、目前這個版本還沒修的限制(官方倉庫issue #1679仍開著)。
    標準記譜慣例是加線音符的符桿要延伸到接近譜表中線,不然看起來會斷開、很不自然。
-   這裡在OSMD渲染完之後,直接修改輸出的SVG:只處理「單音、沒有被歸在同一組符尾(beam)裡」
+   這裡在OSMD繪製完成後,直接修改輸出的SVG:只處理「單音、沒有被歸在同一組符尾(beam)裡」
    的音符(和弦、符尾group的符桿邏輯更複雜,故意跳過避免弄亂原本的排版),
    逐一算出每個音符所在譜表的中線位置,加線音符就把符桿的自由端接到中線上。 */
 /* Guitar Pro 匯入的吉他:為了播放音高正確,譜號寫成「低八度的高音譜號」(clef-octave-change −1),但 Guitar Pro 原本的
@@ -2259,6 +2259,10 @@ function installChordAddNames(){
       const at = s.indexOf(paren);
       if (at < 0) return s;   // 被 OSMD 的自訂和弦名稱吃掉了,照原本
       const plain = adds.filter(d => d.alteration === accNone);
+      // MusicXML represents a dominant suspended seventh as sus4 with an added flat seventh.
+      if (sus.has(t.ChordKind) && adds.length===1 && /^[♭b]7$/.test(str(adds[0]))) {
+        return s.slice(0,at).replace(/sus([24])$/, "7sus$1")+s.slice(at+paren.length);
+      }
       if (plain.length !== adds.length) return s;   // 有升降的加音照括號
       let head = s.slice(0, at), rest = s.slice(at + paren.length), vals = plain.map(d => String(d.value));
       if (sus.has(t.ChordKind) && vals.includes("7")) {

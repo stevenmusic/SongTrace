@@ -1,8 +1,8 @@
 {
   "name": "SongTrace｜聽歌記譜",
   "short_name": "SongTrace",
-  "description": "上傳音檔，自動轉出和弦譜，轉錯可以直接改。",
-  "lang": "zh-Hant",
+  "description": "匯入音檔，自動辨識和弦並製作樂譜，還能直接修改。",
+  "lang": "zh-Hant-TW",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

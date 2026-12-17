@@ -99,7 +99,7 @@ export function refineVocals(feat, beats, bars, notes, scaleAt) {
   if (feat.mixSalience) supportQuietNotes(feat, beats, bars, result);
   const filled = recoverEdges(feat, beats, result, onsets);
   reviewPulses(feat, beats, bars, filled, onsets);
-  return restoreSyllables(feat, beats, filled, onsets);
+  return reviewArticulation(feat, beats, restoreSyllables(feat, beats, filled, onsets), onsets);
 }
 function alignPulses(feat, beats, start, end, line, onsets, center, scale) {
   const built = [];
@@ -439,3 +439,107 @@ function restoreSyllables(feat, beats, notes, onsets) {
   }
   return out;
 }
+// Check the lower octave using the fundamental AND the odd third harmonic.
+// Both must be local peaks in the same frames; an octave-equivalent chroma alone is insufficient.
+function lowerOctave(feat, frames, p) {
+  const band=feat.vocalBand;
+  if(!band || p-12<LOW) return false;
+  const k=440*2**((p-81)/12)*band.binScale;
+  if(k<12 || 3*k+6>=band.stride)return false;
+  let votes=0;
+  for(let i=frames[0];i<frames[1];i++){
+    const at=i*band.stride, sample=j=>band.values[at+j]||0;
+    const peak=h=>{
+      const b=Math.round(h*k),r=Math.max(1,Math.round(.027*h*k));
+      let value=0;
+      for(let j=b-r;j<=b+r;j++)value=Math.max(value,sample(j));
+      return value>2*Math.max(sample(b-r-2),sample(b+r+2))?value:0;
+    };
+    const fund=peak(1),third=peak(3),upper=peak(2);
+    if(fund>.12 && third>.15 && Math.min(fund,third)>.25*upper && third>upper) votes++;
+  }
+  return votes>=Math.max(3,(frames[1]-frames[0])*.22);
+}
+
+export function reviewArticulation(feat,beats,notes,onsets){
+  const frame=k=>Math.max(0,Math.round(tickTime(beats,k)*feat.onsetRate));
+  const pitches=(k,end)=>Array.from(feat.pitchTrack.pitch.subarray(frame(k),frame(end))).filter(Boolean);
+  const out=[];
+  for(let i=0;i<notes.length;i++){
+    const n={...notes[i]},l=out.at(-1),r=notes[i+1];
+    const k=n.s;
+    if(!n.i && n.d===2 && tickTime(beats,k+2)-tickTime(beats,k)>=.32){
+      if(l && r && !l.i && !r.i && l.s+l.d===k && r.s===k+2 &&
+          n.p>l.p && n.p>r.p && onsets.get(k)>=8 &&
+          lowerOctave(feat,[frame(k),frame(k+1)],n.p))n.p-=12;
+      // Undo an eighth-note snap if the voice only reaches the new pitch on the last sixteenth.
+      if(l && r && !l.i && !r.i && l.s+l.d===k && l.d===2 && r.s===k+2 && r.p===n.p &&
+          k%4===2 && Math.abs(l.p-n.p)>=1 && Math.abs(l.p-n.p)<=4 &&
+          !(onsets.get(k)>=4) && onsets.get(k+1)>=5 && onsets.get(k+2)>=5){
+        const before=pitches(k,k+1),after=pitches(k+1,k+2);
+        const matches=(ps,p)=>ps.filter(x=>Math.abs(x-p-12*Math.round((x-p)/12))<.7).length;
+        if(before.length>=3&&after.length>=3&&matches(before,l.p)>before.length/2&&matches(after,n.p)>after.length/2){
+          l.d++;n.s++;n.d--;n.y=1;
+        }
+      }
+    }
+    out.push(n);
+  }
+  return reviewReleases(feat,beats,out);
+}
+// Evaluate vocal energy relative to both sides of a possible boundary.
+// Weak consonants alone must not trigger a repeated note or erase a quiet voiced note.
+function reviewReleases(feat,beats,notes){
+  const band=feat.vocalBand;
+  if(!band)return notes;
+  const frame=k=>Math.round(tickTime(beats,k)*feat.onsetRate);
+  const levels=new Map();
+  function energy(k){
+    if(levels.has(k))return levels.get(k);
+    const values=[];
+    for(let i=frame(k);i<frame(k+1);i++){
+      let power=0;
+      for(let j=10;j<band.stride;j++)power+=band.values[i*band.stride+j]**2;
+      values.push(10*Math.log10(power+1e-10));
+    }
+    values.sort((a,b)=>a-b);
+    const mid=values[Math.floor(values.length/2)]??-100;
+    levels.set(k,mid);return mid;
+  }
+  function voiced(k){
+    return feat.pitchTrack.pitch.subarray(frame(k),frame(k+1)).filter(Boolean).length>=3;
+  }
+  const out=[];
+  for(let i=0;i<notes.length;i++){
+    const n={...notes[i]},prev=out.at(-1),next=notes[i+1];
+    const s=n.s, end=s+n.d;
+    if(n.i||frame(s+1)-frame(s)<6){out.push(n);continue}
+    if(prev&&!prev.i&&prev.s+prev.d===s&&prev.p===n.p&&n.d>=2&&!voiced(s)){
+      // A breath between two equal pitches may be quantized as a regular attack.
+      if(voiced(s+1)&&Math.min(energy(s-1),energy(s+1))-energy(s)>=10){
+        n.s++;n.d--;n.y=1;
+        if(next&&!next.i&&next.s===end&&next.p===n.p&&n.d===1){
+          // Keep a real second articulation if its energy has a second valley.
+          let floor=Infinity;
+          for(let f=frame(end)-2;f<=frame(end)+2;f++){
+            let sum=0;
+            for(let j=10;j<band.stride;j++)sum+=band.values[f*band.stride+j]**2;
+            floor=Math.min(floor,10*Math.log10(sum+1e-10));
+          }
+          if(Math.min(energy(end-1),energy(end))-floor<5){
+            n.d+=next.d;i++;
+          }
+        }
+      }else if(n.d===2&&!voiced(s+1)&&energy(s-1)-energy(s)>12&&energy(s-1)-energy(s+1)>17){
+        // The tail has no tracked fundamental. Keep the event for review, not a fabricated pitch correction.
+        n.review='weak-tail';
+      }
+    }
+    if(n.d>=4&&next&&!next.i&&next.s===end&&
+        Math.min(energy(end-3),energy(end))-Math.max(energy(end-2),energy(end-1))>14&&
+        !voiced(end-2)&&!voiced(end-1)) n.d-=2;
+    out.push(n);
+  }
+  return out;
+}
+

@@ -6,10 +6,18 @@ import { keyFifths } from '../theory/notes.js';
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /** arr：arrangePiano 的結果；levelName：顯示在標題下 */
-export function toPianoXML(ed, title, arr, levelName = '') {
+export function toPianoXML(ed, title, arr, levelName = '', {from,to} = {}) {
   const doc = ed.doc;
   const bpb = doc.beatsPerBar;
-  const bars = exportBars(ed);
+  const bars = exportBars(ed).filter(b=>(from==null||b.num>=from)&&(to==null||b.num<=to));
+  if(!bars.length)throw Error('所選範圍沒有可匯出的小節');
+  const start=bars[0].start*4, end=bars.at(-1).end*4;
+  // Cut notes crossing the excerpt edges, so no ties point outside the score.
+  const clip=list=>list.filter(n=>n.s<end&&n.s+n.d>start).map(n=>{
+    const s=Math.max(n.s,start);
+    return {...n,s,d:Math.min(n.s+n.d,end)-s};
+  });
+  arr={rh:clip(arr.rh),lh:clip(arr.lh)};
   const out = [];
   out.push('<?xml version="1.0" encoding="UTF-8" standalone="no"?>');
   out.push('<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">');
@@ -23,7 +31,7 @@ export function toPianoXML(ed, title, arr, levelName = '') {
     + '<midi-instrument id="P1-I1"><midi-channel>1</midi-channel><midi-program>1</midi-program></midi-instrument>'
     + '</score-part></part-list>');
   out.push('  <part id="P1">');
-  let curKey = null, curTime = bpb, num = 1;
+  let curKey = null, curTime = bpb;
   bars.forEach((bar, idx) => {
     const sec = ed.sectionOfBar(bar.index);
     const key = ed.keyOfSection(sec);
@@ -38,8 +46,8 @@ export function toPianoXML(ed, title, arr, levelName = '') {
     const wantTime = bar.pickup ? bpb : len;
     if (idx === 0 || wantTime !== curTime) { attrs.push(`<time><beats>${wantTime}</beats><beat-type>4</beat-type></time>`); curTime = wantTime; }
     if (idx === 0) attrs.push('<staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef>');
-    out.push(`    <measure number="${bar.pickup ? 0 : num}"${bar.pickup ? ' implicit="yes"' : ''}>`);
-    if (!bar.pickup) num++;
+    out.push(`    <measure number="${bar.num}"${bar.pickup ? ' implicit="yes"' : ''}>`);
+
     if (attrs.length) out.push(`      <attributes>${attrs.join('')}</attributes>`);
     if (idx === 0) out.push(tempoDirection(doc));
     // 換和弦的位置

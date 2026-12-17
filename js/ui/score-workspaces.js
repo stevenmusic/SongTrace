@@ -29,7 +29,7 @@ sheetHooks.renderGuitarWorkspace = (ctx,{width}) => {
   const controls=h('div',{class:'score-workspace-controls no-print'},
     h('label',null,'音高 ',select(g.octave,[[0,'原音高'],[12,'高八度'],[-12,'低八度']],v=>change('octave',v))),
     h('label',null,'最高品 ',select(g.frets,[19,20,22,24].map(n=>[n,String(n)]),v=>change('frets',v))),
-    h('label',{class:'check'},h('input',{type:'checkbox',checked:g.techniques,onchange:e=>change('techniques',e.target.checked)}),'槌音／勾音／滑音'),
+    h('label',{class:'check'},h('input',{type:'checkbox',checked:g.techniques,onchange:e=>change('techniques',e.target.checked)}),'搥弦／勾弦／滑音'),
     h('button',{class:'btn',onclick:()=>sheetHooks.openGuitarTab?.(ctx,g)},'查看逐音指法'));
   const box=h('section',{class:'score-workspace'},h('h2',null,'吉他 · 單音旋律'),
     h('p',{class:'muted score-workspace-help'},'五線譜與六線譜對齊。技巧是編排建議，原譜不會改動。多聲部完整獨奏尚未開放。'),
@@ -79,7 +79,7 @@ sheetHooks.renderDrumWorkspace = (ctx,{width}) => {
   ctx.disposeDrums=()=>{cancel();ctx.closeDrumPreview?.();};
   const status=d.statusEl=h('p',{class:'muted',role:'status'},d.status);
   const box=h('section',{class:'score-workspace'},h('h2',null,'鼓譜'),
-    h('p',{class:'muted score-workspace-help'},'使用作品原音與拍格，轉譜前請核對拍號和第一拍。鼓件分為大鼓、小鼓、通鼓與鈸／踩鈸；實際鼓件可能不同。'),
+    h('p',{class:'muted score-workspace-help'},'使用作品原音與拍格，轉譜前請核對拍號和第一拍。鼓件分為大鼓、小鼓、中鼓與鈸／踩鈸；實際鼓件可能不同。'),
     h('div',{class:'score-workspace-controls no-print'},
       h('button',{class:'btn primary',disabled:!!d.job,onclick:()=>runDrums(ctx,d)},d.events?'重新辨識鼓組':'辨識鼓組'),
       !isLocalDrumSite() ? h('a',{href:LOCAL_DRUMS_DOC,target:'_blank',rel:'noopener'},'本機高精度說明') : null,

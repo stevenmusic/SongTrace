@@ -49,3 +49,20 @@ export async function analyzeLocalDrums(blob, { split, maxSeconds = 180, signal 
     signal?.removeEventListener('abort', stop);
   }
 }
+
+export async function localStem(stereo, mode, signal) {
+  if (!isLocalDrumSite() || !['guitar','bass'].includes(mode)) throw Error('未啟用本機分軌');
+  const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+  const stop=()=>fetch(ROOT+'jobs/'+id,{method:'DELETE',headers:HEADER,redirect:'error'}).catch(()=>{});
+  signal?.addEventListener('abort',stop,{once:true});
+  try {
+    const res=await fetch(ROOT+'stem/'+mode,{
+      signal,method:'POST',body:new Blob(stereo,{type:'application/octet-stream'}),
+      headers:{...HEADER,'X-SongTrace-Job':id},cache:'no-store',redirect:'error'
+    });
+    if(!res.ok)throw Error('本機分軌未完成');
+    const samples=new Float32Array(await res.arrayBuffer());
+    if(samples.length!==Math.ceil(stereo[0].length/2)||!samples.every(Number.isFinite))throw Error('分軌長度錯誤');
+    return {signal:samples,sampleRate:22050};
+  }finally{signal?.removeEventListener('abort',stop)}
+}

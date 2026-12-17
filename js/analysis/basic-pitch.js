@@ -46,6 +46,7 @@ export async function basicPitch(signal, sr, model, progress = () => {}, options
     }
     progress((w + 1) / windows * 0.97);
   }
+  if (options.curves) return { frame, onset, times: times.subarray(0, frames) };
   const out = decodeBasicPitch(frame, onset, times.subarray(0, frames), duration, options);
   progress(1);
   return out;
@@ -120,3 +121,4 @@ export function shortenMatchedPianoTails(modelEvents, dspEvents) {
     return end > e.t+.055 && end < e.t+e.d-.07 ? {...e,d:end-e.t} : e;
   });
 }
+

@@ -48,7 +48,7 @@ export function arrangeLeftHand(segments,rh,melody,{level='mid',bpm=100,beatsPer
     let basses=pitches([bassPc],32,Math.min(52,cap));
     if(!basses.length)basses=pitches([bassPc],21,Math.min(52,cap));
     const choices=basses.map(bass=>{
-      const events=[{s:g.s,d:ends[0]-g.s,ps:[bass]}];
+      const events=[{s:g.s,d:ends[0]-g.s,ps:[bass],v:60}];
       let prior=bass,cost=.25*Math.abs(bass-41)+Math.max(0,33-bass)*.8;
       const fifth=pc(c.root+7);
       for(let i=1;i<slots.length;i++){
@@ -66,7 +66,7 @@ export function arrangeLeftHand(segments,rh,melody,{level='mid',bpm=100,beatsPer
           if(dyad.length)ps.push(dyad[0]);
         }
         cost+=.20*motion(prior,pitch,kind==='flow');prior=pitch;
-        events.push({s,d:e-s,ps});
+        events.push({s,d:e-s,ps,v:s===g.s?60:(s%4===0?55:50)});
       }
       return {bass,last:prior,events,cost};
     });

@@ -1,13 +1,14 @@
 // 鋼琴伴奏編曲（純運算，可在 Node 測試）：依和弦與旋律產生左右手。
 // 時間單位：格（十六分音符，一拍 = 4 格）。音高：MIDI。
 // 回傳 { rh: [{ s, d, ps:[…] }], lh: [...] }：每隻手各是一串不重疊的音（ps 為同時按下的音）。
+import { arrangeLeft } from './left-hand.js';
 import { chordTones, isNC } from './chord.js';
 import { arrangeLeftHand } from '../arrange/piano-left.js';
 
 export const LEVELS = [
   { id: 'easy', name: '初級', desc: '保留旋律節奏，左手以平順單音低音支撐' },
   { id: 'mid', name: '中級', desc: '右手適量和聲，左手依拍號與旋律密度安排' },
-  { id: 'hard', name: '高級', desc: '右手和聲與左手分解；快換和弦與密集旋律處收疏' },
+  { id: 'hard', name: '進階', desc: '右手加入和聲，左手彈分解和弦。換和弦較快或旋律較密集時，減少伴奏音符' },
 ];
 
 const mod = (n, m) => ((n % m) + m) % m;
@@ -97,7 +98,7 @@ function placeMelody(melody) {
 /**
  * 主程式。src：{ bars, changes, chordAt, melody, beatsPerBar }
  */
-export function arrangePiano(src, level = 'mid') {
+export function arrangePiano(src, level = 'mid', feel = 'auto') {
   const bpb = src.beatsPerBar || 4;
   const segs = chordSegments(src).filter(x => x.c && !isNC(x.c));
   let melody = (src.melody || []).slice().sort((a, b) => a.s - b.s);
@@ -109,7 +110,7 @@ export function arrangePiano(src, level = 'mid') {
   const segAt = k => { for (const g of segs) if (k >= g.s && k < g.e) return g; return null; };
   let prevChord = null;
   const fillChords = (s, e) => {
-    // 沒有旋律的地方用和弦填（初級：一個長和弦；中級：每兩拍；高級：每拍）
+    // 沒有旋律的地方用和弦填（初級：一個長和弦；中級：每兩拍；進階：每拍）
     for (const g of segs) {
       const a = Math.max(s, g.s), b = Math.min(e, g.e);
       if (b - a < (level === 'easy' ? 8 : 4)) continue;
@@ -140,7 +141,7 @@ export function arrangePiano(src, level = 'mid') {
   if (end > t) fillChords(t, end);
 
   const right = noOverlap(rh.sort((a,b)=>a.s-b.s));
-  const lh = arrangeLeftHand(segs,right,melody,{level,bpm:src.bpm,beatsPerBar:bpb});
+  const lh = feel!=='auto' ? arrangeLeft(src,segs,right,level,feel) : arrangeLeftHand(segs,right,melody,{level,bpm:src.bpm,beatsPerBar:bpb});
   return {rh:right,lh};
 }
 
@@ -160,8 +161,19 @@ function noOverlap(list) {
 /** 從 Editor 取出編曲需要的資料 */
 export function pianoSource(ed) {
   const doc = ed.doc;
+  const visits=new Map(),seen=new Map();
+  for(const sec of doc.sections||[]){
+    const name=sec.label||'';
+    visits.set(sec,seen.get(name)||0);
+    seen.set(name,visits.get(sec)+1);
+  }
   return {
-    bars: ed.displayBars().map(b => ({ start: b.start, end: b.end })),
+    bpm:doc.bpm,
+    bars: ed.displayBars().map(b => {
+      const section=ed.sectionOfBar(b.index);
+      return {start:b.start,end:b.end,section,visit:visits.get(section)||0,
+        progress:section?(b.index-section.startBar+1)/Math.max(1,section.endBar-section.startBar):0};
+    }),
     changes: doc.chords.map(e => e.b),
     chordAt: b => ed.chordAt(b),
     melody: doc.melody || [],

@@ -15,7 +15,7 @@ export function openKeyPicker({ title, current, inheritLabel, onPick }) {
     for (let pc = 0; pc < 12; pc++) for (const k of keyChoices(pc, mode)) keys.push(k);
     body.replaceChildren(
       h('h3', null, title),
-      h('p', { class: 'sub' }, '只改變記譜的拼寫與級數，不會移調。要移調請用上方的 ♭ − / ♯ + 按鈕。'),
+      h('p', { class: 'sub' }, '只改變音名的寫法與級數，不會移調。要移調請用上方的 ♭ − / ♯ + 按鈕。'),
       h('div', { class: 'seg' },
         h('button', { class: mode === 'major' ? 'on' : '', onclick: () => { mode = 'major'; render(); } }, '大調'),
         h('button', { class: mode === 'minor' ? 'on' : '', onclick: () => { mode = 'minor'; render(); } }, '小調')),

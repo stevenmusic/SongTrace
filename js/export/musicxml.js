@@ -7,10 +7,11 @@ const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(
 const STEPS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
 
 /** ed：Editor（需要 doc、displayBars、chordAt、keyOfSection…） */
-export function toMusicXML(ed, title) {
+export function toMusicXML(ed, title, {from, to, lyrics=true} = {}) {
   const doc = ed.doc;
   const bpb = doc.beatsPerBar;
-  const bars = exportBars(ed);
+  const bars = exportBars(ed).filter(b => (from == null || b.num >= from) && (to == null || b.num <= to));
+  if (!bars.length) throw Error('所選範圍沒有可匯出的小節');
   const out = [];
   out.push('<?xml version="1.0" encoding="UTF-8" standalone="no"?>');
   out.push('<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">');
@@ -21,7 +22,7 @@ export function toMusicXML(ed, title) {
   out.push('  <part-list><score-part id="P1"><part-name>Lead Sheet</part-name></score-part></part-list>');
   out.push('  <part id="P1">');
 
-  let curKey = null, curTime = bpb, num = 1;
+  let curKey = null, curTime = bpb;
   // 男聲（旋律整體低於中央 C）用「下方標 8 的高音譜號」：記譜高一個八度、實際唱低八度（歌本的慣例），音符不會掛一堆加線
   const ps = (doc.melody || []).map(n => n.p).sort((a, b) => a - b);
   const lowVoice = ps.length >= 8 && ps[ps.length >> 1] < 60;
@@ -50,8 +51,8 @@ export function toMusicXML(ed, title) {
     }
     if (idx === 0) attrs.push(lowVoice ? '<clef><sign>G</sign><line>2</line><clef-octave-change>-1</clef-octave-change></clef>' : '<clef><sign>G</sign><line>2</line></clef>');
 
-    out.push(`    <measure number="${isPickup ? 0 : num}"${isPickup ? ' implicit="yes"' : ''}>`);
-    if (!isPickup) num++;
+    out.push(`    <measure number="${bar.num}"${isPickup ? ' implicit="yes"' : ''}>`);
+
     if (idx > 0 && firstOfSection) out.push('      <print new-system="yes"/>');
     if (attrs.length) out.push(`      <attributes>${attrs.join('')}</attributes>`);
     if (idx === 0) {
@@ -61,7 +62,7 @@ export function toMusicXML(ed, title) {
       out.push(`      <direction placement="above"><direction-type><rehearsal>${esc(sec.label)}</rehearsal></direction-type></direction>`);
     }
     // 小節內的和弦、旋律（沒有旋律的地方放休止符）。divisions = 4：一格 = 十六分音符
-    for (const line of measureBody(ed, bar, key)) out.push('      ' + line);
+    for (const line of measureBody(ed, bar, key, idx === 0, idx === bars.length - 1, lyrics)) out.push('      ' + line);
     if (idx === bars.length - 1) out.push('      <barline location="right"><bar-style>light-heavy</bar-style></barline>');
     out.push('    </measure>');
   });
@@ -175,7 +176,7 @@ function noteXML(p, d, key, { tieStart, tieStop, lyric, chord }) {
 }
 
 /** 一個小節的內容：和弦記號 + 音符／休止符 */
-function measureBody(ed, bar, key) {
+function measureBody(ed, bar, key, first, last, lyrics) {
   const doc = ed.doc;
   const a = bar.start * 4, b = bar.end * 4;
   // 換和弦的位置（格）
@@ -195,7 +196,7 @@ function measureBody(ed, bar, key) {
     const s = Math.max(a, n.s), e = Math.min(b, n.s + n.d);
     if (s < t) continue; // 重疊的音（不應該發生）略過
     if (s > t) pushRest(t, s);
-    segs.push({ s, e, p: n.p, beat: Math.floor(n.s / 4), tieIn: n.s < a, tieOut: n.s + n.d > b, lyric: n.s >= a ? n.l : null });
+    segs.push({ s, e, p: n.p, beat: Math.floor(n.s / 4), tieIn: !first && n.s < a, tieOut: !last && n.s + n.d > b, lyric: lyrics && n.s >= a ? n.l : null });
     t = e;
   }
   if (t < b) pushRest(t, b);

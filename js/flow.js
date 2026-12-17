@@ -12,6 +12,7 @@ import { bestSong, searchSongs, songInfo, canLookup } from './import/lyrics.js';
 import { assignLyrics, matchLyrics } from './model/timed-lyrics.js';
 import { applyLyrics } from './model/lyrics.js';
 
+let recentVideo=null;
 export const flow = {
   settingsExtra: null,
   licenseBanner: null,
@@ -36,9 +37,9 @@ export const flow = {
           h('div', { class: 'topbar' }, h('h1', null, name)),
           h('div', { class: 'content' }, h('div', { class: 'center-col progress-wrap' },
             h('h2', null, '讀取影片的聲音…'),
-            h('p', { class: 'muted' }, '影片只在這台裝置處理，處理完只保留聲音。'),
+            h('p', { class: 'muted' }, '影片只在本機處理。這次可同步跟奏，資料庫只會儲存音訊。'),
             h('div', { class: 'bar' }, h('div', { class: 'indeterminate' }))))) }));
-        audioBlob = await videoToAudio(file);
+        audioBlob = await videoToAudio(file,offset=>{recentVideo={id,file,offset}});
       }
       await store.putAudio(id, audioBlob);
       const now = Date.now();
@@ -76,6 +77,9 @@ export const flow = {
       p.history = { undo: undo.slice(-30), redo: [] };
       p.doc.melody = remapMelody(result.melody || [], result.beats, p.doc.beats);
       p.doc.melodySource = result.melodySource;
+      p.doc.vocalAssist = result.vocalAssist;
+      p.doc.crepe = result.crepe;
+      p.doc.vocalContour = result.vocalContour;
       if (p.doc.lyrics) {
         try {
           const match = matchLyrics(p.doc, p.doc.lyricLrc || p.doc.lyrics);
@@ -94,7 +98,7 @@ export const flow = {
   async openProject(id) {
     const [p, feat] = await Promise.all([store.getProject(id), store.getFeatures(id)]);
     if (!p || !p.doc) return toast('找不到這個作品');
-    go(renderSheet, p, feat);
+    go(renderSheet,p,feat,recentVideo?.id===id?recentVideo:null);
   },
 };
 
@@ -162,10 +166,12 @@ async function analyzeProject(project, blob, { melodyOnly = false } = {}) {
                 toast('LRCLIB 已配詞 ' + match.placed + ' / ' + match.total + ' 字，請在簡譜或五線譜核對', 6500);
               } else toast('沒有確定的版本，可從「⋯ → 自動配詞」選歌', 6000);
             } catch {
-              if (!cancelled) toast('未能自動配詞，樂譜照常儲存。可從「⋯ → 自動配詞」重試', 6000);
+              if (!cancelled) toast('未能自動配詞，樂譜照常儲存。請從「⋯ → 自動配詞」再試一次', 6000);
             } finally { clearTimeout(timeout); }
           }
           if (cancelled) return;
+          const failed = [doc.vocalAssist === 'fallback' && 'Basic Pitch',doc.crepe === 'fallback' && 'CREPE'].filter(Boolean);
+            if(failed.length)toast(failed.join('、')+' 複查未完成，已保留其他辨識結果。',7000);
           if (melodyOnly) { done(doc); return; }
           if (project.doc?.lyrics && melody) {
             try { assignLyrics(doc, matchLyrics(doc, project.doc.lyricLrc || project.doc.lyrics), project.doc.lyricSource); }
@@ -194,7 +200,7 @@ async function analyzeProject(project, blob, { melodyOnly = false } = {}) {
       };
       worker.onerror = e => { e?.preventDefault?.(); toast('分析失敗：' + errMsg(e), 5000); done(false); };
       // 傳遞所有權，不複製記憶體
-      worker.postMessage({ signal, sampleRate, stereo, options: { melody } }, [signal.buffer, ...(stereo || []).map(c => c.buffer)]);
+      worker.postMessage({ signal, sampleRate, stereo, options: { melody, crepe: getSettings().crepe } }, [signal.buffer, ...(stereo || []).map(c => c.buffer)]);
     } catch (e) {
       toast(errMsg(e, '分析失敗'), 5000);
       done(false);

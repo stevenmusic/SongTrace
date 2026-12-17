@@ -1,3 +1,6 @@
+import { rehearsal } from './rehearsal.js';
+import { openScoreExport } from './score-export.js';
+import { createStudio } from './studio.js';
 // 譜面畫面：顯示和弦譜、修改、播放
 import { h, toast, openPanel, confirmDialog } from './dom.js';
 import { nav } from '../app.js';
@@ -18,10 +21,10 @@ const wideMQ = window.matchMedia('(min-width: 1100px) and (orientation: landscap
 
 const fmtSec = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
-export async function renderSheet(project, packedFeatures) {
+export async function renderSheet(project, packedFeatures,pair=null) {
   const ed = new Editor(project, packedFeatures);
   const state = { mode: 'edit', playingBar: null, loop: null, abStep: 0 };
-  const ctx = { ed, state, rerender: () => render(), project };
+  const ctx = { sourceVideo:pair?.file,videoOffset:pair?.offset||0,ed, state, rerender: () => render(), project };
 
   // ---------- 自動存檔 ----------
   let saveTimer = null;
@@ -30,7 +33,7 @@ export async function renderSheet(project, packedFeatures) {
 
   // ---------- 上方列 ----------
   const undoBtn = h('button', { class: 'icon-btn', 'aria-label': '復原', onclick: () => ed.undo() }, '↶', h('span', { class: 'lbl' }, '復原'));
-  const redoBtn = h('button', { class: 'icon-btn', 'aria-label': '重做', onclick: () => ed.redo() }, '↷');
+  const redoBtn = h('button', { class: 'icon-btn', 'aria-label': '取消復原', onclick: () => ed.redo() }, '↷');
   const xmlBtn = h('button', { class: 'btn export-action', type: 'button', title: '匯出目前譜面 MusicXML', onclick: () => sheetHooks.exportMusicXML?.(ctx) }, 'MusicXML');
   const pdfBtn = h('button', { class: 'btn export-action primary', type: 'button', title: '匯出目前譜面 PDF', onclick: () => sheetHooks.exportPDF?.(ctx) }, 'PDF');
   const topbar = h('div', { class: 'topbar' },
@@ -73,6 +76,43 @@ export async function renderSheet(project, packedFeatures) {
   const toolbarRO = typeof ResizeObserver === 'function' ? new ResizeObserver(edgeCheck) : null;
   toolbarRO?.observe(toolbar);
 
+  let studio;
+  ctx.studioRange=()=>studio && !studio.el.hidden && studio.el.offsetWidth ? studio.range() : null;
+  function showExport(initial) {
+    if(!entitlement.canExport){sheetHooks.openPaywall?.();return}
+    ctx.player?.pause();
+    openScoreExport(ed,project.name,studio&&!studio.el.hidden?studio.range():null,initial,currentView()==='piano'&&(!studio||studio.el.hidden)?(getSettings().pianoLevel||'mid'):'',getSettings().leftFeel||'auto');
+  }
+  const exportBtn=h('button',{class:'btn primary st-export',onclick:()=>showExport('')},'匯出樂譜 ↓');
+  topbar.append(exportBtn);
+  exportBtn.hidden=true;
+  const toggleStudio=h('button',{class:'btn st-open','aria-pressed':'false',onclick:()=>{
+    if(ctx.voice){ctx.voice=null;render()}
+    if(!studio){
+      studio=createStudio(ed,{notesAllowed:entitlement.paid, start:Math.max(0,state.playingBar??0),
+        transport:()=>ctx.player,seek:t=>ctx.player?.seek(t),advanced:(bar,b)=>openChordEditor(ed,bar,b)});
+      content.append(studio.el);
+    } else studio.el.hidden=!studio.el.hidden;
+    const shown=!studio.el.hidden;
+    ctx.updateTransport?.();
+    exportBtn.hidden=!shown;
+    topbar.querySelector('.desktop-exports').classList.toggle('hidden',shown);
+    scoreNav.hidden=toolbar.hidden=shown;
+    toggleStudio.textContent=shown?'返回譜面':'編曲工作區';
+    toggleStudio.classList.toggle('primary',!shown);
+    toggleStudio.setAttribute('aria-pressed',String(shown));
+    if(shown){stopPractice();studio.el.focus();window.scrollTo(0,0)}
+    else render();
+  }},'編曲工作區');
+  toggleStudio.classList.add('primary');
+  const practiceButton=h('button',{class:'btn rp-open','aria-pressed':'false',onclick:()=>{
+    if(ctx.voice){ctx.voice=null;render();return}
+    const view=currentView();
+    ctx.startPractice(leadViews.includes(view)?'lead':view);
+  }},'跟奏練習');
+  if(entitlement.paid)topbar.insertBefore(practiceButton,undoBtn);
+  topbar.insertBefore(toggleStudio,undoBtn);
+  viewSeg.addEventListener('click',()=>{if(studio&&!studio.el.hidden)toggleStudio.click()});
   const head = h('div', { class: 'song-head' });
   const sheetWrap = h('div', { class: 'sheet-main' });
   // 電腦橫式：和弦圖放在右側欄，譜面在左邊用更寬的空間
@@ -171,11 +211,35 @@ export async function renderSheet(project, packedFeatures) {
     if(getSettings().view!==v)setSetting('view',v);
   }
 
+  ctx.startPractice=(mode,events)=>{
+    if(!entitlement.paid){sheetHooks.openPaywall?.();return}
+    if(events){(ctx.takes??={})[mode]=events;(ctx.useArrangement??={})[mode]=false;}
+    if(studio&&!studio.el.hidden)toggleStudio.click();
+    ctx.stopDrumPreview?.();
+    state.abStep=0;state.abFirst=null;ctx.voice=mode;
+    render();
+  };
+  function stopPractice(){ctx.practiceView?.destroy();ctx.practiceView=null;}
   function render() {
+    stopPractice();
     ctx.workspaceExport=null;
     renderToolbar();
     renderHead();
     const view = currentView();
+    if(ctx.studioRange()){ctx.barEls=new Map();return}
+    el.classList.toggle('rehearsing',!!ctx.voice);
+    ctx.updateTransport?.();
+    practiceButton.textContent=ctx.voice?'返回全譜':'跟奏練習';
+    practiceButton.setAttribute('aria-pressed',String(!!ctx.voice));
+    if(ctx.voice){
+      ctx.noteEls=null;
+      ctx.barEls=barEls=new Map();
+      layout.classList.remove('has-side');
+      side.replaceChildren();
+      ctx.practiceView=rehearsal(ctx,getSettings(),sheetHooks.openInstrumentAnalysis?m=>sheetHooks.openInstrumentAnalysis(ctx,m):null);
+      sheetWrap.replaceChildren(ctx.practiceView.el);ctx.updateTransport?.();
+      return;
+    }
     const summary = entitlement.paid && leadViews.includes(view) ? summaryBlock(ed) : null;
     const useSide = wideMQ.matches;
     layout.classList.toggle('has-side', useSide);
@@ -239,11 +303,11 @@ export async function renderSheet(project, packedFeatures) {
         if (!first) return;
         const y = first.getBoundingClientRect().top + window.scrollY - topbar.offsetHeight - scoreNav.offsetHeight - toolbar.offsetHeight - 18;
         window.scrollTo({ top: Math.max(0, y), behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
-      } }, h('span', { class: 'section-name' }, sec.label), h('span', { class: 'section-range' }, (sec.startBar + 1) + '–' + sec.endBar));
+      } }, h('span', { class: 'section-name' }, sec.label+(sec.repeatShift?' · '+(sec.repeatShift>0?'+':'')+sec.repeatShift+' 半音':'')), h('span', { class: 'section-range' }, (sec.startBar + 1) + '–' + sec.endBar));
     });
     return h('div', { class: 'desktop-tools no-print' },
       h('div', { class: 'desk-heading' }, '編輯工具'),
-      h('div', { class: 'editor-tool-grid' }, tools.filter(([label]) => label !== '樂器辨識' || sheetHooks.openInstrumentAnalysis)
+      h('div', { class: 'editor-tool-grid' }, tools.filter(([label]) => ['調整第一拍與小節線','調整速度','自動配詞／編輯歌詞'].includes(label)||label==='樂器辨識'&&sheetHooks.openInstrumentAnalysis)
         .map(([label, action]) => h('button', { type: 'button', class: 'editor-tool', onclick: action }, label))),
       sectionRows.length ? h('div', { class: 'desktop-outline' },
         h('div', { class: 'desk-heading' }, '段落導覽'),
@@ -285,8 +349,11 @@ export async function renderSheet(project, packedFeatures) {
       entitlement.paid ? ['🎵', '重新辨識旋律', async () => {
         if (await confirmDialog('重新辨識旋律？目前的旋律修改會被取代（和弦不受影響，之後可以按「復原」找回）。', { ok: '重新辨識' })) sheetHooks.redoMelody?.(ctx);
       }] : null,
+      ed.doc.melody.length ? ['♫', '匯出旋律 MIDI', () => sheetHooks.exportMelodyMidi?.(ctx)] : null,
+      window.innerWidth>=1000 && (leadViews.includes(currentView())||currentView()==='piano')?['⇩','匯出範圍與 MIDI',()=>showExport('')]:null,
       ['🎼', '匯出 MusicXML', () => sheetHooks.exportMusicXML?.(ctx)],
-      ['📄', '匯出 PDF（列印）', () => sheetHooks.exportPDF?.(ctx)],
+      ['📄', '匯出 PDF', () => window.innerWidth>=1000&&(leadViews.includes(currentView())||currentView()==='piano')?showExport('pdf'):sheetHooks.exportPDF?.(ctx)],
+      window.innerWidth>=1000?['列印','列印目前譜面',()=>sheetHooks.exportPDF?.(ctx)]:null,
       project.source ? ['▶️', `開啟原影片（${project.source.platformName}）`, () => window.open(project.source.url, '_blank', 'noopener')] : null,
       ['✏️', '重新命名', () => rename()],
       ['🤖', '回到 AI 最初的結果', async () => {
@@ -297,8 +364,10 @@ export async function renderSheet(project, packedFeatures) {
     ];
     openPanel(close => h('div', null,
       h('h3', null, '更多'),
-      h('ul', { class: 'menu-list' }, items.filter(Boolean).map(([ic, label, fn]) => h('li', null,
-        h('button', { onclick: () => { close(); fn(); } }, h('span', { class: 'ic' }, ic), label)))),
+      ...[['辨識與編輯',1,3,4,5,6],['樂譜與匯出',7,8,9,10,11],['作品與設定',0,2,12,13,14,15,16]].map(([title,...ids],i)=>
+        h('details',{class:'rp-group',open:i===0||window.innerWidth<1000&&i===1},
+          h('summary',null,title),h('ul',{class:'menu-list'},ids.map(id=>items[id]).filter(Boolean).map(([ic,label,fn])=>h('li',null,
+            h('button',{onclick:()=>{close();fn()}},h('span',{class:'ic'},ic),label)))))),
     ));
   }
 
@@ -355,6 +424,7 @@ export async function renderSheet(project, packedFeatures) {
     el,
     destroy() {
       flush();
+      stopPractice();studio?.destroy();
       offSettings();
       window.removeEventListener('resize', onResize);
       wideMQ.removeEventListener?.('change', onWide);

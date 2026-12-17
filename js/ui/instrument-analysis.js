@@ -9,13 +9,13 @@ import { manualPianoGrid, projectPianoGrid, toDetectedPianoXML } from '../export
 import { printScore } from '../export/print-score.js';
 import { recognizeInstrument, instrumentEngineName } from '../analysis/auto-instrument.js';
 
-const GROUPS = { kick: '大鼓', snare: '小鼓', cymbal: '鈸／踩鈸', tom: '通鼓' };
+const GROUPS = { kick: '大鼓', snare: '小鼓', cymbal: '鈸／踩鈸', tom: '中鼓' };
 const noteName = p => ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'][p % 12] + (Math.floor(p / 12) - 1);
 const at = t => Math.floor(t / 60) + ':' + (t % 60).toFixed(2).padStart(5, '0');
 const PAGE_SIZE = 50;
 
-sheetHooks.openInstrumentAnalysis = ctx => {
-  let active = null, closed = false, output = [], outputMode = 'piano', mode = 'piano', page = 0;
+sheetHooks.openInstrumentAnalysis = (ctx,initial="piano") => {
+  let active = null, closed = false, output = [], outputMode = 'piano', mode = initial, page = 0;
   let pianoControls = null;
   let outputSource = null, outputMethod = 'dsp', stemURL = '', stemPlayer = null;
   const body = h('div');
@@ -34,10 +34,17 @@ sheetHooks.openInstrumentAnalysis = ctx => {
   const select = h('select', { class: 'text', id: 'instrument-analysis-mode', onchange: e => {
     mode = e.currentTarget.value;
     if (!active) clearResults();
-  } }, INSTRUMENT_MODES.map(m => h('option', { value: m.id }, m.label)));
+  } }, INSTRUMENT_MODES.map(m => h('option', { value: m.id,selected:m.id===mode }, m.label)));
+  const guide=h('p',{class:'muted small'});
   const status = h('p', { class: 'muted', role: 'status' });
   const result = h('div');
   function clearResults() {
+    guide.textContent=source.files.length?'已選單軌，直接辨識，不再分離。':({
+      piano:'鋼琴清楚時可用原音。其他樂器蓋過鋼琴時，建議另選鋼琴軌。',
+      guitar:'優先使用吉他單軌。啟用本機研究分軌可從混音分離吉他。',
+      bass:'優先使用貝斯單軌。啟用本機研究分軌可減少大鼓和左手低音干擾。',
+      drums:'有鼓軌可直接選取。本機高精度模式支援先分離鼓再辨識。'
+    })[mode];
     status.textContent = ''; result.replaceChildren(); releaseStem();
     output = []; outputSource = null; pianoControls = null;
     clearSource.classList.toggle('hidden', !source.files.length);
@@ -79,7 +86,7 @@ sheetHooks.openInstrumentAnalysis = ctx => {
       } catch(err) { toast('無法匯出辨識譜：'+errMsg(err)); }
     };
     return h('div',null,
-      h('h4',null,'鋼琴辨識譜（不是生成的伴奏）'),
+      h('h4',null,'從錄音辨識的鋼琴譜'),
       h('p',{class:'muted small'},'記譜版保留辨識音高並略為量化，依中央 C 分譜表；拍子、音長及左右手仍需核對。原始 MIDI 保留原始時間。'),
       canProject ? h('label',{class:'check'},useProject,'使用作品拍格（原音）') : h('p',{class:'muted small'},'另選音軌不一定對齊作品。請設定這個音檔自己的拍格。'),
       canProject && (ctx.ed.doc.meter?.needsReview || ctx.ed.doc.tempo?.reliable===false) ? h('p',{class:'muted small'},'注意：作品速度或第一拍尚待確認。') : null,
@@ -103,6 +110,7 @@ sheetHooks.openInstrumentAnalysis = ctx => {
               if (r === 'downloaded') toast('已下載 MIDI');
             } catch (err) { toast('無法匯出 MIDI：' + errMsg(err)); }
           } }, '匯出辨識 MIDI')),
+        ctx.startPractice&&!outputSource&&output.length>0?h('button',{class:'btn primary',onclick:()=>{const take=output.slice();close();ctx.startPractice(outputMode,take)}},'跟奏練習'):null,
         outputMode === 'piano' ? (pianoControls ??= pianoExportControls()) : null,
         h('ul', { class: 'menu-list' }, list.map(e =>
           h('li', null, h('button', { onclick: () => {
@@ -166,7 +174,7 @@ sheetHooks.openInstrumentAnalysis = ctx => {
     h('h3', null, '樂器辨識'),
     h('p', { class: 'muted' }, '自動選用辨識方法，保留作品原音和樂譜，不上傳音檔。'),
     h('label', { class: 'field', for: 'instrument-analysis-mode' }, '樂器'),
-    select,
+    select,guide,
     h('label', { class: 'field', for: 'instrument-analysis-source' }, '另選單樂器音軌（選填）'),
     source,
     h('div', { class: 'row' }, start, stop, clearSource, h('button', { class: 'btn', onclick: close }, '關閉')),

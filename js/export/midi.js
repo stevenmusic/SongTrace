@@ -45,10 +45,11 @@ export function toMidi(tracks, beats, title = 'SongTrace', beatsPerBar = 4) {
     const ev = [{ t: 0, o: 0, b: [0xc0 | ch, tr.program || 0] }];
     for (const n of tr.notes) {
       if (n.s < 0) continue;
-      const a = off + n.s * PER_TICK, b = off + (n.s + n.d) * PER_TICK - 10;
+      const a = off + Math.round(n.s * PER_TICK);
+      const b = Math.max(a+1, off + Math.round((n.s + n.d) * PER_TICK) - (tr.performed ? 0 : 10));
       for (const p of n.ps) {
         if (p < 0 || p > 127) continue;
-        ev.push({ t: a, o: 2, b: [0x90 | ch, p, vel] });
+        ev.push({ t: a, o: 2, b: [0x90 | ch, p, n.v??vel] });
         ev.push({ t: b, o: 1, b: [0x80 | ch, p, 0] });
       }
     }

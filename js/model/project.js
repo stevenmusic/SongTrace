@@ -309,6 +309,7 @@ export class Editor {
       const barTimes = doc.bars.map(b => old[b]);
       doc.chords = doc.chords.map(e => ({ ...e, b: near(old[e.b]) })).filter((e, i, a) => !i || e.b !== a[i - 1].b);
       doc.melody = remapMelody(doc.melody || [], old, nb);
+      if (doc.bassNotes) doc.bassNotes = remapMelody(doc.bassNotes, old, nb);
       doc.beats = nb;
       doc.bpm = bpmOf(nb);
       if (doc.tempo) doc.tempo = { reliable: true, alternatives: [], manual: true };
@@ -350,6 +351,7 @@ export class Editor {
       // 旋律移動的半音數用「轉調前後的差」，繞一圈時不會越移越高
       const shift = doc.transpose - before;
       doc.melody = (doc.melody || []).map(n => ({ ...n, p: n.p + shift }));
+      if (doc.bassNotes) doc.bassNotes = doc.bassNotes.map(n => ({ ...n, p: n.p + shift }));
     }, { kind: 'transpose' });
   }
   setSongKey(key) { this.commit(doc => { doc.key = key; }); }

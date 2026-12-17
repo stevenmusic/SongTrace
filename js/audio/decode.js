@@ -50,7 +50,7 @@ function decode(ctx, data) {
  */
 export const STORE_SR = 32000;
 export const MAX_VIDEO_MB = 600;
-export async function videoToAudio(blob) {
+export async function videoToAudio(blob,onOffset=()=>{}) {
   if (blob.size > MAX_VIDEO_MB * 1024 * 1024) throw new Error(`影片太大（超過 ${MAX_VIDEO_MB} MB），請先在「照片」App 把頭尾裁掉再選`);
   let buffer;
   const data = await blob.arrayBuffer();
@@ -62,7 +62,7 @@ export async function videoToAudio(blob) {
   const ch = buffer.numberOfChannels, n = buffer.length, sr = buffer.sampleRate;
   const mono = new Float32Array(n);
   for (let c = 0; c < ch; c++) { const d = buffer.getChannelData(c); for (let i = 0; i < n; i++) mono[i] += d[i] / ch; }
-  const [a, b] = trimSilence(mono, sr);
+  const [a, b] = trimSilence(mono, sr);onOffset(a/sr);
   if (b - a < sr * 4) throw new Error('影片裡幾乎沒有聲音。錄影時要讓影片的聲音播出來（麥克風關閉、不要靜音）');
   return new Blob([wavBytes(mono.subarray(a, b), sr)], { type: 'audio/wav' });
 }

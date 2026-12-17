@@ -153,6 +153,7 @@ export function estimateTuning(signal, sr) {
 export const VOCAL_MIN = 0.03;   // 人聲音量 / 混音音量低於這個值 = 純音樂（沒有人唱），改從混音抓主旋律
 export function computeFeatures(signal, sr, onProgress = () => {}, { melody = false, vocalNotch = true, vocals = null } = {}) {
   // ---- 1. 拍點強度（spectral flux）----
+  let vocalBand;
   const nA = 2048, hopA = 512;
   const framesA = Math.ceil(signal.length / hopA);
   const onset = new Float32Array(framesA);
@@ -189,9 +190,12 @@ export function computeFeatures(signal, sr, onProgress = () => {}, { melody = fa
     vocalDominant = total > 0 && residual / total < .10;
     melSal = new SalienceAccumulator(sr, nA, framesA);
     partials = vocalSpectrum(sr, nA, framesA);
+    // Only retain the low harmonics needed to review octave jumps.
+    vocalBand = { stride: 110, binScale: nA / sr, values: new Float32Array(framesA * 110) };
     stft(vocals, nA, hopA, (f, mag) => {
       melSal.frame(f, mag);
       partials.frame(f, mag);
+      vocalBand.values.set(mag.subarray(0, vocalBand.stride), f * vocalBand.stride);
     });
   }
   const track = melSal && melody ? trackPitch(melSal.data, framesA, { refine: NOTE.mode === 'seg' && !!NOTE.refine }) : null;
@@ -289,7 +293,7 @@ export function computeFeatures(signal, sr, onProgress = () => {}, { melody = fa
   }
 
   return {
-    partials: partials?.data, mixSalience: useVocals ? sal.data : null,
+    vocalBand, partials: partials?.data, mixSalience: useVocals ? sal.data : null,
     onset, lowOnset, onsetRate: sr / hopA, salience: melody && melSal ? melSal.data : null, pitchTrack: melody ? track : null, fromVocals: useVocals, vocalDominant, syllables, syllableDip, instTrack,
     treble, trebleRaw, trebleNotch, bass, rms, tonalConcentration, chromaRate: sr / hopB,
     tuning, duration: signal.length / sr,

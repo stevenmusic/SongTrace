@@ -1,3 +1,4 @@
+import { readChord } from '../model/studio.js';
 // 和弦編輯面板：點小節後出現。選拍子 → 選根音／種類／低音，改完立刻套用。
 import { h, openPanel } from './dom.js';
 import { QUALITIES, QUALITY_ORDER, EXTENSIONS, chordParts, numeralParts, chordText, normExt, isNC } from '../theory/chord.js';
@@ -83,10 +84,15 @@ export function openChordEditor(ed, barIndex, beat) {
       },
     }, x.id));
 
+    const input=h('input',{class:'chord-type','aria-label':'輸入和弦',placeholder:'輸入和弦，例如 B7(b9) 或 D/F#'});
+    const submit=()=>{const chord=readChord(input.value);if(chord)apply(chord);else {input.setCustomValidity('請檢查和弦名稱');input.reportValidity()}};
+    input.oninput=()=>input.setCustomValidity('');
+    input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)submit()};
     body.replaceChildren(
       h('h3', null, barIndex < 0 ? '弱起小節' : `第 ${barIndex + 1} 小節`, sec ? h('span', { class: 'muted', style: { fontWeight: 500 } }, ` · ${sec.label}`) : null),
       h('div', { class: 'label' }, '選擇從哪一拍換和弦'),
       h('div', { class: 'beats' }, beats),
+      h('div',{class:'row quick-chord'},input,h('button',{class:'btn',onclick:submit},'套用')),
       h('div', { class: 'preview-chord' }, startsHere || sel === start ? chordEl(cur, key, settings) : h('span', { class: 'muted', style: { fontSize: '20px' } }, '（延續前一個和弦）')),
       h('div', { class: 'muted small', style: { textAlign: 'center' } },
         isNC(cur) ? '' : `${letter(cur)}　·　級數 ${roman(cur)}`,

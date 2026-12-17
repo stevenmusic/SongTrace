@@ -1,3 +1,8 @@
+import { refineBoundaries } from './boundaries.js';
+import { crepeTrack } from './crepe.js';
+import { reviewFundamental, compactContour } from './fundamental.js';
+import { basicPitch, loadBasicPitch } from './basic-pitch.js';
+import { assistVocals } from './vocal-assist.js';
 // 在背景執行緒分析，畫面不會卡住
 import { analyzeSignal } from './analyze.js';
 import { separateVocals, SEP } from './separate.js';
@@ -70,12 +75,48 @@ self.onmessage = async e => {
       } catch (err) {
         sep = { ok: false, step, message: err?.message || String(err) };
       }
-      sepr?.release();
+      await sepr?.release();
       stereo = null;
     }
     // 2. 和弦、拍點、旋律
+    const assist = vocals && options.vocalAssist !== false;
+    const deep = assist && options.crepe !== false;
+    const bpEnd = deep ? .76 : 1;
+    const budget = assist ? (deep ? .63 : .78) : 1;
     const result = analyzeSignal(signal, sampleRate,
-      p => report({ ...p, progress: sepShare + (1 - sepShare) * p.progress }), { ...options, vocals });
+      p => report({ ...p, progress: sepShare + (budget - sepShare) * p.progress }), { ...options, vocals, bass: true, keepTrack: !!assist });
+    if (assist && result.fromVocals && result.doc.melody.some(n => !n.i)) {
+      let model;
+      try {
+        const progress = p => report({ stage: 'Basic Pitch 複查人聲音高與弱音', progress: budget + (bpEnd - budget) * p });
+        progress(0);
+        model = await loadBasicPitch();
+        const curve = await basicPitch(vocals, sampleRate, model, progress, { curves: true });
+        result.doc.melody = assistVocals(result.doc, result.track, curve, vocals, sampleRate);
+        result.doc.vocalAssist = 'basic-pitch';
+      } catch (err) {
+        result.doc.vocalAssist = 'fallback';
+        console.warn('Basic Pitch unavailable, keeping original vocal detection', err);
+      } finally {
+        await model?.release().catch(() => {});
+      }
+    }
+    if (deep && result.fromVocals && result.doc.melody.some(n => !n.i)) {
+      try {
+        const progress = p => report({ stage: 'CREPE 追蹤人聲基頻', progress: bpEnd + (1 - bpEnd) * p });
+        progress(0);
+        const f0 = await crepeTrack(vocals, sampleRate, progress);
+        result.doc.melody = reviewFundamental(result.doc, f0);
+        result.doc.melody = refineBoundaries(result.doc, f0, vocals, sampleRate, result.track.vocalDominant);
+        result.doc.vocalContour = compactContour(f0);
+        result.doc.crepe = 'tiny';
+      } catch (err) {
+        result.doc.crepe = 'fallback';
+        console.warn('CREPE unavailable, keeping prior vocal analysis',err);
+      }
+    }
+    delete result.track;
+    if (assist) report({ stage: '完成', progress: 1 });
     if (sep && sep.ok && !result.fromVocals) sep = { ok: false, step: '檢查人聲', message: '分離出來的人聲太小聲（可能是純音樂）' };
     delete result.fromVocals;
     if (sep) result.doc.melodySource = sep.ok ? 'vocals' : { mix: true, step: sep.step, message: sep.message };
@@ -84,3 +125,4 @@ self.onmessage = async e => {
     self.postMessage({ type: 'error', message: err.message || String(err) });
   }
 };
+

@@ -5,7 +5,7 @@ import { parseMediaLink, fetchTitle, savePending, loadPending, clearPending } fr
 
 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
-/** 選擇錄影檔的輸入框（影片或音檔都可以） */
+/** 選擇錄影檔的輸入欄位（影片或音檔都可以） */
 function pickRecording(link) {
   const input = h('input', { type: 'file', accept: 'video/*,audio/*,.mov,.mp4,.m4v,.m4a,.mp3,.wav', class: 'hidden' });
   input.addEventListener('change', () => {
@@ -41,7 +41,7 @@ export function openLinkImport(prefill = '') {
 
   function renderSteps() {
     steps.replaceChildren(
-      link.drm ? h('p', { class: 'banner' }, `${link.platformName} 的音樂有版權保護，螢幕錄影通常錄不到聲音。建議改用 YouTube 上同一首歌的連結，或直接上傳你有的音檔。`) : null,
+      link.drm ? h('p', { class: 'banner' }, `${link.platformName} 的音樂有著作權保護，螢幕錄影通常錄不到聲音。建議改用 YouTube 上同一首歌的連結，或直接匯入你的音檔。`) : null,
       h('ol', { class: 'steps' },
         h('li', null, h('b', null, '開啟影片'), '，先停在開頭。',
           h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => { savePending(link); window.open(link.url, '_blank', 'noopener'); } }, '↗ 開啟影片'))),
@@ -51,14 +51,14 @@ export function openLinkImport(prefill = '') {
         h('li', null, h('b', null, '回到這裡，選擇錄影檔'), '。可以先在「照片」把頭尾裁掉，不裁也沒關係，前後的靜音會自動剪掉。',
           h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: () => { close(); pickRecording(link); } }, '選擇錄影檔'))),
       ),
-      h('p', { class: 'muted small' }, '為什麼不能直接下載？影音平台不允許第三方下載音訊，瀏覽器也會擋。錄影檔只在這台裝置分析，只保留聲音，不會上傳。請只用於個人練習。'),
+      h('p', { class: 'muted small' }, '為什麼不能直接下載？影音平台不允許第三方下載音訊，瀏覽器也會擋。錄影檔只在這台裝置分析，只會儲存音訊，不會上傳。請只用於個人練習。'),
     );
   }
 
   input.addEventListener('input', check);
   const pasteBtn = navigator.clipboard?.readText ? h('button', { class: 'btn', onclick: async () => {
     try { input.value = await navigator.clipboard.readText(); check(); }
-    catch { toast('無法讀取剪貼簿，請長按輸入框選「貼上」'); }
+    catch { toast('無法讀取剪貼簿，請長按輸入欄位選「貼上」'); }
   } }, '貼上') : null;
 
   const close = openPanel(h('div', null,

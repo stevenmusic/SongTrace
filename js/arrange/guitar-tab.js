@@ -1,9 +1,9 @@
 // Lead guitar arrangement suggestions; this does not identify recorded technique.
 // Strings are numbered from the highest E (1) to the lowest E (6).
 const OPEN = [64, 59, 55, 50, 45, 40];
-function options(p, limit) {
+function options(p, limit, tuning) {
   const out = [];
-  OPEN.forEach((open,i)=>{
+  tuning.forEach((open,i)=>{
     const fret=p-open;
     if(fret<0||fret>limit)return;
     if(!fret){
@@ -43,7 +43,7 @@ function step(a,b,prev,n,techniques) {
  * pitches/overlaps are marked, not transposed, and interrupt the finger path.
  * No timing deviation is introduced. The technique belongs to its arrival note.
  */
-export function arrangeGuitarTab(notes,{maxFret=20,techniques=true}={}) {
+export function arrangeGuitarTab(notes,{maxFret=20,techniques=true,tuning=OPEN}={}) {
   const limit=Number.isInteger(maxFret)?Math.max(1,Math.min(24,maxFret)):20;
   const sorted=notes.map((n,i)=>({n,i})).sort((a,b)=>a.n.s-b.n.s||a.i-b.i);
   const result=new Array(notes.length), rows=[];
@@ -64,7 +64,7 @@ export function arrangeGuitarTab(notes,{maxFret=20,techniques=true}={}) {
   let end=-Infinity;
   for(const {n,i} of sorted) {
     const valid=Number.isFinite(n.s)&&Number.isFinite(n.d)&&n.d>0&&Number.isInteger(n.p);
-    const states=valid?options(n.p,limit):[];
+    const states=valid?options(n.p,limit,tuning):[];
     const overlap=valid&&n.s<end;
     if(valid)end=Math.max(end,n.s+n.d);
     if(!states.length||overlap){

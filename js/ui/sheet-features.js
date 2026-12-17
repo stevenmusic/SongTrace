@@ -1,3 +1,4 @@
+import { toMidi } from '../export/midi.js';
 // 譜面的播放列、A-B 循環、慢速、小節線調整
 import { h, toast, fmtTime } from './dom.js';
 import { sheetHooks } from './sheet-hooks.js';
@@ -58,6 +59,15 @@ sheetHooks.exportDebug = async ctx => {
     original: ctx.project.original, current: ctx.ed.doc, features };
   const r = await shareFile(new Blob([JSON.stringify(data)], { type: 'application/json' }), safeName(ctx.project.name) + '-songtrace-debug.json');
   if (r === 'downloaded') toast('已下載診斷資料（不含音檔）');
+};
+
+sheetHooks.exportMelodyMidi = async ({ed,project}) => {
+  if (!requirePaid('匯出旋律 MIDI')) return;
+  const {melody, beats, beatsPerBar} = ed.doc;
+  const notes = melody.map(({s,d,p}) => ({s,d,ps:[p]}));
+  const data = toMidi([{name:'Melody', notes}], beats, project.name, beatsPerBar);
+  const result = await shareFile(new Blob([data],{type:'audio/midi'}), safeName(project.name)+'-旋律.mid');
+  if(result==='downloaded') toast('已下載旋律 MIDI');
 };
 
 sheetHooks.exportMusicXML = async ctx => {
@@ -144,7 +154,7 @@ sheetHooks.mount = (ctx, { bottom }) => {
     if (force || !synth.running || synth.rate !== player.rate || drift > 0.25) synth.start(pianoEvents(ctx), player.currentTime, player.rate);
   }
   ctx.syncPiano = syncPiano;
-  const offPianoSettings = onSettingsChange(name => { if (['view', 'pianoSound', 'pianoOriginal', 'pianoLevel'].includes(name)) syncPiano(true); });
+  const offPianoSettings = onSettingsChange(name => { if (['view', 'pianoSound', 'pianoOriginal', 'pianoLevel', 'leftFeel', 'leftSolo'].includes(name)) syncPiano(true); });
   const offPianoEdit = ed.onChange(() => { if (synth.running) syncPiano(true); });
 
   const playBtn = h('button', { class: 'play-btn', 'aria-label': '播放', onclick: () => { if(player?.paused)ctx.stopDrumPreview?.();ctx.synthUnlock(); player && (player.paused ? player.play() : player.pause()); } }, '▶');
@@ -184,8 +194,10 @@ sheetHooks.mount = (ctx, { bottom }) => {
     playBtn.setAttribute('aria-label', player.paused ? '播放' : '暫停');
     rateBtn.textContent = player.rate === 1 ? '原速' : `慢速 ${Math.round(player.rate * 100)}%`;
     rateBtn.classList.toggle('on', player.rate !== 1);
+    abBtn.disabled=!!ctx.voice&&!ctx.practiceView?.range&&!state.loop;
     abBtn.classList.toggle('on', !!state.loop || state.abStep > 0);
-    abBtn.textContent = state.loop ? `循環 ${state.loop[0] + 1}–${state.loop[1] + 1} ✕` : state.abStep ? '取消' : 'A-B';
+    const number=i=>ed.displayBars().find(b=>b.index===i)?.num??i+1;
+    abBtn.textContent=state.loop?'循環 '+number(state.loop[0])+'–'+number(state.loop[1])+' ✕':state.abStep?'取消':(ctx.practiceView?.range||ctx.studioRange?.())?'循環本頁':'A-B';
     hint.classList.toggle('hidden', !state.abStep);
     hint.textContent = state.abStep === 1 ? '點選循環的「起點」小節' : '點選循環的「終點」小節';
     updateTimeline(player.currentTime);
@@ -275,11 +287,19 @@ sheetHooks.mount = (ctx, { bottom }) => {
     toast(player.rate === 1 ? '原速播放' : `慢速 ${Math.round(player.rate * 100)}%（不變調）`);
   }
 
+  ctx.updateTransport=update;
   function toggleAB() {
     if (state.loop || state.abStep) {
       state.loop = null; state.abStep = 0; state.abFirst = null;
       player?.setLoop(null);
       ctx.render();
+    } else if((ctx.practiceView?.range||ctx.studioRange?.()) && player) {
+      const range=ctx.practiceView?.range?.()||ctx.studioRange(), bars=ed.displayBars();
+      const a=bars.find(b=>b.num===range[0]), b=bars.find(b=>b.num===range[1]);
+      if(!a||!b)return;
+      state.loop=[a.index,b.index];
+      player.setLoop(barStartTime(a.index),barEndTime(b.index));
+      player.playFrom(barStartTime(a.index));
     } else {
       state.abStep = 1;
     }

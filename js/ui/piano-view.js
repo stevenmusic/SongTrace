@@ -1,4 +1,7 @@
+import {FEELS} from '../theory/left-hand.js';
 // 鋼琴伴奏畫面：選程度、試聽、匯出；譜面用 OSMD 畫大譜表
+import { spellMelody } from '../theory/chord.js';
+import { parseName } from '../theory/notes.js';
 import { h, toast } from './dom.js';
 import { sheetHooks } from './sheet-hooks.js';
 import { getSettings, setSetting } from '../settings.js';
@@ -13,10 +16,11 @@ import { renderStaff } from './staff.js';
 export function currentArrangement(ctx) {
   const level = getSettings().pianoLevel || 'mid';
   const src = pianoSource(ctx.ed);
-  const sig = level + '|' + JSON.stringify([ctx.ed.doc.chords, ctx.ed.doc.melody, src.bars, src.bpm, src.beatsPerBar, ctx.ed.doc.beats, ctx.ed.doc.transpose]);
+  const feel=getSettings().leftFeel||'auto';
+  const sig = level + feel + '|' + JSON.stringify([ctx.ed.doc.chords, ctx.ed.doc.melody, src.bars, src.bpm, src.beatsPerBar, ctx.ed.doc.beats, ctx.ed.doc.transpose]);
   if (ctx._piano?.sig !== sig) {
-    const arr = arrangePiano(src, level);
-    ctx._piano = { sig, arr, level, events: null };
+    const arr = arrangePiano(src, level,feel);
+    ctx._piano = { sig, arr, level, feel, events: null };
   }
   return ctx._piano;
 }
@@ -40,13 +44,13 @@ export function pianoEvents(ctx) {
         for (const p of n.ps) {
           // 力度：旋律（右手最高音）突出、伴奏收、低音不加重（ScrollScore 的旋律 +4／伴奏 −3 原則）
           const v = (hand === 'rh' ? (p === top ? 80 : 60) : 56) + (down ? 3 : 0);
-          ev.push({ t, d: Math.max(0.05, e - t - 0.02), p, v, h });
+          ev.push({ hand, t, d: Math.max(0.05, e - t - 0.02), p, v:hand==='lh'?(n.v??v):v, h:hand==='lh'?Math.min(h??e+.15,e+.15):h });
         }
       }
     }
     pa.events = ev.sort((a, b) => a.t - b.t);
   }
-  return pa.events;
+  return getSettings().leftSolo?pa.events.filter(n=>n.hand==='lh'):pa.events;
 }
 
 export function renderPianoView(ctx, opts) {
@@ -63,7 +67,10 @@ export function renderPianoView(ctx, opts) {
     h('div', { class: 'seg' }, LEVELS.map(l => h('button', {
       class: l.id === pa.level ? 'on' : '', onclick: () => setSetting('pianoLevel', l.id),
     }, l.name))),
-    h('p', { class: 'muted' }, lv ? '鋼琴編排 · '+lv.desc : ''),
+    h('details',null,h('summary',null,'左手編排'),h('div',{class:'row wrap'}, 
+      FEELS.map(f=>h('button',{class:'chip-btn'+(pa.feel===f.id?' on':''),onclick:()=>setSetting('leftFeel',f.id)},f.name)),
+      toggle('leftSolo','鋼琴只聽左手'))),
+    h('p', { class: 'muted' }, lv ? lv.desc : ''),
     h('div', { class: 'row wrap' },
       toggle('pianoSound', '🎹 播放鋼琴'),
       toggle('pianoOriginal', '🎧 播放原曲'),
@@ -75,6 +82,14 @@ export function renderPianoView(ctx, opts) {
   const status = h('p', { class: 'muted piano-status' }, pianoStatusText(ctx));
   ctx.pianoStatusEl = status;
   controls.append(status);
+  const bass = ctx.ed.doc.bassNotes;
+  if (bass?.length) {
+    controls.append(h('details', null,
+      h('summary', null, '原曲低音估計 · ' + bass.length + ' 音'),
+      h('p', { class: 'muted' }, '依混音估算，可能含鋼琴左手或吉他低音。音名按小節排列，數字代表八度。'),
+      h('button', { class: 'chip-btn', onclick: () => exportBass(ctx) }, '匯出貝斯 MIDI'),
+      bassSummary(ctx.ed)));
+  }
   if (s.pianoSound) ctx.preparePiano?.();
   const staff = renderStaff(ctx, { width: opts.width, xml });
   return { el: h('div', { class: 'piano-view' }, controls, staff.el), barEls: staff.barEls };
@@ -86,6 +101,38 @@ export function pianoStatusText(ctx) {
   if (st.state === 'ready') return '鋼琴音色：Salamander 三角鋼琴（ScrollScore 調整版）';
   if (st.state === 'error') return '鋼琴音色下載失敗，先用簡單的音色播放';
   return '';
+}
+
+function bassSummary(ed) {
+  const doc = ed.doc;
+  const list = h('ol', { style: { maxHeight: '14rem', overflow: 'auto' } });
+  let i = 0;
+  doc.bars.forEach((start, index) => {
+    const end = (doc.bars[index + 1] ?? doc.beats.length) * 4;
+    const notes = [];
+    while (i < doc.bassNotes.length && doc.bassNotes[i].s < end) {
+      const { s, p } = doc.bassNotes[i++];
+      if (s >= start * 4) {
+        const name = spellMelody(p, ed.keyAtBeat(s >> 2), ed.chordAt(s >> 2));
+        notes.push(name + (Math.floor((p - parseName(name).alter) / 12) - 1));
+      }
+    }
+    list.append(h('li', null, notes.join('  ') || '—'));
+  });
+  return list;
+}
+
+async function exportBass(ctx) {
+  const { bassNotes, beats, beatsPerBar } = ctx.ed.doc;
+  const notes = bassNotes.map(({ s, d, p }) => ({ s, d, ps: [p] }));
+  const data = toMidi([{ name: 'Bass', channel: 1, program: 33, notes }], beats, ctx.project.name, beatsPerBar);
+  const result = await shareFile(new Blob([data], { type: 'audio/midi' }), safeName(ctx.project.name) + '-貝斯.mid');
+  if (result === 'downloaded') toast('已下載貝斯 MIDI');
+}
+
+async function exportXML(ctx, xml, levelName) {
+  const r = await shareFile(new Blob([xml], { type: 'application/vnd.recordare.musicxml+xml' }), `${safeName(ctx.project.name)}-鋼琴${levelName}.musicxml`);
+  if (r === 'downloaded') toast('已下載鋼琴譜，可用 MuseScore 開啟');
 }
 
 async function exportMidi(ctx, pa, levelName) {

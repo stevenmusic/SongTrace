@@ -7,7 +7,7 @@ import { printScore } from '../export/print-score.js';
 import { safeName, shareFile } from '../export/share.js';
 import { tickTime } from '../analysis/melody.js';
 
-const label = {'hammer-on':'槌音 H','pull-off':'勾音 P','slide':'滑音 S'};
+const label = {'hammer-on':'搥弦 H','pull-off':'勾弦 P','slide':'滑音 S'};
 sheetHooks.openGuitarTab = (ctx, config={}) => {
   const ed=ctx.ed, source=ed.doc.melody || [], preview=h('div');
   const enabled=h('input',{type:'checkbox',checked:config.techniques ?? true});
@@ -55,7 +55,7 @@ sheetHooks.openGuitarTab = (ctx, config={}) => {
     h('p',{class:'muted'},'根據目前的單音旋律安排弦位與左手指法；標準調弦 EADGBE。技巧是編排建議，不是原錄音技巧辨識。'),
     h('label',{class:'field',for:octave.id},'僅調整 TAB 的音域'),octave,
     h('label',{class:'field',for:fretLimit.id},'指板最高品格（古典吉他常用 19）'),fretLimit,
-    h('label',{class:'check'},enabled,'建議槌音、勾音、滑音'),preview,
+    h('label',{class:'check'},enabled,'建議搥弦、勾弦、滑音'),preview,
     h('button',{class:'btn',onclick:close},'關閉')));
   octave.value=String(config.octave??0);fretLimit.value=String(config.frets??19);
   update();

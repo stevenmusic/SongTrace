@@ -1,6 +1,9 @@
+import { reviewPedals } from './bass-cadence.js';
+import { reviewRepeats } from './repeated-melody.js';
 import { refineVocals } from './phrasing.js';
 // 分析流程：音訊 → 特徵 → 拍點 → 小節 → 和弦 → 調性 → 段落
 // 純運算、不碰 DOM，可在 Web Worker 和 Node（測試）中執行。
+import { trackBass } from './bass.js';
 import { computeFeatures } from './dsp.js';
 import { detectBeats } from './beats.js';
 import { beatFeatures, refineCadences, refineQualities, decodeChords, suppressMelody, KEY_PRIOR, musicMask, emissionScores, STATES } from './chords.js';
@@ -16,7 +19,7 @@ import { resample, ANALYSIS_SR } from './resample.js';
 export const VOCAL_MUSIC = { preserveSolo: true };
 
 /** vocals：分離出來的人聲（和 signal 同取樣率），有的話旋律只從人聲抓 */
-export function analyzeSignal(signal, sr, onProgress = () => {}, { melody = false, keepTrack = false, vocals = null } = {}) {
+export function analyzeSignal(signal, sr, onProgress = () => {}, { melody = false, keepTrack = false, bass = false, vocals = null } = {}) {
   const stage = (name, a, b) => p => onProgress({ stage: name, progress: a + (b - a) * p });
   // 一律在 22050Hz 分析（門檻都是在這個取樣率調的；不同裝置的結果才會一樣）
   if (sr !== ANALYSIS_SR) {
@@ -26,10 +29,16 @@ export function analyzeSignal(signal, sr, onProgress = () => {}, { melody = fals
   }
   if (vocals && vocals.length !== signal.length) { const v = new Float32Array(signal.length); v.set(vocals.subarray(0, signal.length)); vocals = v; }
   const feat = computeFeatures(signal, sr, stage(melody ? '計算頻譜與音高' : '計算頻譜', 0, 0.75), { melody, vocals });
-  const out = analyzeFeatures(feat, onProgress, { melody });
+  const out = analyzeFeatures(feat, bass ? p => { if (p.progress < 1) onProgress(p); } : onProgress, { melody });
+  if (bass) {
+    const report = stage('追蹤貝斯音符', 0.95, 1);
+    out.doc.bassNotes = trackBass(signal, out.doc.beats, out.doc.noMusic, report);
+    out.doc.chords = reviewPedals(out.doc);
+    onProgress({ stage: '完成', progress: 1 });
+  }
   // 測試用：留下逐格的音高軌跡
   if (melody) out.fromVocals = !!feat.fromVocals; // 旋律是不是從分離出來的人聲抓的
-  if (keepTrack && feat.pitchTrack) out.track = { pitch: feat.pitchTrack.pitch, rate: feat.onsetRate, tuning: feat.tuning, fromVocals: feat.fromVocals };
+  if (keepTrack && feat.pitchTrack) out.track = { vocalDominant: feat.vocalDominant, pitch: feat.pitchTrack.pitch, rate: feat.onsetRate, tuning: feat.tuning, fromVocals: feat.fromVocals };
   return out;
 }
 
@@ -106,6 +115,7 @@ export function analyzeFeatures(feat, onProgress = () => {}, { melody = false } 
       return new Set(intervals.map(x => (x + pcOf(local.tonic)) % 12));
     };
     mel = refineVocals(feat, times, bars, mel, scaleAt);
+    sections.splice(0,sections.length,...reviewRepeats(sections,bars,times.length,mel));
   }
   onProgress({ stage: '完成', progress: 1 });
   return {
@@ -378,3 +388,5 @@ function shareSections(bf, bars, sections) {
   }
   return out;
 }
+
+

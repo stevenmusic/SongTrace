@@ -39,7 +39,7 @@ export function openPaywall() {
       h('div', { class: 'card' }, h('b', null, '免費版'), h('ul', { class: 'small' },
         h('li', null, `只分析前 ${FREE_SECONDS} 秒`), h('li', null, '只有和弦'), h('li', null, '不能匯出'))),
       h('div', { class: 'card', style: { borderColor: 'var(--accent)', borderWidth: '2px' } }, h('b', null, '完整版'), h('ul', { class: 'small' },
-        h('li', null, '分析整首歌'), h('li', null, '人聲旋律：簡譜、五線譜'), h('li', null, '鋼琴伴奏（初／中／高級，可播放、匯出 MIDI）'), h('li', null, '歌詞、和弦圖、移調夾建議'),
+        h('li', null, '分析整首歌'), h('li', null, '人聲旋律：簡譜、五線譜'), h('li', null, '鋼琴伴奏（初級／中級／進階，可播放、匯出 MIDI）'), h('li', null, '歌詞、和弦圖、移調夾建議'),
         h('li', null, '匯出 MusicXML、PDF'), h('li', null, '之後的新功能'))),
     ),
     LICENSE_CONFIG.gumroadUrl ? h('a', { class: 'btn block', style: { marginTop: '14px', textDecoration: 'none' }, href: LICENSE_CONFIG.gumroadUrl, target: '_blank', rel: 'noopener' }, '前往 Gumroad 訂閱') : null,

@@ -10,6 +10,8 @@ const DEFAULTS = {
   view: 'staff',        // chords（和弦譜）| jianpu（簡譜）| staff（五線譜）| piano（鋼琴伴奏）
   diagrams: 'off',       // 譜面上方的和弦圖：off | guitar | ukulele | mandolin
   lastInstrument: 'guitar',
+  leftFeel: 'auto', leftSolo: false,
+  crepe: true,
   pianoLevel: 'mid',     // 鋼琴伴奏程度：easy | mid | hard
   pianoSound: true,      // 播放時加上鋼琴聲
   pianoOriginal: true,   // 播放時保留原曲聲音

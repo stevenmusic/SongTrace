@@ -65,7 +65,7 @@ export function openAlign(ctx) {
         h('button', { class: 'icon-btn', 'aria-label': '復原', disabled: !ed.canUndo, onclick: () => { ed.undo(); render(true); } }, '↶'),
         h('button', { class: 'btn primary', onclick: close }, '完成')),
       h('div', { class: 'content' },
-        h('p', { style: { margin: '0 0 6px' } }, '紅色把手是第 1 小節的第一拍，拖到正確的拍子上即可處理弱起。拖動藍色小節線，後面的小節線會一起移動。和弦會自動重新對齊（你改過的和弦會保留）。'),
+        h('p', { style: { margin: '0 0 6px' } }, '紅色把手是第 1 小節的第一拍，拖到正確的拍子上即可處理弱起。拖曳藍色小節線，後面的小節線會一起移動。和弦會自動重新對齊（你改過的和弦會保留）。'),
         h('p', { class: 'muted small', style: { margin: 0 } }, '點任一拍可以從那裡試聽（有節拍聲）。'),
         wrap,
         selBeat != null ? h('div', { class: 'row' },
