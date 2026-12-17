@@ -168,3 +168,7 @@ MIR-1K 是卡拉 OK（人聲很大聲），看不出伴奏蓋過人聲的問題�
 ### Vocal note-onset audit
 
 See [v40 onset/rearticulation/slide audit](../docs/vocal-onset-audit.md). The new isolated synthetic tests are `onset-offset.mjs`, `melody-same-note.mjs`, and `slide-segmentation.mjs`. `vocal-onsets.mjs` measures independently human-annotated SSVD v2 clips locally, and `compare-vocal-debug.mjs` compares preserved debug exports against separately confirmed manual labels without overwriting prior results. Do not publish private recordings or third-party labels.
+
+### Solo-voice mask / rearticulation (v41)
+
+`node tests/solo-vocal-mask.mjs` verifies the retained melody when accompaniment-only tonality incorrectly removes an isolated vocal, and unchanged mixed-song behavior. `node tests/vocal-reattack.mjs <SSVD directory> <new JSON> [ids...]` scores same-pitch note boundaries and clear sustained-note over-splits on the local human-annotated test set. See [v41 audit](../docs/vocal-reattack-audit.md). The unvalidated consonant/pitch-reset rearticulation candidate was rejected.

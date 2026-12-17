@@ -12,6 +12,9 @@ import { detectSections } from './segments.js';
 import { extractMelody, instrumentFill, recoverPhrases } from './melody.js';
 import { resample, ANALYSIS_SR } from './resample.js';
 
+// 測試／診斷可關閉新規則重跑 v40；一般混音不受影響。
+export const VOCAL_MUSIC = { preserveSolo: true };
+
 /** vocals：分離出來的人聲（和 signal 同取樣率），有的話旋律只從人聲抓 */
 export function analyzeSignal(signal, sr, onProgress = () => {}, { melody = false, keepTrack = false, vocals = null } = {}) {
   const stage = (name, a, b) => p => onProgress({ stage: name, progress: a + (b - a) * p });
@@ -47,10 +50,16 @@ export function analyzeFeatures(feat, onProgress = () => {}, { melody = false } 
   const bf = suppressMelody(rawBf, mel);
   // 哪些拍子是音樂（MV 的對白、音效不是）：和弦一律 N.C.、不算旋律
   const music = musicMask(feat.trebleNotch ? beatFeatures({ ...feat, treble: feat.trebleNotch }, times) : rawBf);
-  mel = mel.filter(n => music[Math.min(music.length - 1, n.s >> 2)]);
-  if (melody && feat.fromVocals && feat.mixSalience) mel = recoverPhrases(feat, times, bars, mel, music);
-  if (feat.instTrack) mel = [...mel, ...instrumentFill(feat, times, bars, mel, music)].sort((a, b) => a.s - b.s);
-  const noMusic = maskRanges(music, times);
+  // 扣除人聲後的色度不能用來否定幾乎只有人聲的錄音。只在
+  // 混音與分離音軌的殘差能量很小時，用未扣除的色度判斷旋律／顯示範圍；
+  // 原本的和弦遮罩保留，避免把獨唱音誤當伴奏和弦。
+  const solo = melody && VOCAL_MUSIC.preserveSolo && feat.fromVocals && feat.vocalDominant && feat.trebleRaw;
+  const melodicMusic = solo ? musicMask(beatFeatures({ ...feat, treble: feat.trebleRaw }, times)) : music;
+  mel = mel.filter(n => melodicMusic[Math.min(melodicMusic.length - 1, n.s >> 2)]);
+  if (melody && feat.fromVocals && feat.mixSalience) mel = recoverPhrases(feat, times, bars, mel, melodicMusic);
+  if (feat.instTrack && !solo) mel = [...mel, ...instrumentFill(feat, times, bars, mel, music)].sort((a, b) => a.s - b.s);
+  const noMusic = maskRanges(melodicMusic, times);
+  const harmonicNoMusic = solo ? maskRanges(music, times) : null;
   onProgress({ stage: '辨識和弦', progress: 0.88 });
   const chords = decodeChords(bf, { bars, beatsPerBar, music });
   onProgress({ stage: '判斷調性與段落', progress: 0.93 });
@@ -100,7 +109,7 @@ export function analyzeFeatures(feat, onProgress = () => {}, { melody = false } 
   }
   onProgress({ stage: '完成', progress: 1 });
   return {
-    doc: { beats: times, bpm, tempo, meter, beatsPerBar, bars, chords, key, sections, melody: mel, noMusic, musicStart: noMusic.length && noMusic[0][0] <= times[0] ? noMusic[0][1] : 0 },
+    doc: { beats: times, bpm, tempo, meter, beatsPerBar, bars, chords, key, sections, melody: mel, noMusic, ...(harmonicNoMusic ? { harmonicNoMusic } : {}), musicStart: noMusic.length && noMusic[0][0] <= times[0] ? noMusic[0][1] : 0 },
     features: packFeatures(feat),
   };
 }

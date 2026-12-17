@@ -241,7 +241,7 @@ export class Editor {
     const keyPc = k => ({ tonic: mod12(keyTonicPc(k) - (doc.transpose || 0)), mode: k.mode });
     const keyAt = i => { const sec = this.sectionOfBeatIn(doc, i); return keyPc((sec && sec.key) || doc.key); };
     // 不是音樂的地方（MV 的對白、音效）：舊資料只有 musicStart
-    const ranges = doc.noMusic || (doc.musicStart ? [[0, doc.musicStart]] : []);
+    const ranges = doc.harmonicNoMusic ?? doc.noMusic ?? (doc.musicStart ? [[0, doc.musicStart]] : []);
     const music = musicFromRanges(ranges, doc.beats);
     doc.chords = decodeChords(bf, { bars: doc.bars, beatsPerBar: doc.beatsPerBar, fixedEvents: fixed, keyAt, music })
       .map(e => (doc.transpose && !e.edited ? { ...transposeChord(e, doc.transpose), alts: e.alts?.map(x => transposeChord(x, doc.transpose)) } : e));

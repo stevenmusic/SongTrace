@@ -177,9 +177,16 @@ export function computeFeatures(signal, sr, onProgress = () => {}, { melody = fa
   // ---- 1b. 人聲音高（逐格），之後從和弦頻譜中扣掉人聲的泛音 ----
   // 兩條音高線：旋律用（音域中心 D4，男聲低音也抓得到）；扣人聲用（中心 A4，和弦辨識是用這個設定驗證的。
   // 中心放低時，沒有人聲的歌會把吉他的中音域當成人聲扣掉，和弦變不準）
-  let melSal = sal, useVocals = false, partials = null;
+  let melSal = sal, useVocals = false, partials = null, vocalDominant = false;
   if (melody && vocals && vocalRatio(vocals, signal) >= VOCAL_MIN) {
     useVocals = true;
+    // Identify nearly isolated singing: residual accompaniment energy must
+    // be small relative to the actual source. Do not assume every stem is solo.
+    let residual = 0, total = 0;
+    for (let i = 0; i < signal.length; i += 4) {
+      residual += (signal[i] - vocals[i]) ** 2; total += signal[i] ** 2;
+    }
+    vocalDominant = total > 0 && residual / total < .10;
     melSal = new SalienceAccumulator(sr, nA, framesA);
     partials = vocalSpectrum(sr, nA, framesA);
     stft(vocals, nA, hopA, (f, mag) => {
@@ -283,7 +290,7 @@ export function computeFeatures(signal, sr, onProgress = () => {}, { melody = fa
 
   return {
     partials: partials?.data, mixSalience: useVocals ? sal.data : null,
-    onset, lowOnset, onsetRate: sr / hopA, salience: melody && melSal ? melSal.data : null, pitchTrack: melody ? track : null, fromVocals: useVocals, syllables, syllableDip, instTrack,
+    onset, lowOnset, onsetRate: sr / hopA, salience: melody && melSal ? melSal.data : null, pitchTrack: melody ? track : null, fromVocals: useVocals, vocalDominant, syllables, syllableDip, instTrack,
     treble, trebleRaw, trebleNotch, bass, rms, tonalConcentration, chromaRate: sr / hopB,
     tuning, duration: signal.length / sr,
   };
