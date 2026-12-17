@@ -23,6 +23,7 @@ const assert = require('node:assert/strict');
  const sp = process.env.SONGTRACE_CHROMIUM_MODULE ? require(process.env.SONGTRACE_CHROMIUM_MODULE) : null;
  const browser = await chromium.launch(sp ? {executablePath:await sp.executablePath(),args:sp.args} : {});
  const page = await browser.newPage({viewport:{width:1440,height:650},acceptDownloads:true});
+ await page.addInitScript(()=>Object.defineProperty(navigator,'deviceMemory',{value:8,configurable:true}));
  page.setDefaultTimeout(180000);const errors=[];page.on('pageerror', e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error') console.log('browser:',m.text().slice(0,300));});
  await page.goto(origin);
  await page.waitForSelector('.hero');
@@ -95,6 +96,11 @@ const assert = require('node:assert/strict');
  await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
  // Real Worker run on an alternate WAV; manual grid must not inherit project time.
  await page.getByRole('button',{name:'樂器辨識',exact:true}).click();
+ assert.equal(await page.getByRole('dialog').locator('select').count(),1);
+ assert.equal(await page.getByRole('dialog').locator('input[type=checkbox]').count(),0);
+ const modelURL='https://huggingface.co/TuesdayCrowd/transkun-onnx/resolve/**';
+ let transkunAttempts=0;
+ await page.route(modelURL,route=>{transkunAttempts++;return route.abort();});
  const sr=22050, samples=sr*2, wav=Buffer.alloc(44+samples*2);
  wav.write('RIFF',0);wav.writeUInt32LE(wav.length-8,4);wav.write('WAVEfmt ',8);
  wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);
@@ -108,9 +114,11 @@ const assert = require('node:assert/strict');
  }
  sound.forEach((x,i)=>wav.writeInt16LE(Math.round(Math.max(-1,Math.min(1,x))*32767),44+2*i));
  await page.locator('#instrument-analysis-source').setInputFiles({name:'piano.wav',mimeType:'audio/wav',buffer:wav});
- await page.locator('#instrument-piano-engine').selectOption('dsp');
  await page.getByRole('button',{name:'辨識',exact:true}).click();
  await page.getByRole('button',{name:'辨識 MusicXML',exact:true}).waitFor();
+ assert(transkunAttempts>0);
+ assert(await page.getByText('Transkun V2 無法使用，已改用 Basic Pitch。',{exact:true}).isVisible());
+ assert(await page.getByText('Basic Pitch · piano.wav',{exact:true}).isVisible());
  assert(await page.locator('#detected-piano-bpm').isVisible());
  assert.equal(await page.locator('#detected-piano-bpm').inputValue(),'');
  await page.locator('#detected-piano-bpm').fill('75');
@@ -143,15 +151,14 @@ const assert = require('node:assert/strict');
  await (await originalGridDl).saveAs(path.join(outputs,'detected-original.musicxml'));
  const originalGrid=fs.readFileSync(path.join(outputs,'detected-original.musicxml'),'utf8');
  assert(originalGrid.includes('<beats>4</beats>')&&originalGrid.includes('<per-minute>120</per-minute>')&&originalGrid.includes('第一拍待確認'));
+ await page.unroute(modelURL);
  if(process.env.SONGTRACE_TK_WAV && process.env.SONGTRACE_TK_ASSETS){
-   const modelURL='https://huggingface.co/TuesdayCrowd/transkun-onnx/resolve/**';
    await page.route(modelURL, route=>{
      const name=path.basename(new URL(route.request().url()).pathname);
      return route.fulfill({path:path.join(process.env.SONGTRACE_TK_ASSETS,name),
        contentType:'application/octet-stream',headers:{'access-control-allow-origin':'*'}});
    });
    await page.locator('#instrument-analysis-source').setInputFiles(process.env.SONGTRACE_TK_WAV);
-   await page.locator('#instrument-piano-engine').selectOption('transkun');
    await page.getByRole('button',{name:'辨識',exact:true}).click();
    await page.getByText(/Transkun V2 · /).waitFor({timeout:360000});
    await page.locator('#detected-piano-bpm').fill('120');
@@ -173,9 +180,10 @@ const assert = require('node:assert/strict');
  }
  await page.evaluate(async b=>{const {store}=await import('/js/model/store.js');await store.putAudio('test',new Blob([new Uint8Array(b)],{type:'audio/wav'}));},Array.from(percussion));
  await page.getByRole('button',{name:'鼓譜',exact:true}).click();
+ assert.equal(await page.getByRole('button',{name:/高精度分軌辨識/}).count(),0);
  assert(await page.getByRole('button',{name:'MusicXML',exact:true}).isDisabled());
  await page.getByRole('button',{name:'辨識鼓組',exact:true}).click();
- await page.getByText(/辨識到 .* 次擊打/).waitFor();
+ await page.getByText(/辨識到 .* 次擊打（訊號分析）/).waitFor();
  if(process.env.SONGTRACE_DRUM_ASSETS){
    await page.locator('.desktop-timeline').fill('0');
    await page.waitForFunction(()=>document.querySelector('.time').textContent==='0:00');

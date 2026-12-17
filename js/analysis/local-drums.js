@@ -9,9 +9,9 @@ export function isLocalDrumSite(location = globalThis.location) {
   return location?.origin === 'http://127.0.0.1:8765';
 }
 
-export async function localDrumStatus() {
+export async function localDrumStatus({ signal } = {}) {
   if (!isLocalDrumSite()) return null;
-  const res = await fetch(ROOT + 'status', { headers: HEADER, cache: 'no-store', redirect: 'error' });
+  const res = await fetch(ROOT + 'status', { signal, headers: HEADER, cache: 'no-store', redirect: 'error' });
   if (!res.ok) throw new Error('無法連線到本機鼓辨識器');
   return res.json();
 }

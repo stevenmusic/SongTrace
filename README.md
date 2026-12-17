@@ -108,7 +108,7 @@ node license/mtk-license.test.mjs # 前端授權模組 + Worker 整合
 
 合成資料不等於真實歌曲的準確度；請依相同標註與固定測試集比較版本。
 
-鋼琴可以選 Transkun V2（獨奏／鋼琴單軌）、Basic Pitch（本機輕量 ONNX）或 DSP；Transkun 第一次使用下載約 56 MB，失敗時明確標示實際使用的備援方法。公開版鼓辨識維持現有訊號分析，本機版可選 ADT_STR 和研究用分軌。木吉他仍可選用 Basic Pitch。可在同一作品中臨時選另一條本機音軌，不改動原曲或上傳音訊。`node tests/basic-pitch.mjs` 與 `node tests/transkun.mjs` 驗證辨識；桌面畫面回歸可安裝 Playwright/Chromium 後執行 `node tests/desktop-ui.cjs`。
+辨識時只選樂器及（選填）單樂器音軌。SongTrace 自動選模型：桌面鋼琴優先用 Transkun V2，行動裝置與低記憶體裝置用 Basic Pitch；吉他單軌用 Basic Pitch。公開版鼓辨識使用訊號分析，已安裝的本機版自動套用 ADT_STR，已啟用研究分軌的作品原音會先用 HTDemucs。如果改用備援方法，結果會明確標示。不改動作品原音或上傳錄音。`node tests/auto-instrument.mjs` 驗證自動選擇，桌面畫面回歸可安裝 Playwright/Chromium 後執行 `node tests/desktop-ui.cjs`。
 
 實錄基準與來源見 [探索性實錄測試](docs/real-recording-benchmark.md)。使用自己的 WAV 和 {"beats":[...],"downbeats":[...]} 秒數標註執行 `node tests/real-beats.mjs audio.wav annotations.json 30`，便能比較前 30 秒的絕對時間拍點／第一拍 F1。
 

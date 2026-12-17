@@ -16,12 +16,10 @@ const { chromium } = require('playwright');
     const page = await browser.newPage();
     await page.goto('http://127.0.0.1:8765/');
     const r = await page.evaluate(async bytes => {
-      const m = await import('/js/analysis/local-drums.js');
-      const config = await m.localDrumStatus();
-      if (!config?.drums || !config?.separate) throw Error('Local research models not available');
+      const { recognizeInstrument } = await import('/js/analysis/auto-instrument.js');
       const audio = new Blob([Uint8Array.from(atob(bytes), c => c.charCodeAt(0))], { type: 'audio/wav' });
-      const result = await m.analyzeLocalDrums(audio, { split: true, maxSeconds: 4 });
-      return [result.method, result.events.length, result.duration];
+      const result = await recognizeInstrument(audio, { mode: 'drums', maxSeconds: 4 });
+      return [result.method, result.events.length, result.duration, result.notice];
     }, fs.readFileSync(source).toString('base64'));
     assert.equal(r[0], 'htdemucs-adt-str');
     assert(r[1] > 0 && r[2] <= 4.01);
