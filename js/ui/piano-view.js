@@ -1,5 +1,6 @@
 // 鋼琴伴奏畫面：選程度、試聽、匯出；譜面用 OSMD 畫大譜表
 import { h, toast } from './dom.js';
+import { sheetHooks } from './sheet-hooks.js';
 import { getSettings, setSetting } from '../settings.js';
 import { arrangePiano, pianoSource, LEVELS } from '../theory/piano.js';
 import { toPianoXML } from '../export/piano-xml.js';
@@ -61,12 +62,12 @@ export function renderPianoView(ctx, opts) {
     h('div', { class: 'seg' }, LEVELS.map(l => h('button', {
       class: l.id === pa.level ? 'on' : '', onclick: () => setSetting('pianoLevel', l.id),
     }, l.name))),
-    h('p', { class: 'muted' }, lv ? lv.desc : ''),
+    h('p', { class: 'muted' }, lv ? '鋼琴編排 · '+lv.desc : ''),
     h('div', { class: 'row wrap' },
       toggle('pianoSound', '🎹 播放鋼琴'),
       toggle('pianoOriginal', '🎧 播放原曲'),
       h('span', { class: 'spacer' }),
-      h('button', { class: 'chip-btn', onclick: () => exportXML(ctx, xml, levelName) }, '匯出鋼琴譜'),
+      h('button', { class: 'chip-btn', onclick: () => sheetHooks.openInstrumentAnalysis?.(ctx) }, '辨識原演奏'),
       h('button', { class: 'chip-btn', onclick: () => exportMidi(ctx, pa, levelName) }, '匯出 MIDI'),
     ),
   );
@@ -84,11 +85,6 @@ export function pianoStatusText(ctx) {
   if (st.state === 'ready') return '鋼琴音色：Salamander 三角鋼琴（ScrollScore 調整版）';
   if (st.state === 'error') return '鋼琴音色下載失敗，先用簡單的音色播放';
   return '';
-}
-
-async function exportXML(ctx, xml, levelName) {
-  const r = await shareFile(new Blob([xml], { type: 'application/vnd.recordare.musicxml+xml' }), `${safeName(ctx.project.name)}-鋼琴${levelName}.musicxml`);
-  if (r === 'downloaded') toast('已下載鋼琴譜，可用 MuseScore 開啟');
 }
 
 async function exportMidi(ctx, pa, levelName) {

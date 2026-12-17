@@ -32,23 +32,27 @@ let engraveMod = null;
 const loadEngrave = () => (engraveMod ??= import('./engrave.js'));
 
 // 同樣的內容不重畫（OSMD 繪製一首歌要一兩秒）
-let cache = { key: '', el: null };
+
 
 export function renderStaff(ctx, { width, xml = null }) {
   xml ??= toMusicXML(ctx.ed, ctx.project.name);
   const key = xml.replace(/<encoding-date>.*?<\/encoding-date>/, '') + '|' + Math.round(width / 50);
+  const cache=ctx.staffCache ??= new Map();
+  const previous=cache.get(key);
+  if(previous){cache.delete(key);cache.set(key,previous);return previous;}
   const barEls = new Map();
-  if (cache.key === key && cache.el) return { el: cache.el, barEls };
   const box = h('div', { class: 'staff-box' });
   const status = h('p', { class: 'muted' }, '五線譜載入中…');
   const el = h('div', { class: 'staff-view' }, status, box);
-  cache = { key, el };
+  const result={el,barEls};
+  cache.set(key,result);
+  if(cache.size>5)cache.delete(cache.keys().next().value);
   drawStaff(box, xml, width).then(() => status.remove()).catch(err => {
     console.error(err);
-    cache = { key: '', el: null };
+    if(cache.get(key)===result)cache.delete(key);
     status.textContent = err?.message || '五線譜繪製失敗';
   });
-  return { el, barEls };
+  return result;
 }
 
 
@@ -65,6 +69,8 @@ async function drawStaff(box, xml, width, { print = false } = {}) {
     drawPartNames: false, drawMeasureNumbers: true,
     drawingParameters: width < 600 ? 'compacttight' : 'default',
     newSystemFromXML: false, autoBeam: false,
+    // A drum kit stays on five lines even if the excerpt contains only one drum.
+    ...(/<part-name>Drum Set<\/part-name>/.test(xml) ? {percussionOneLineCutoff:0} : {}),
     ...(print ? { pageFormat: 'A4_P', pageBackgroundColor: '#ffffff' } : {}),
   });
   E.engraveSetup(osmd);

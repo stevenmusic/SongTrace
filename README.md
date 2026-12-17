@@ -111,3 +111,11 @@ node license/mtk-license.test.mjs # 前端授權模組 + Worker 整合
 實錄基準與來源見 [探索性實錄測試](docs/real-recording-benchmark.md)。使用自己的 WAV 和 {"beats":[...],"downbeats":[...]} 秒數標註執行 `node tests/real-beats.mjs audio.wav annotations.json 30`，便能比較前 30 秒的絕對時間拍點／第一拍 F1。
 
 鼓組重疊擊打及實錄評估見 [鼓組辨識驗證](docs/drum-evaluation.md)。小節第一拍的證據不足時會提示待確認，可在小節線工具手動調整；暫用格線不會被當成已驗證的速度或第一拍標在匯出的譜上。
+
+### 四譜種工作台
+
+作品在同一播放器和拍格下切換 Lead Sheet、鋼琴、吉他與鼓譜。Lead Sheet 下保留五線、簡譜及和弦編輯；鋼琴保留初／中／高三級和原演奏辨識入口。吉他單音版對齊標準寫譜音高的五線與六線（MusicXML 記錄響音低八度），可匯出配對譜，不改原旋律。多聲部完整獨奏尚未開放。
+
+鼓譜從作品原音辨識，依作品拍格量化，保留同時擊打；目前四類，不擅自細分開閉鈸。辨識結果留在本次工作台、可跨頁籤返回，關閉作品後需重新辨識。預覽與 A4 PDF 共用原有 ScrollScore `engrave.js`，已與 ScrollScore 提交 `39190e8` 的同段記譜規則比較。曲名與歌詞仍用文字字體；樂譜符號遵循 ScrollScore 的 Bravura 規則。
+
+鋼琴繼續讀取 ScrollScore 的 Salamander 取樣。鼓譜從目前播放位置試聽最長 20 秒，使用 ScrollScore 的 **Wilkinson Audio Naked Drums** FLAC（[取樣來源](https://github.com/stevenmusic/drum-samples)，[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)）。四類辨識結果以代表性鼓件播放；取樣相同，不宣稱重現 ScrollScore 完整混音鏈、鼓件細分或原錄音力度。載入失敗會明示，不暗換音色。

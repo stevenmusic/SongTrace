@@ -25,7 +25,7 @@ export function toGuitarTabXML(ed, title, notes) {
   }
   const out = ['<?xml version="1.0" encoding="UTF-8"?>',
     '<score-partwise version="4.0">', `<work><work-title>${escape(title)}</work-title></work>`,
-    '<part-list><score-part id="P1"><part-name>Guitar TAB</part-name></score-part></part-list><part id="P1">'];
+    '<part-list><score-part id="P1"><part-name>Guitar</part-name></score-part></part-list><part id="P1">'];
   const validEdge = (a,b) => a && b && a.s+a.d===b.s && a.string===b.string &&
     Object.hasOwn(effect,b.technique) && a.s>=bars[0].start*4;
   let cursor=0, num=1, prevMeter=0;
@@ -35,14 +35,17 @@ export function toGuitarTabXML(ed, title, notes) {
     if (!idx || length!==prevMeter) {
       out.push('<attributes>'+(!idx?'<divisions>4</divisions>':'')+
         `<time><beats>${length}</beats><beat-type>4</beat-type></time>`+
-        (!idx?`<clef><sign>TAB</sign><line>5</line></clef><staff-details><staff-lines>6</staff-lines>${tuning}</staff-details>`:'')+'</attributes>');
+        (!idx?`<staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>TAB</sign><line>5</line></clef><staff-details number="2"><staff-lines>6</staff-lines>${tuning}</staff-details><transpose number="1"><chromatic>0</chromatic><octave-change>-1</octave-change></transpose>`:'')+'</attributes>');
     }
     prevMeter=length;
     if (!idx) out.push(tempoDirection(doc));
+    const standard=[], tab=[];
     let t=a;
     const restTo = e => {
       for (const d of splitTicks(e-t,t-a,{bar:b-a,rest:true})) {
-        out.push(`<note><rest/><duration>${d}</duration><voice>1</voice>${typeXML(d)}</note>`);
+        const rest = `<note><rest/><duration>${d}</duration><voice>`;
+        standard.push(rest+`1</voice>${typeXML(d)}<staff>1</staff></note>`);
+        tab.push(rest+`2</voice>${typeXML(d)}<staff>2</staff></note>`);
         t+=d;
       }
     };
@@ -63,13 +66,18 @@ export function toGuitarTabXML(ed, title, notes) {
         if(!tieOut && validEdge(n,notes[i+1])) link(notes[i+1].technique,'start');
         const ties=(tag)=>(tieIn?`<${tag} type="stop"/>`:'')+(tieOut?`<${tag} type="start"/>`:'');
         const fingering=n.finger && !tieIn ? `<fingering>${n.finger}</fingering>` : '';
-        out.push('<note>'+pitchXML(n.p,doc.key)+`<duration>${d}</duration>`+ties('tie')+
-          '<voice>1</voice>'+typeXML(d)+'<stem>none</stem><notations>'+ties('tied')+links+
+        const span = `<duration>${d}</duration>`+ties('tie');
+        const standardNotations = ties('tied')+(fingering?`<technical>${fingering}</technical>`:'');
+        standard.push('<note>'+pitchXML(n.p+12,doc.key)+span+'<voice>1</voice>'+typeXML(d)+'<staff>1</staff>'+
+          (standardNotations?`<notations>${standardNotations}</notations>`:'')+'</note>');
+        tab.push('<note dynamics="0">'+pitchXML(n.p,doc.key)+`<duration>${d}</duration>`+ties('tie')+
+          '<voice>2</voice>'+typeXML(d)+'<stem>none</stem><staff>2</staff><notations>'+ties('tied')+links+
           `<technical>${fingering}${tech.join('')}<string>${n.string}</string><fret>${n.fret}</fret></technical></notations></note>`);
         t+=d;
       }
     }
-    restTo(b); out.push('</measure>');
+    restTo(b);
+    out.push(...standard, `<backup><duration>${b-a}</duration></backup>`, ...tab, '</measure>');
   }
   return out.join('\n')+'\n</part></score-partwise>';
 }

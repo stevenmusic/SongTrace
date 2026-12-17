@@ -63,6 +63,14 @@ sheetHooks.exportDebug = async ctx => {
 sheetHooks.exportMusicXML = async ctx => {
   if (!requirePaid('匯出 MusicXML')) return;
   try {
+    if (['guitar','drums'].includes(getSettings().view)) {
+      const spec=ctx.workspaceExport?.();
+      if(!spec){toast('請先產出目前的譜面');return;}
+      const result=await shareFile(new Blob([spec.xml],{type:'application/vnd.recordare.musicxml+xml'}),
+        safeName(ctx.project.name+spec.suffix)+'.musicxml');
+      if(result==='downloaded')toast('已下載目前譜面的 MusicXML');
+      return;
+    }
     const piano = getSettings().view === 'piano';
     const pa = piano ? currentArrangement(ctx) : null;
     const levelName = pa ? (LEVELS.find(l => l.id === pa.level)?.name || '') : '';
@@ -77,6 +85,11 @@ sheetHooks.exportPDF = async ctx => {
   if (!requirePaid('匯出 PDF')) return;
   try {
     const s = { ...getSettings() };
+    if (['guitar','drums'].includes(s.view)) {
+      const spec=ctx.workspaceExport?.();
+      if(!spec){toast('請先產出目前的譜面');return;}
+      await printScore(ctx,{view:'staff'},spec);return;
+    }
     const pa = s.view === 'piano' ? currentArrangement(ctx) : null;
     const levelName = pa ? (LEVELS.find(l => l.id === pa.level)?.name || '') : '';
     const xml = pa ? toPianoXML(ctx.ed, ctx.project.name, pa.arr, levelName) : null;
@@ -134,7 +147,7 @@ sheetHooks.mount = (ctx, { bottom }) => {
   const offPianoSettings = onSettingsChange(name => { if (['view', 'pianoSound', 'pianoOriginal', 'pianoLevel'].includes(name)) syncPiano(true); });
   const offPianoEdit = ed.onChange(() => { if (synth.running) syncPiano(true); });
 
-  const playBtn = h('button', { class: 'play-btn', 'aria-label': '播放', onclick: () => { ctx.synthUnlock(); player && (player.paused ? player.play() : player.pause()); } }, '▶');
+  const playBtn = h('button', { class: 'play-btn', 'aria-label': '播放', onclick: () => { if(player?.paused)ctx.stopDrumPreview?.();ctx.synthUnlock(); player && (player.paused ? player.play() : player.pause()); } }, '▶');
   const time = h('span', { class: 'time' }, '0:00');
   const durationText = h('span', { class: 'desktop-duration' }, ' / 0:00');
   const timeline = h('input', { class: 'desktop-timeline', type: 'range', min: 0, max: 0, value: 0, step: 0.05, disabled: true,

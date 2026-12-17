@@ -145,7 +145,50 @@ const assert = require('node:assert/strict');
  assert(originalGrid.includes('<beats>4</beats>')&&originalGrid.includes('<per-minute>120</per-minute>')&&originalGrid.includes('第一拍待確認'));
  await page.getByRole('button',{name:'關閉',exact:true}).click();
  console.log('Detected piano Worker, original/standalone grids, XML and PDF passed');
- await page.evaluate(async()=>{
+ // Real Worker -> on-screen percussion score -> current-tab export.
+ const percussion=Buffer.from(wav);
+ for(let i=44;i<percussion.length;i++)percussion[i]=0;
+ for(const t0 of [.24,.65,1.04,1.46])for(let i=0;i<sr*.15;i++){
+   const t=i/sr,x=.9*Math.sin(2*Math.PI*(82*t-100*t*t))*Math.exp(-32*t);
+   percussion.writeInt16LE(Math.round(x*32767),44+2*(Math.round(t0*sr)+i));
+ }
+ await page.evaluate(async b=>{const {store}=await import('/js/model/store.js');await store.putAudio('test',new Blob([new Uint8Array(b)],{type:'audio/wav'}));},Array.from(percussion));
+ await page.getByRole('button',{name:'鼓譜',exact:true}).click();
+ assert(await page.getByRole('button',{name:'MusicXML',exact:true}).isDisabled());
+ await page.getByRole('button',{name:'辨識鼓組',exact:true}).click();
+ await page.getByText(/辨識到 .* 次擊打/).waitFor();
+ if(process.env.SONGTRACE_DRUM_ASSETS){
+   await page.locator('.desktop-timeline').fill('0');
+   await page.waitForFunction(()=>document.querySelector('.time').textContent==='0:00');
+   await page.route('https://stevenmusic.github.io/ScrollScore/drums/**',async route=>{
+     const filename=path.basename(new URL(route.request().url()).pathname);
+     await route.fulfill({path:path.join(process.env.SONGTRACE_DRUM_ASSETS,filename),headers:{'access-control-allow-origin':'*'}});
+   });
+   await page.evaluate(()=>{
+     const start=AudioBufferSourceNode.prototype.start;
+     window.drumSampleStarts=0;
+     AudioBufferSourceNode.prototype.start=function(...args){window.drumSampleStarts++;return start.apply(this,args);};
+   });
+   await page.getByRole('button',{name:'試聽／停止鼓譜',exact:true}).click();
+   await page.waitForFunction(()=>window.drumSampleStarts>0);
+   await page.getByRole('button',{name:'試聽／停止鼓譜',exact:true}).click();
+   console.log('Real ScrollScore FLAC decoded and scheduled by Web Audio');
+ }
+ await page.locator('.score-workspace .staff-box svg').first().waitFor();
+ const drumDl=page.waitForEvent('download');
+ await page.getByRole('button',{name:'MusicXML',exact:true}).click();
+ await (await drumDl).saveAs(path.join(outputs,'drums.musicxml'));
+ const dx=fs.readFileSync(path.join(outputs,'drums.musicxml'),'utf8');
+ assert(dx.includes('<sign>percussion</sign>')&&dx.includes('<unpitched>'));
+ await page.evaluate(()=>window.__printed=false);
+ await page.getByRole('button',{name:'PDF',exact:true}).click();
+ await page.waitForFunction(()=>window.__printed);
+ await page.pdf({path:path.join(outputs,'drums.pdf'),preferCSSPageSize:true});
+ await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
+ await page.getByRole('button',{name:'Lead Sheet',exact:true}).click();
+ await page.getByRole('button',{name:'鼓譜',exact:true}).click();
+ assert(await page.getByRole('button',{name:'重新辨識鼓組',exact:true}).isVisible());
+  await page.evaluate(async()=>{
   const {store}=await import('/js/model/store.js');const {flow}=await import('/js/flow.js');
   const beats=Array.from({length:12},(_,i)=>i*.6);
   const doc={beats,bpm:100,beatsPerBar:3,bars:[1,4,7,10],chords:[{b:0,root:null,q:null,bass:null,conf:1}],key:{tonic:'C',mode:'major'},
@@ -154,28 +197,26 @@ const assert = require('node:assert/strict');
   await store.putProject({id:'guitar-tab-fixture',name:'吉他試彈',doc,original:structuredClone(doc),updatedAt:Date.now()});
   await flow.openProject('guitar-tab-fixture');
  });
- await page.getByRole('button',{name:'更多',exact:true}).click();
- await page.getByRole('button',{name:/吉他獨奏 TAB/}).click();
- await page.getByRole('heading',{name:'吉他獨奏 TAB'}).waitFor();
- assert(await page.getByRole('button',{name:'吉他 TAB MusicXML',exact:true}).isDisabled());
- await page.locator('#guitar-tab-frets').selectOption('20');
- assert(await page.getByText(/第 [1-6] 弦/).count()>0);
+ await page.getByRole('button',{name:'吉他',exact:true}).click();
+ await page.getByRole('heading',{name:'吉他 · 單音旋律'}).waitFor();
+ assert(await page.getByRole('button',{name:'MusicXML',exact:true}).isDisabled());
+ await page.getByLabel('最高品').selectOption('20');
  const tabDl=page.waitForEvent('download');
- await page.getByRole('button',{name:'吉他 TAB MusicXML',exact:true}).click();
+ await page.getByRole('button',{name:'MusicXML',exact:true}).click();
  await (await tabDl).saveAs(path.join(outputs,'guitar-tab.musicxml'));
  const tabXml=fs.readFileSync(path.join(outputs,'guitar-tab.musicxml'),'utf8');
- assert(tabXml.includes('<sign>TAB</sign>')&&tabXml.includes('<staff-lines>6</staff-lines>')&&tabXml.includes('<fret>'));
+ assert(tabXml.includes('<staves>2</staves>')&&tabXml.includes('<sign>TAB</sign>')&&tabXml.includes('<sign>G</sign>'));
  for(const technique of ['hammer-on','pull-off','slide'])assert(tabXml.includes('<'+technique+' number="1" type="start">'));
  await page.evaluate(()=>window.__printed=false);
- await page.getByRole('button',{name:'吉他 TAB PDF',exact:true}).click();
+ await page.getByRole('button',{name:'PDF',exact:true}).click();
  await page.waitForFunction(()=>window.__printed===true);
  assert(await page.locator('#print-score svg').count()>0);
  await page.pdf({path:path.join(outputs,'guitar-tab.pdf'),preferCSSPageSize:true,printBackground:true});
  await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
- await page.getByRole('button',{name:'關閉',exact:true}).click();
- console.log('Guitar TAB panel, MusicXML download and rendered A4 PDF passed');
+ console.log('Four score families; drum Worker to MusicXML/PDF and paired guitar TAB passed');
  await page.setViewportSize({width:390,height:844});await page.waitForTimeout(1000);
  assert(!(await page.getByRole('button',{name:'MusicXML',exact:true}).isVisible()));
+ assert(await page.getByRole('button',{name:'匯出',exact:true}).isVisible());
  await page.getByRole('button',{name:'更多',exact:true}).click();
  assert(await page.getByRole('button',{name:'🎼 匯出 MusicXML'}).isVisible());
  console.log('page errors',errors);assert.equal(errors.length,0);

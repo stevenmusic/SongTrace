@@ -38,11 +38,21 @@ export async function renderSheet(project, packedFeatures) {
     h('h1', null, project.name),
     undoBtn, redoBtn,
     h('div', { class: 'desktop-exports no-print' }, xmlBtn, pdfBtn),
+    h('button',{class:'btn mobile-score-export no-print',onclick:()=>openPanel(close=>h('div',null,
+      h('h3',null,'匯出目前譜面'),
+      h('div',{class:'row'},
+        h('button',{class:'btn',disabled:xmlBtn.disabled,onclick:()=>{close();sheetHooks.exportMusicXML?.(ctx);}},'MusicXML'),
+        h('button',{class:'btn primary',disabled:pdfBtn.disabled,onclick:()=>{close();sheetHooks.exportPDF?.(ctx);}},'PDF')),
+      h('button',{class:'btn',onclick:close},'關閉')))},'匯出'),
     h('button', { class: 'icon-btn', 'aria-label': '更多', onclick: () => openMenu() }, '⋯'),
   );
 
   // ---------- 工具列 ----------
   const notationSeg = h('div', { class: 'seg' });
+  const kinds = [['lead','Lead Sheet'],['piano','鋼琴'],['guitar','吉他'],['drums','鼓譜']];
+  const leadViews=['staff','jianpu','chords'];
+  let leadView=leadViews.includes(getSettings().view)?getSettings().view:(getSettings().leadView||'staff');
+  const scoreNav=h('nav',{class:'score-nav no-print','aria-label':'譜種'});
   const viewSeg = h('div', { class: 'seg view-seg' });
   const modeSeg = h('div', { class: 'seg' });
   const transLabel = h('span', { style: { fontWeight: 700, minWidth: '64px', textAlign: 'center' } });
@@ -72,7 +82,7 @@ export async function renderSheet(project, packedFeatures) {
   const banner = h('div');
   const content = h('div', { class: 'content' }, banner, head, layout);
   const bottom = h('div', { class: 'editor-bottom' });
-  const el = h('div', { class: 'screen editor-screen' }, topbar, toolbar, content, bottom);
+  const el = h('div', { class: 'screen editor-screen' }, topbar, scoreNav, toolbar, content, bottom);
   ctx.root = el;
   let barEls = new Map();
 
@@ -82,8 +92,17 @@ export async function renderSheet(project, packedFeatures) {
     notationSeg.replaceChildren(...[['letter', 'C'], ['roman', one], ['both', one + '+C']].map(([v, t]) =>
       h('button', { class: s.notation === v ? 'on' : '', 'aria-label': { letter: '英文和弦', roman: '級數', both: '級數加英文' }[v], onclick: () => setSetting('notation', v) }, t)));
     const view = currentView();
-    viewSeg.replaceChildren(...[['chords', '和弦'], ['jianpu', '簡譜'], ['staff', '五線'], ['piano', '鋼琴']].map(([v, t]) =>
-      h('button', { class: view === v ? 'on' : '', onclick: () => pickView(v) }, t)));
+    const kind = leadViews.includes(view) ? 'lead' : view;
+    scoreNav.replaceChildren(...kinds.map(([v,t]) => h('button',{
+      type:'button', 'aria-pressed':String(kind===v), class:kind===v?'on':'',
+      onclick:e=>{pickView(v==='lead'?leadView:v);scoreNav.children[kinds.findIndex(([id])=>id===v)]?.focus({preventScroll:true});}
+    },t)));
+    const lead=kind==='lead';
+    viewSeg.classList.toggle('hidden',!lead);
+    notationSeg.classList.toggle('hidden',!lead || view==='staff');
+    modeSeg.classList.toggle('hidden',!lead || view==='staff');
+    viewSeg.replaceChildren(...[['staff','五線'],['jianpu','簡譜'],['chords','和弦']].map(([v,t])=>
+      h('button',{class:view===v?'on':'','aria-pressed':String(view===v),onclick:()=>pickView(v)},t)));
     modeSeg.replaceChildren(
       h('button', { class: state.mode === 'play' ? 'on' : '', onclick: () => { state.mode = 'play'; renderToolbar(); } }, '▶ 聆聽'),
       h('button', { class: state.mode === 'edit' ? 'on' : '', onclick: () => { state.mode = 'edit'; renderToolbar(); } }, '✎ 編輯'),
@@ -92,6 +111,8 @@ export async function renderSheet(project, packedFeatures) {
     transLabel.textContent = keyLabel(ed.doc.key) + (t ? ` (${t > 0 ? '+' : ''}${t})` : '');
     xmlBtn.title = view === 'piano' ? '匯出目前程度的鋼琴譜 MusicXML' : '匯出旋律與和弦 MusicXML';
     pdfBtn.title = '將目前顯示的譜面儲存成 PDF';
+    const localExport=['guitar','drums'].includes(view);
+    xmlBtn.disabled=pdfBtn.disabled=localExport && !ctx.workspaceExport;
     undoBtn.disabled = !ed.canUndo;
     redoBtn.disabled = !ed.canRedo;
   }
@@ -115,10 +136,10 @@ export async function renderSheet(project, packedFeatures) {
         if (me != null) parts.push(`${fmtSec(me)} 之後`);
         return parts.length ? h('p', { class: 'muted small' }, `音檔${parts.join('、')}沒有音樂（例如 MV 的對白、音效），已略過；小節從音樂開始的地方算起。`) : null;
       })(),
-      h('div', { class: 'legend' }, h('span', null, h('span', { class: 'chip' }), ' AI 沒把握的和弦'),
+      leadViews.includes(currentView()) || currentView()==='piano' ? h('div', { class: 'legend' }, h('span', null, h('span', { class: 'chip' }), ' AI 沒把握的和弦'),
         h('span', null, state.mode === 'edit'
           ? (currentView() === 'chords' ? '點小節可以修改和弦' : currentView() === 'jianpu' ? '點音符改旋律與歌詞，點上方和弦改和弦' : currentView() === 'piano' ? '鋼琴譜依和弦與旋律自動編寫；改和弦或旋律後會跟著更新' : '五線譜只供檢視；修改請切到簡譜或和弦')
-          : (currentView() === 'chords' ? '點小節從那裡播放' : '點音符從那裡播放'))),
+          : (currentView() === 'chords' ? '點小節從那裡播放' : '點音符從那裡播放'))) : null,
     ].filter(Boolean));
     const src = d.melodySource;
     banner.replaceChildren(...[src?.mix && d.melody?.length && h('div', { class: 'banner no-print' },
@@ -137,7 +158,7 @@ export async function renderSheet(project, packedFeatures) {
 
   // 簡譜與五線譜需要旋律，屬於付費功能
   function currentView() {
-    const v = getSettings().view || 'chords';
+    const v = getSettings().view || 'staff';
     return v !== 'chords' && !entitlement.paid ? 'chords' : v;
   }
   function pickView(v) {
@@ -146,14 +167,16 @@ export async function renderSheet(project, packedFeatures) {
       sheetHooks.openPaywall?.();
       return;
     }
-    setSetting('view', v);
+    if(leadViews.includes(v)){leadView=v; if(getSettings().leadView!==v)setSetting('leadView',v);}
+    if(getSettings().view!==v)setSetting('view',v);
   }
 
   function render() {
+    ctx.workspaceExport=null;
     renderToolbar();
     renderHead();
     const view = currentView();
-    const summary = entitlement.paid && view !== 'piano' ? summaryBlock(ed) : null;
+    const summary = entitlement.paid && leadViews.includes(view) ? summaryBlock(ed) : null;
     const useSide = wideMQ.matches;
     layout.classList.toggle('has-side', useSide);
     const innerWidth = sheetWrap.clientWidth - (useSide ? 32 : 0);
@@ -183,7 +206,10 @@ export async function renderSheet(project, packedFeatures) {
     if (view === 'jianpu') { r = renderJianpu(ed, getSettings(), opts); ctx.noteEls = r.noteEls; }
     else if (view === 'staff' && sheetHooks.renderStaff) r = sheetHooks.renderStaff(ctx, opts);
     else if (view === 'piano' && sheetHooks.renderPiano) r = sheetHooks.renderPiano(ctx, opts);
+    else if (view === 'guitar') r = sheetHooks.renderGuitarWorkspace(ctx, opts);
+    else if (view === 'drums') r = sheetHooks.renderDrumWorkspace(ctx, opts);
     else r = renderLeadSheet(ed, getSettings(), opts);
+    xmlBtn.disabled=pdfBtn.disabled=['guitar','drums'].includes(view) && !ctx.workspaceExport;
     barEls = r.barEls;
     ctx.barEls = barEls;
     sheetWrap.replaceChildren(...[useSide ? null : summary, r.el].filter(Boolean));
@@ -192,7 +218,10 @@ export async function renderSheet(project, packedFeatures) {
     if (state.playingBar != null) barEls.get(state.playingBar)?.classList.add('playing');
   }
   function renderDesktopTools(view) {
-    const tools = [
+    const tools = (view==='drums'||view==='guitar') ? [
+      ['調整第一拍與小節線', () => sheetHooks.openAlign?.(ctx)],
+      ['調整速度',openTempo],
+    ] : [
       ['調整第一拍與小節線', () => sheetHooks.openAlign?.(ctx)],
       ['調整速度', openTempo],
       ['和弦圖與移調夾', () => { if (entitlement.paid) openDiagrams(ctx); else sheetHooks.openPaywall?.(); }],
@@ -208,7 +237,7 @@ export async function renderSheet(project, packedFeatures) {
       for (let b = sec.startBar; b < sec.endBar && !first; b++) first = barEls.get(b);
       return h('button', { class: 'editor-section-link', type: 'button', onclick: () => {
         if (!first) return;
-        const y = first.getBoundingClientRect().top + window.scrollY - topbar.offsetHeight - toolbar.offsetHeight - 18;
+        const y = first.getBoundingClientRect().top + window.scrollY - topbar.offsetHeight - scoreNav.offsetHeight - toolbar.offsetHeight - 18;
         window.scrollTo({ top: Math.max(0, y), behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
       } }, h('span', { class: 'section-name' }, sec.label), h('span', { class: 'section-range' }, (sec.startBar + 1) + '–' + sec.endBar));
     });
@@ -295,7 +324,10 @@ export async function renderSheet(project, packedFeatures) {
     if (kind === 'undo') toast('已復原');
     if (kind === 'reset') toast('已回到 AI 最初的結果');
   });
-  const offSettings = onSettingsChange(() => render());
+  const offSettings = onSettingsChange(name => {
+    if(name==='view' && currentView()!=='drums')ctx.stopDrumPreview?.();
+    render();
+  });
   let lastW = window.innerWidth;
   const onResize = () => { if (Math.abs(window.innerWidth - lastW) > 20) { lastW = window.innerWidth; render(); } };
   window.addEventListener('resize', onResize);
@@ -306,10 +338,12 @@ export async function renderSheet(project, packedFeatures) {
   const topRO = typeof ResizeObserver === 'function'
     ? new ResizeObserver(() => {
       el.style.setProperty('--topbar-h', topbar.offsetHeight + 'px');
-      el.style.setProperty('--toolbar-h', toolbar.offsetHeight + 'px');
+      el.style.setProperty('--score-nav-h', scoreNav.offsetHeight + 'px');
+      el.style.setProperty('--toolbar-h', (toolbar.offsetHeight+scoreNav.offsetHeight) + 'px');
     }) : null;
   topRO?.observe(topbar);
   topRO?.observe(toolbar);
+  topRO?.observe(scoreNav);
   const onHide = () => { if (document.visibilityState === 'hidden') flush(); };
   document.addEventListener('visibilitychange', onHide);
 
@@ -327,6 +361,7 @@ export async function renderSheet(project, packedFeatures) {
       topRO?.disconnect();
       toolbarRO?.disconnect();
       document.removeEventListener('visibilitychange', onHide);
+      ctx.disposeDrums?.();
       extra.destroy && extra.destroy();
     },
   };

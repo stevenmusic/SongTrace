@@ -8,9 +8,9 @@ import { safeName, shareFile } from '../export/share.js';
 import { tickTime } from '../analysis/melody.js';
 
 const label = {'hammer-on':'槌音 H','pull-off':'勾音 P','slide':'滑音 S'};
-sheetHooks.openGuitarTab = ctx => {
+sheetHooks.openGuitarTab = (ctx, config={}) => {
   const ed=ctx.ed, source=ed.doc.melody || [], preview=h('div');
-  const enabled=h('input',{type:'checkbox',checked:true});
+  const enabled=h('input',{type:'checkbox',checked:config.techniques ?? true});
   const octave=h('select',{class:'text',id:'guitar-tab-octave'},[
     h('option',{value:0},'原音高'),h('option',{value:12},'高八度'),h('option',{value:-12},'低八度'),
   ]);
@@ -57,5 +57,6 @@ sheetHooks.openGuitarTab = ctx => {
     h('label',{class:'field',for:fretLimit.id},'指板最高品格（古典吉他常用 19）'),fretLimit,
     h('label',{class:'check'},enabled,'建議槌音、勾音、滑音'),preview,
     h('button',{class:'btn',onclick:close},'關閉')));
+  octave.value=String(config.octave??0);fretLimit.value=String(config.frets??19);
   update();
 };
