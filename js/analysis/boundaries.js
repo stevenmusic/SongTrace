@@ -59,7 +59,18 @@ export function refineBoundaries(doc,f0,audio,sr,preserveRests=true){
     }
     const [p,hits]=[...counts].sort((x,y)=>y[1]-x[1])[0]||[0,0];
     const winner=hits>=Math.max(5,.40*(b-a),.58*voiced)?p:0;
-    const result={winner,voiced,hits,score:q=>(counts.get(q)||0)/Math.max(1,b-a)};
+    // A brief pitch can straddle a consonant. Require multiple confident
+    // CREPE frames before relaxing the local period vote for a vocal stem.
+    let support=0,total=0;
+    const lo=Math.max(0,Math.ceil(a*f0.rate/100));
+    const hi=Math.min(f0.pitch.length,Math.ceil(b*f0.rate/100));
+    if(!preserveRests&&p)for(let j=lo;j<hi;j++){
+      if(f0.confidence[j]>=.65&&Math.abs(f0.pitch[j]-p)<.62)support++;
+      total++;
+    }
+    const backed=support>=Math.max(3,.5*total);
+    const supported=backed&&hits>=.35*(b-a)?p:0;
+    const result={winner:winner||supported,backed,voiced,hits,score:q=>(counts.get(q)||0)/Math.max(1,b-a)};
     cells.set(k,result);return result;
   }
   // Measure the fall and subsequent recovery relative to both adjacent vowels.
@@ -113,10 +124,21 @@ export function refineBoundaries(doc,f0,audio,sr,preserveRests=true){
       const nearRight=stop===end&&!protectedNote(next)&&next.s===end&&next.p===p;
       const whole=k===n.s&&stop===end;
       const distinct=Math.abs(p-n.p)>=2;
-      const strong=c.score(p)-c.score(n.p)>.42;
-      if(whole?strong&&(distinct||c.score(p)>.72):
-          n.d>=3&&((nearLeft||nearRight)&&strong&&attack(k)<5||(strong&&distinct&&stop-k>=2&&attack(k)>5&&attack(stop)>5)))
-        labels.fill(p,k-n.s,stop-n.s);
+      const margin=c.score(p)-c.score(n.p);
+      const strong=margin>.42;
+      const supported=c.backed&&margin>.22&&!nearLeft&&!nearRight;
+      // Keep a slide in its parent note unless a distinct pitch lasts
+      // at least 170 ms and the original vowel survives on each inner edge.
+      const recover=!preserveRests&&!whole&&distinct&&!nearLeft&&!nearRight&&
+        frame(stop)-frame(k)>=17&&((c.score(p)>=.55&&strong)||supported)&&
+        (k===n.s||cell(k-1).score(n.p)>.25)&&
+        (stop===end||cell(stop).score(n.p)>.25);
+      const replace=whole&&((strong&&(distinct||c.score(p)>.72))||
+        (n.d===1&&supported));
+      const existingEdge=!whole&&n.d>=3&&(
+        ((nearLeft||nearRight)&&strong&&attack(k)<5)||
+        (strong&&distinct&&stop-k>=2&&attack(k)>5&&attack(stop)>5));
+      if(replace||recover||existingEdge)labels.fill(p,k-n.s,stop-n.s);
       k=stop;
     }
     let start=n.s,confirmed=false;

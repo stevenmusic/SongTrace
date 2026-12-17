@@ -39,3 +39,14 @@ const edited=midi();
 delete ed.doc.melody[0].onset;
 assert.deepEqual(edited,midi());
 console.log('PASS short repeat, sustained vowel, one-tick boundary and edited MIDI timing');
+
+const sustained=[{s:0,d:4,p:57}];
+const bend=t=>57+3*Math.max(0,1-Math.abs(t-.3)/.07);
+assert.equal(perform(sustained,bend,()=>.2).length,1);
+assert.equal(perform(sustained,t=>57+.6*Math.sin(32*t),()=>.2).length,1);
+const plateau=t=>t>=.2&&t<.4?60:57;
+const split=perform(sustained,plateau,()=>.2);
+assert.deepEqual(split.map(n=>[n.s,n.d,n.p]),[[0,1,57],[1,1,60],[2,2,57]]);
+assert.equal(perform([{...sustained[0],l:'字'}],plateau,()=>.2).length,1);
+assert.equal(perform([{...sustained[0],i:true}],plateau,()=>.2).length,1);
+console.log('PASS brief slide, vibrato, stable interior pitch, lyric and instrument guards');
