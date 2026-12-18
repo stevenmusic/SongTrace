@@ -8,6 +8,7 @@ import { analyzeSignal } from './analyze.js';
 import { separateVocals, SEP } from './separate.js';
 import { resample } from './resample.js';
 import { snapshotMelody } from './melody.js';
+import { attachVocalReleases } from './performance-timing.js';
 
 const ORT_URL = new URL('../../vendor/ort/ort.wasm.bundle.min.mjs', import.meta.url).href;
 const MODEL_URL = new URL('../../models/spleeter-vocals.onnx', import.meta.url).href;
@@ -112,6 +113,7 @@ self.onmessage = async e => {
         if (result.melodyAudit) result.melodyAudit.fundamental = snapshotMelody(result.doc.melody);
         result.doc.melody = refineBoundaries(result.doc, f0, vocals, sampleRate, result.track.vocalDominant);
         result.doc.vocalContour = compactContour(f0);
+        result.doc.melody = attachVocalReleases(result.doc.melody, result.doc.beats, result.doc.vocalContour);
         result.doc.crepe = 'tiny';
         if (result.melodyAudit) result.melodyAudit.boundaries = snapshotMelody(result.doc.melody);
       } catch (err) {

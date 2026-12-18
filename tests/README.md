@@ -182,3 +182,7 @@ See [v40 onset/rearticulation/slide audit](../docs/vocal-onset-audit.md). The ne
 `node tests/piano-left.mjs` checks slash bass, sustained hand separation, melody rhythm, 3/4 and density. `node tests/vocal-boundaries.mjs` checks independent onset+offset matching, same-pitch re-attacks and false splits. `vocal-onsets.mjs` reports these at each stage in absolute time and includes a labelled nearest-grid timing diagnostic.
 
 - [旋律辨識 Worker 逐階段診斷](../docs/worker-melody-audit.md)
+
+### Vocal performance release
+
+See [performance MIDI release timing](../docs/vocal-performance-release.md) for unit, export, and private audio regression commands.

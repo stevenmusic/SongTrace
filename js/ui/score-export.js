@@ -5,8 +5,8 @@ import { h } from './dom.js';
 import { safeName } from '../export/share.js';
 import { toMusicXML } from '../export/musicxml.js';
 import { exportBars } from '../model/project.js';
-import { timeToTick, tickTime } from '../analysis/melody.js';
 import { toMidi } from '../export/midi.js';
+import { measuredVocalOnset, applyPerformedVocalTiming } from '../analysis/performance-timing.js';
 import { renderPages, scorePDF } from '../export/score-pdf.js';
 
 export function scoreXml(ed,o) {
@@ -34,15 +34,7 @@ export function rangeMidi(ed,title,from,to,bass=false,level='',feel='auto',perfo
   if(performed&&!arr){
     const part=tracks[0],source=melody.filter(n=>n.s<b&&n.s+n.d>a);
     part.performed=true;
-    for(const [i,n] of part.notes.entries()){
-      const raw=source[i],prev=part.notes[i-1];
-      if(raw.onsetGrid!==raw.s||!Number.isFinite(raw.onset)||Math.abs(raw.onset-tickTime(beats,raw.s))>.15)continue;
-      const end=n.s+n.d;
-      const start=Math.max(0,prev?prev.s+.1:0,timeToTick(beats,raw.onset)-offset*4);
-      if(start>=end-.05)continue;
-      if(prev&&(prev.s+prev.d>start||Math.abs(prev.s+prev.d-n.s)<.001))prev.d=start-prev.s;
-      n.s=start;n.d=end-start;
-    }
+    applyPerformedVocalTiming(part.notes,source,beats,{offset:offset*4,start:a,end:b});
   }
   if(bass)tracks.push({name:'Bass',notes:notes(bassNotes),program:33,channel:1});
   if(!tracks.some(x=>x.notes.length))throw Error('這段沒有可匯出的 MIDI 音符');
@@ -66,8 +58,8 @@ export function openScoreExport(ed,title,selection,initial='',defaultLevel='',de
   const from=number('起始小節',first),to=number('結束小節',last);
   const name=h('input',{type:'text','aria-label':'曲名',value:title,maxlength:100});
   const performed=h('input',{type:'checkbox'});
-  const timing=h('label',null,performed,' 保留原唱起音時間');
-  const hasTiming=ed.doc.melody.some(n=>Number.isFinite(n.onset)&&n.onsetGrid===n.s);
+  const timing=h('label',null,performed,' 保留原唱時間（起音及可確認的音尾）');
+  const hasTiming=ed.doc.melody.some(n=>measuredVocalOnset(n,ed.doc.beats)!==null);
   const lyrics=h('input',{type:'checkbox',checked:true}),bass=h('input',{type:'checkbox'});
   const kind=h('select',{'aria-label':'選擇樂譜'},
     h('option',{value:''},'旋律與和弦'),
