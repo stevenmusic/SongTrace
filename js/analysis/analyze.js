@@ -12,14 +12,14 @@ import { detectKey, keyScores, withLengths } from './key.js';
 import { pcOf } from '../theory/notes.js';
 import { chordTones, isNC } from '../theory/chord.js';
 import { detectSections } from './segments.js';
-import { extractMelody, instrumentFill, recoverPhrases } from './melody.js';
+import { extractMelody, instrumentFill, recoverPhrases, snapshotMelody } from './melody.js';
 import { resample, ANALYSIS_SR } from './resample.js';
 
 // 測試／診斷可關閉新規則重跑 v40；一般混音不受影響。
 export const VOCAL_MUSIC = { preserveSolo: true };
 
 /** vocals：分離出來的人聲（和 signal 同取樣率），有的話旋律只從人聲抓 */
-export function analyzeSignal(signal, sr, onProgress = () => {}, { melody = false, keepTrack = false, bass = false, vocals = null } = {}) {
+export function analyzeSignal(signal, sr, onProgress = () => {}, { melody = false, keepTrack = false, bass = false, vocals = null, melodyAudit = false } = {}) {
   const stage = (name, a, b) => p => onProgress({ stage: name, progress: a + (b - a) * p });
   // 一律在 22050Hz 分析（門檻都是在這個取樣率調的；不同裝置的結果才會一樣）
   if (sr !== ANALYSIS_SR) {
@@ -29,7 +29,7 @@ export function analyzeSignal(signal, sr, onProgress = () => {}, { melody = fals
   }
   if (vocals && vocals.length !== signal.length) { const v = new Float32Array(signal.length); v.set(vocals.subarray(0, signal.length)); vocals = v; }
   const feat = computeFeatures(signal, sr, stage(melody ? '計算頻譜與音高' : '計算頻譜', 0, 0.75), { melody, vocals });
-  const out = analyzeFeatures(feat, bass ? p => { if (p.progress < 1) onProgress(p); } : onProgress, { melody });
+  const out = analyzeFeatures(feat, bass ? p => { if (p.progress < 1) onProgress(p); } : onProgress, { melody, melodyAudit });
   if (bass) {
     const report = stage('追蹤貝斯音符', 0.95, 1);
     out.doc.bassNotes = trackBass(signal, out.doc.beats, out.doc.noMusic, report);
@@ -43,7 +43,8 @@ export function analyzeSignal(signal, sr, onProgress = () => {}, { melody = fals
 }
 
 /** 從特徵開始分析（測試時可以直接用存檔或診斷資料的特徵重跑，不需要原本的音檔） */
-export function analyzeFeatures(feat, onProgress = () => {}, { melody = false } = {}) {
+export function analyzeFeatures(feat, onProgress = () => {}, { melody = false, melodyAudit = false } = {}) {
+  const audit = melody && melodyAudit === true ? { raw: [], grid: [], finished: [], fromVocals: !!feat.fromVocals } : null;
   onProgress({ stage: '偵測拍點與速度', progress: 0.77 });
   const { times, bpm, tempo } = detectBeats(feat);
   onProgress({ stage: '找小節線', progress: 0.82 });
@@ -54,7 +55,8 @@ export function analyzeFeatures(feat, onProgress = () => {}, { melody = false } 
   let mel = [];
   if (melody) {
     onProgress({ stage: '辨識人聲旋律', progress: 0.84 });
-    mel = extractMelody(feat, times);
+    mel = extractMelody(feat, times, audit);
+    if (audit) audit.extracted = snapshotMelody(mel);
   }
   const bf = suppressMelody(rawBf, mel);
   // 哪些拍子是音樂（MV 的對白、音效不是）：和弦一律 N.C.、不算旋律
@@ -66,6 +68,7 @@ export function analyzeFeatures(feat, onProgress = () => {}, { melody = false } 
   const melodicMusic = solo ? musicMask(beatFeatures({ ...feat, treble: feat.trebleRaw }, times)) : music;
   mel = mel.filter(n => melodicMusic[Math.min(melodicMusic.length - 1, n.s >> 2)]);
   if (melody && feat.fromVocals && feat.mixSalience) mel = recoverPhrases(feat, times, bars, mel, melodicMusic);
+  if (audit) audit.recovered = snapshotMelody(mel);
   if (feat.instTrack && !solo) mel = [...mel, ...instrumentFill(feat, times, bars, mel, music)].sort((a, b) => a.s - b.s);
   const noMusic = maskRanges(melodicMusic, times);
   const harmonicNoMusic = solo ? maskRanges(music, times) : null;
@@ -121,6 +124,7 @@ export function analyzeFeatures(feat, onProgress = () => {}, { melody = false } 
   return {
     doc: { beats: times, bpm, tempo, meter, beatsPerBar, bars, chords, key, sections, melody: mel, noMusic, ...(harmonicNoMusic ? { harmonicNoMusic } : {}), musicStart: noMusic.length && noMusic[0][0] <= times[0] ? noMusic[0][1] : 0 },
     features: packFeatures(feat),
+    ...(audit ? { melodyAudit: { ...audit, dsp: snapshotMelody(mel) } } : {}),
   };
 }
 

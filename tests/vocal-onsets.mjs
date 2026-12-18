@@ -6,9 +6,8 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { computeFeatures } from '../js/analysis/dsp.js';
-import { detectBeats } from '../js/analysis/beats.js';
 import { analyzeFeatures } from '../js/analysis/analyze.js';
-import { notesFromTrack, extractMelody, tickTime, timeToTick, preserveVocalRests } from '../js/analysis/melody.js';
+import { tickTime, timeToTick } from '../js/analysis/melody.js';
 import { onsetStats, boundaryStats } from './lib/note-onset-score.mjs';
 import { probeGridStarts } from './lib/vocal-grid-probe.mjs';
 
@@ -34,12 +33,10 @@ for(const id of names){
   const signal=new Float32Array(ff.stdout.buffer.slice(ff.stdout.byteOffset,ff.stdout.byteOffset+ff.stdout.byteLength));
   // A cappella is already an isolated vocal, so use the same separate-vocal path.
   const feat=computeFeatures(signal,sr,()=>{},{melody:true,vocals:signal});
-  const {times}=detectBeats(feat);
-  const raw=[], gridRaw=[];
-  const seg=notesFromTrack(feat.pitchTrack,feat.onsetRate,times,feat.tuning,{syllables:feat.syllables,syllableDip:feat.syllableDip,onsetAudit:raw,gridAudit:gridRaw,preserveRests:preserveVocalRests(feat)});
-  const time=(notes,beats)=>notes.filter(n=>!n.i).map(n=>({t:tickTime(beats,n.s),p:n.p+feat.tuning,end:tickTime(beats,n.s+n.d)}));
-  const extracted=extractMelody(feat,times), {doc}=analyzeFeatures(feat,()=>{},{melody:true});
-  const predictions={frame:raw.map(n=>({...n,t:n.frameT,p:n.p+feat.tuning})),raw:raw.map(n=>({...n,p:n.p+feat.tuning})),gridRaw:time(gridRaw,times),grid:time(seg,times),extract:time(extracted,times),final:time(doc.melody,doc.beats)};
+  const {doc, melodyAudit:audit}=analyzeFeatures(feat,()=>{},{melody:true,melodyAudit:true});
+  const times=doc.beats, raw=audit.raw;
+  const time=notes=>notes.map(n=>({t:tickTime(times,n.s),p:n.p+feat.tuning,end:tickTime(times,n.s+n.d)}));
+  const predictions={frame:raw.map(n=>({...n,t:n.frameT,p:n.p+feat.tuning})),raw:raw.map(n=>({...n,p:n.p+feat.tuning})),gridRaw:time(audit.grid),grid:time(audit.finished),extract:time(audit.extracted),final:time(audit.dsp)};
   // Quantize independent labels to measure timing due to the grid only;
   // simultaneous rounded results remain separate here by design.
   predictions.nearestGrid=reference.map(n=>{

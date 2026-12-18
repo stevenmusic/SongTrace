@@ -7,6 +7,7 @@ import { assistVocals } from './vocal-assist.js';
 import { analyzeSignal } from './analyze.js';
 import { separateVocals, SEP } from './separate.js';
 import { resample } from './resample.js';
+import { snapshotMelody } from './melody.js';
 
 const ORT_URL = new URL('../../vendor/ort/ort.wasm.bundle.min.mjs', import.meta.url).href;
 const MODEL_URL = new URL('../../models/spleeter-vocals.onnx', import.meta.url).href;
@@ -94,6 +95,7 @@ self.onmessage = async e => {
         const curve = await basicPitch(vocals, sampleRate, model, progress, { curves: true });
         result.doc.melody = assistVocals(result.doc, result.track, curve, vocals, sampleRate);
         result.doc.vocalAssist = 'basic-pitch';
+        if (result.melodyAudit) result.melodyAudit.basicPitch = snapshotMelody(result.doc.melody);
       } catch (err) {
         result.doc.vocalAssist = 'fallback';
         console.warn('Basic Pitch unavailable, keeping original vocal detection', err);
@@ -107,9 +109,11 @@ self.onmessage = async e => {
         progress(0);
         const f0 = await crepeTrack(vocals, sampleRate, progress);
         result.doc.melody = reviewFundamental(result.doc, f0);
+        if (result.melodyAudit) result.melodyAudit.fundamental = snapshotMelody(result.doc.melody);
         result.doc.melody = refineBoundaries(result.doc, f0, vocals, sampleRate, result.track.vocalDominant);
         result.doc.vocalContour = compactContour(f0);
         result.doc.crepe = 'tiny';
+        if (result.melodyAudit) result.melodyAudit.boundaries = snapshotMelody(result.doc.melody);
       } catch (err) {
         result.doc.crepe = 'fallback';
         console.warn('CREPE unavailable, keeping prior vocal analysis',err);

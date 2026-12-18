@@ -584,17 +584,25 @@ export function preserveVocalRests(feat) {
   return VOCAL_RESTS.preserveClearGaps && feat.fromVocals === true && feat.vocalDominant === true;
 }
 
+// 診斷只保留音高與邊界；後續會原地修改部分音符，不能保留物件參考。
+export function snapshotMelody(notes) {
+  return notes.filter(n => !n.i).map(({ s, d, p, onset, onsetGrid }) => ({
+    s, d, p, ...(Number.isFinite(onset) && onsetGrid === s ? { onset } : {}),
+  }));
+}
+
 /** 從特徵抽出旋律（feat.salience 由 computeFeatures({ melody: true }) 產生） */
-export function extractMelody(feat, beats) {
+export function extractMelody(feat, beats, audit = null) {
   if (!feat.salience) return [];
   const frames = feat.salience.length / N_BINS;
   const track = feat.pitchTrack || trackPitch(feat.salience, frames, { refine: NOTE.mode === 'seg' && !!NOTE.refine });
   const lead = feat.fromVocals || !frames ? track : mixedLead(feat.salience, frames, track);
   const notes = notesFromTrack(lead, feat.onsetRate, beats, feat.tuning, {
     syllables:feat.syllables, syllableDip:feat.syllableDip, preserveRests:preserveVocalRests(feat),
+    onsetAudit: audit?.raw, gridAudit: audit?.grid,
   });
-  if (!feat.fromVocals || !feat.mixSalience) return notes;
-  return simplifyVocals(notes, feat, beats);
+  if (audit) audit.finished = snapshotMelody(notes);
+  return !feat.fromVocals || !feat.mixSalience ? notes : simplifyVocals(notes, feat, beats);
 }
 
 /**
