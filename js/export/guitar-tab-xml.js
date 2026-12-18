@@ -46,7 +46,7 @@ export function toGuitarTabXML(ed, title, notes) {
     if (!idx || length!==prevMeter||keyTag!==prevKey) {
       out.push('<attributes>'+(!idx?'<divisions>4</divisions>':'')+(keyTag!==prevKey?keyTag:'')+
         (!idx||length!==prevMeter?`<time><beats>${length}</beats><beat-type>4</beat-type></time>`:'')+
-        (!idx?`<staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>TAB</sign><line>5</line></clef><staff-details number="2"><staff-lines>6</staff-lines>${tuning}</staff-details><transpose number="1"><chromatic>0</chromatic><octave-change>-1</octave-change></transpose>`:'')+'</attributes>');
+        (!idx?`<staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>TAB</sign><line>5</line></clef><staff-details number="2"><staff-lines>6</staff-lines>${tuning}</staff-details><transpose number="1"><diatonic>0</diatonic><chromatic>0</chromatic><octave-change>-1</octave-change></transpose>`:'')+'</attributes>');
     }
     prevKey=keyTag;prevMeter=length;
     if (!idx) out.push(tempoDirection(doc));
@@ -106,6 +106,10 @@ function soloXML(ed,title,notes){
   const {doc}=ed,capo=notes[0].capo;
   const visible=ed.displayBars?exportBars(ed):doc.bars.map((start,i)=>({start,end:doc.bars[i+1]??start+doc.beatsPerBar,num:i+1}));
   const label=capoLabel(doc.key,capo);
+  // A written scale step and the separate octave change keep readers that
+  // require both interval components from rejecting the guitar staff.
+  const letter=k=>'CDEFGAB'.indexOf(k.tonic[0]);
+  const capoSteps=(letter(doc.key)-letter(shapeKey(doc.key,capo))+7)%7;
   const out=['<?xml version="1.0" encoding="UTF-8"?>',
     '<score-partwise version="4.0"><work><work-title>'+escape(title+' · '+label)+'</work-title></work>',
     '<part-list><score-part id="P1"><part-name>Guitar</part-name></score-part></part-list><part id="P1">'];
@@ -122,7 +126,7 @@ function soloXML(ed,title,notes){
         priorMeter===meter?'':'<time><beats>'+meter+'</beats><beat-type>4</beat-type></time>');
       if(!index)out.push('<staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>TAB</sign><line>5</line></clef>',
         '<staff-details number="2"><staff-lines>6</staff-lines>'+tuning+(capo?'<capo>'+capo+'</capo>':'')+'</staff-details>',
-        '<transpose number="1"><chromatic>'+capo+'</chromatic><octave-change>-1</octave-change></transpose>');
+        '<transpose number="1"><diatonic>'+capoSteps+'</diatonic><chromatic>'+capo+'</chromatic><octave-change>-1</octave-change></transpose>');
       out.push('</attributes>');
       priorKey=keyTag;priorMeter=meter;
     }

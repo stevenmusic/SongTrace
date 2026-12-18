@@ -28,4 +28,4 @@ for(const m of xml.matchAll(/<measure [^>]+>([\s\S]*?)<\/measure>/g)) {
  const oct=s=>Array.from(s.matchAll(/<octave>(\d+)<\/octave>/g),x=>+x[1]);
  assert.deepEqual(oct(staff),oct(tab).map(o=>o+1));
 }
-assert(xml.includes('<transpose number="1"><chromatic>0</chromatic><octave-change>-1</octave-change></transpose>'));
+assert(xml.includes('<transpose number="1"><diatonic>0</diatonic><chromatic>0</chromatic><octave-change>-1</octave-change></transpose>'));

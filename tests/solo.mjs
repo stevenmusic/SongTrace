@@ -44,6 +44,7 @@ for(const n of solo)assert.equal(n.p,[0,64,59,55,50,45,40][n.string]+n.capo+n.fr
 const score=toGuitarTabXML(new Editor({doc:held}),'solo',solo);
 assert.equal(score.match(/<harmony>/g).length,3);
 assert.match(score,/<capo>2<\/capo>/);
+assert.ok(score.includes('<transpose number="1"><diatonic>1</diatonic><chromatic>2</chromatic><octave-change>-1</octave-change></transpose>'));
 assert.match(score,/<fifths>1<\/fifths>/);
 assert.match(score,/<root-step>G<\/root-step>/);
 assert(!/hammer-on|pull-off|<slide|<fingering/.test(score));
