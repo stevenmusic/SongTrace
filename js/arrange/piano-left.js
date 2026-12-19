@@ -1,6 +1,7 @@
 // Choose a bass path over the phrase before committing to register. Durations
 // are score ticks; every left-hand event checks the entire overlapping RH.
 import { chordTones } from '../theory/chord.js';
+import { optimizePianoMotion } from './piano-motion.js';
 const pc=p=>((p%12)+12)%12;
 const pitches=(classes,lo,hi)=>{
   const out=[];
@@ -99,5 +100,6 @@ export function arrangeLeftHand(segments,rh,melody,{level='mid',bpm=100,beatsPer
   let index=tail.choices.reduce((best,n,i)=>n.total<tail.choices[best].total?i:best,0);
   const path=[];
   for(let i=rows.length-1;i>=0;i--){const ch=rows[i].choices[index];path.push(ch.events);index=ch.back;}
-  return path.reverse().flat();
+  const events=path.reverse().flat();
+  return level==='easy' ? events : optimizePianoMotion(segments,events,ceiling,bpm);
 }

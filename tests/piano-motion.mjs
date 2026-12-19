@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import {optimizePianoMotion,quickMotion} from '../js/arrange/piano-motion.js';
+const bass=(s,d,p)=>({s,d,ps:[p],v:60});
+const seg=(s,e,root,bass=null)=>({s,e,c:{root,q:'maj',bass}});
+const segs=[seg(0,4,0),seg(4,8,7,11),seg(8,12,0)];
+const notes=[bass(0,4,36),bass(4,4,47),bass(8,4,36)];
+const snapshot=structuredClone(notes);
+const repaired=optimizePianoMotion(segs,notes,()=>54,120);
+assert.deepEqual(notes,snapshot);
+assert.deepEqual(repaired.map(n=>[n.s,n.d,n.v]),notes.map(n=>[n.s,n.d,n.v]));
+assert.deepEqual(repaired.map(n=>n.ps[0]%12),[0,11,0],'preserve root and slash bass');
+for(let i=1;i<repaired.length;i++)
+  assert.equal(quickMotion(repaired[i-1],repaired[i],125),0);
+assert.ok(repaired.some((n,i)=>n.ps[0]!==notes[i].ps[0]));
+const trapped=[bass(0,4,32),bass(4,4,43)];
+const lowCap=s=>s===4?43:32;
+assert.equal(optimizePianoMotion([seg(0,4,8),seg(4,8,7)],trapped,lowCap,120),trapped,'preserve the baseline if the phrase cannot move');
+const rests=notes.map((n,i)=>({...n,s:i*8,d:4}));
+assert.equal(optimizePianoMotion([],rests,()=>54,120),rests,'repositioning time is not a rapid jump');
+const inside=[bass(0,4,36),bass(4,2,43),bass(6,2,52),bass(8,4,48)];
+const voiced=optimizePianoMotion([seg(0,8,0),seg(8,12,0)],inside,()=>54,120);
+assert.ok(voiced.every((n,i)=>n.s===inside[i].s&&n.d===inside[i].d&&[0,4,7].includes(n.ps[0]%12)));
+assert.notEqual(voiced[1].ps[0],voiced[2].ps[0],'do not invent a fast reattack just to lower the cost');
+assert.deepEqual(optimizePianoMotion(segs,notes,()=>54,120),repaired,'deterministic');
+console.log('Piano motion: root and slash bass, note timing, fallback, rests and constrained revoicing.');
