@@ -29,6 +29,27 @@ assert.equal(pianoFrame(busy,chordSegments(busy),busy.melody).size,0);
 const fast=source(labels,notes,chords,145);
 assert.equal(pianoFrame(fast,chordSegments(fast),fast.melody).size,0);
 
+const ledNotes=[[],...notes],ledChords=[chord(5),...chords];
+const ledLabels=['Intro',...labels];
+const led=source(ledLabels,ledNotes,ledChords);
+const frameOf=s=>[...pianoFrame(s,chordSegments(s),s.melody)];
+assert.deepEqual(frameOf(led),[0,16,32,112,128],'skip a labelled chord-only lead-in');
+assert.deepEqual(frameOf(source(undefined,ledNotes,ledChords)),[], 'never search through an unlabelled opening');
+assert.deepEqual(frameOf(source(ledLabels.map((x,i)=>i===2?'Verse':x),ledNotes,ledChords)),[0,16],
+  'the melodic anchors must both be in the intro');
+const gapNotes=[[],opening[0],[],opening[0],opening[1],...notes.slice(2)];
+const gapChords=[chord(5),chords[0],chords[1],...chords];
+assert.deepEqual(frameOf(source(['Intro','Intro','Intro',...labels],gapNotes,gapChords)),[0,16,32,48,64],
+  'do not hunt for a later anchor after the first melodic pair fails');
+assert.deepEqual(frameOf(source(ledLabels,ledNotes,ledChords.map((c,i)=>i===8?{...c,bass:2}:c))),[0,16,32],
+  'slash-bass change still blocks the reprise');
+const ledControl=source(ledLabels.map((x,i)=>i>=7?'Verse':x),ledNotes,ledChords);
+const ledHard=arrangePiano(led,'hard'),ledWithoutReturn=arrangePiano(ledControl,'hard');
+assert.deepEqual(ledHard.rh,ledWithoutReturn.rh);
+assert.deepEqual(ledHard.lh.filter(n=>n.s<112),ledWithoutReturn.lh.filter(n=>n.s<112));
+assert.notDeepEqual(ledHard.lh.filter(n=>n.s>=112),ledWithoutReturn.lh.filter(n=>n.s>=112));
+for(const tier of ['easy','mid'])assert.deepEqual(arrangePiano(led,tier),arrangePiano(ledControl,tier));
+
 const piano=arrangePiano(src,'hard');
 const noFrame=arrangePiano(source(labels.map(()=>'Verse')),'hard');
 assert.deepEqual(piano.rh,noFrame.rh);

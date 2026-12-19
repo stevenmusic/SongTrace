@@ -33,8 +33,12 @@ export function pianoFrame(src,segs,melody){
     opening.push(details[0],details[1]);
   }
   if(beginsIntro)for(const bar of opening)frames.add(bar.start);
-  if(opening.length<2)return frames;
-  const pair=[opening[0],opening[1]];
+  // An explicitly labelled intro can begin with chord-only lead-in bars.
+  // Anchor to its first melody, but never skip a gap once that melody starts
+  // or search later sections for a more convenient match.
+  const anchor=beginsIntro?opening.findIndex(d=>d.notes.length>0):0;
+  if(anchor<0||anchor+1>=opening.length)return frames;
+  const pair=opening.slice(anchor,anchor+2);
   // No "reprise" inferred from two empty chord bars: require an actual
   // melodic gesture in both bars and exact rhythm, pitches (up/down one
   // octave together is allowed), and matching harmony in both.
