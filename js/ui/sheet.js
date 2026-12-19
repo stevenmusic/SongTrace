@@ -388,7 +388,7 @@ export async function renderSheet(project, packedFeatures,pair=null,takes=[]) {
 
   // ---------- 事件 ----------
   ed.onChange(kind => {
-    ctx.pianoLeftPreview = null;
+    ctx.pianoRangePreview = null;
     render();
     save();
     if (kind === 'undo') toast('已復原');

@@ -142,13 +142,18 @@ export function arrangePiano(src, level = 'mid', feel = 'auto') {
   if (end > t) fillChords(t, end);
 
   const right = noOverlap(rh.sort((a,b)=>a.s-b.s));
-  const lh = feel!=='auto' ? arrangeLeft(src,segs,right,level,feel) : arrangeLeftHand(segs,right,melody,{level,bpm:src.bpm,beatsPerBar:bpb});
-  if (!Array.isArray(src.leftSimpleBars) || !src.leftSimpleBars.length) return {rh:right,lh};
+  const baselineLeft = feel!=='auto' ? arrangeLeft(src,segs,right,level,feel) : arrangeLeftHand(segs,right,melody,{level,bpm:src.bpm,beatsPerBar:bpb});
+  const lh = simplifyLeft(src,segs,right,melody,baselineLeft,bpb);
+  // Use the unmodified RH when generating the LH: changing one hand must
+  // not unexpectedly revoice the other hand.
+  return {rh:simplifyRight(src,right,melody),lh};
+}
+
+function simplifyLeft(src,segs,right,melody,lh,bpb){
+  if (!Array.isArray(src.leftSimpleBars) || !src.leftSimpleBars.length) return lh;
   const selected = new Set(src.leftSimpleBars);
   const simpleSegments = segs.filter(g => selected.has(g.bar.start + ':' + g.bar.end));
-  if (!simpleSegments.length) return {rh:right,lh};
-  // Both base arrangers stay within chord segments. Replace only the chosen
-  // segments, preserving the exact right hand and unrelated left-hand events.
+  if (!simpleSegments.length) return lh;
   const replaced = new Set(simpleSegments.map(g=>g.s));
   const simple = arrangeLeftHand(simpleSegments,right,melody,{level:'easy',bpm:src.bpm,beatsPerBar:bpb});
   const kept = [];
@@ -157,7 +162,28 @@ export function arrangePiano(src, level = 'mid', feel = 'auto') {
     while (i < segs.length && segs[i].e <= n.s) i++;
     if (!replaced.has(segs[i]?.s)) kept.push(n);
   }
-  return {rh:right,lh:[...kept,...simple].sort((a,b)=>a.s-b.s)};
+  return [...kept,...simple].sort((a,b)=>a.s-b.s);
+}
+
+function simplifyRight(src,rh,melody){
+  if (!Array.isArray(src.rightSimpleBars) || !src.rightSimpleBars.length) return rh;
+  const selected = new Set(src.rightSimpleBars), windows = [];
+  for (const bar of src.bars) {
+    if (!selected.has(bar.start + ':' + bar.end)) continue;
+    const s=4*bar.start,e=4*bar.end,last=windows.at(-1);
+    if (last?.e===s) last.e=e; else windows.push({s,e});
+  }
+  const line = new Map();
+  for (const n of melody) if(!line.has(n.s)) line.set(n.s,n.p);
+  let i=0;
+  return rh.map(n=>{
+    while(i<windows.length&&windows[i].e<=n.s)i++;
+    const w=windows[i], p=line.get(n.s);
+    // Keep chord-only fills and any sounded group crossing into an
+    // unselected bar, even if its attack is inside the selection.
+    if (!w || n.s<w.s || n.s+n.d>w.e || n.ps.length<2 || p!==n.ps.at(-1)) return n;
+    return {...n,ps:[p]};
+  });
 }
 
 function noOverlap(list) {
@@ -174,7 +200,7 @@ function noOverlap(list) {
 }
 
 /** 從 Editor 取出編曲需要的資料 */
-export function pianoSource(ed, leftSimpleBars = ed.doc.arrangements?.leftSimpleBars) {
+export function pianoSource(ed, leftSimpleBars = ed.doc.arrangements?.leftSimpleBars, rightSimpleBars = ed.doc.arrangements?.rightSimpleBars) {
   const doc = ed.doc;
   const visits=new Map(),seen=new Map();
   for(const sec of doc.sections||[]){
@@ -190,7 +216,7 @@ export function pianoSource(ed, leftSimpleBars = ed.doc.arrangements?.leftSimple
         progress:section?(b.index-section.startBar+1)/Math.max(1,section.endBar-section.startBar):0};
     }),
     changes: doc.chords.map(e => e.b),
-    leftSimpleBars,
+    leftSimpleBars, rightSimpleBars,
     chordAt: b => ed.chordAt(b),
     melody: soloMelody(doc),
     beatsPerBar: doc.beatsPerBar, bpm: doc.bpm,

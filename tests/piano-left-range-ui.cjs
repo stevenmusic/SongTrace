@@ -51,36 +51,49 @@ const mime={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript'
     assert.match(base,/<staves>2<\/staves>/);
     const open=()=>section.locator('summary').click();
     await open();
-    await page.getByLabel('左手起始小節').selectOption('2');
+    await page.getByLabel('簡化起始小節').selectOption('2');
     await page.getByRole('button',{name:'預覽單音左手'}).click();
     await section.getByText('預覽中', {exact:false}).waitFor();
     assert.equal(await exportXml(),base,'Preview must not silently alter export');
     await page.getByRole('button',{name:'比較已儲存版本'}).click();
     await page.getByRole('button',{name:'預覽單音左手'}).waitFor();
     await page.getByRole('button',{name:'套用左手簡化'}).click();
-    await section.getByText('這首作品有 1 小節已簡化。',{exact:true}).waitFor();
+    await section.getByText(/已簡化：左手 1、右手 0 小節/).waitFor();
     const changed=await exportXml();
     assert.notEqual(changed,base);
     await page.getByRole('button',{name:'復原',exact:true}).click();
     assert.equal(await exportXml(),base);
     await page.getByRole('button',{name:'取消復原',exact:true}).click();
     assert.equal(await exportXml(),changed);
+    await page.getByLabel('要簡化的手').selectOption('right');
+    await page.getByRole('button',{name:'預覽右手單音旋律'}).click();
+    await section.getByText(/右手 .* → .* 音/).waitFor();
+    assert.equal(await exportXml(),changed,'Right preview cannot affect saved output');
+    await page.getByRole('button',{name:'套用右手簡化'}).click();
+    await section.getByText(/已簡化：左手 1、右手 1 小節/).waitFor();
+    const changedBoth=await exportXml();
+    assert.notEqual(changedBoth,changed);
+    await page.getByRole('button',{name:'還原選段右手'}).click();
+    assert.equal(await exportXml(),changed,'Restoring right does not restore left');
+    await page.getByRole('button',{name:'復原',exact:true}).click();
+    assert.equal(await exportXml(),changedBoth);
+
     await page.getByRole('button',{name:'返回',exact:true}).click(); // normal navigation flushes pending edits
     await page.waitForSelector('.hero');
     const saved=await page.evaluate(async()=>{
       const {store}=await import('/js/model/store.js');
-      return (await store.getProject('piano-range'))?.doc?.arrangements?.leftSimpleBars;
+      return (await store.getProject('piano-range'))?.doc?.arrangements;
     });
-    assert.deepEqual(saved,['4:8']);
+    assert.deepEqual(saved,{leftSimpleBars:['4:8'],rightSimpleBars:['4:8']});
     await page.reload();
     await page.waitForSelector('.hero');
     await page.evaluate(async()=>{const {flow}=await import('/js/flow.js');await flow.openProject('piano-range');});
     await section.waitFor();
-    assert.equal(await exportXml(),changed,'Reopen preserves adjustment');
+    assert.equal(await exportXml(),changedBoth,'Reopen preserves both adjustments');
     await page.setViewportSize({width:390,height:800});
     await open();
     assert.equal(await page.getByRole('button',{name:'還原選段左手'}).isVisible(),true);
     assert.deepEqual(errors,[]);
-    console.log('Piano range UI: preview/export isolation, apply, undo/redo, reopen and phone-width controls passed.');
+    console.log('Piano range UI: separate left/right controls, preview/export isolation, restore one hand, undo/redo, reopen and phone-width controls passed.');
   }finally{await browser?.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1;});
