@@ -181,6 +181,30 @@ export class Editor {
     return this.doc.sections.filter(s => s !== sec && s.group === sec.group);
   }
 
+  /** 左手簡化只記小節邊界和模式，絕不修改旋律或原始結果。 */
+  pianoLeftPlan(from, to, simple) {
+    const bars = this.displayBars();
+    const a = bars.findIndex(b => b.num === from), z = bars.findIndex(b => b.num === to);
+    if (a < 0 || z < a) throw Error('請檢查起訖小節');
+    const keys = new Set(bars.map(b => b.start + ':' + b.end));
+    const selected = new Set(bars.slice(a,z+1).map(b => b.start + ':' + b.end));
+    const existing = this.doc.arrangements?.leftSimpleBars;
+    const after = new Set((Array.isArray(existing) ? existing : []).filter(key => keys.has(key)));
+    for (const key of selected) simple ? after.add(key) : after.delete(key);
+    return bars.map(b => b.start + ':' + b.end).filter(key => after.has(key));
+  }
+  setPianoLeft(from, to, simple) {
+    const after = this.pianoLeftPlan(from, to, simple);
+    const value = this.doc.arrangements?.leftSimpleBars;
+    const before = Array.isArray(value) ? value : [];
+    if (before.length === after.length && before.every((x,i) => x === after[i])) return false;
+    this.commit(doc => {
+      if (after.length) doc.arrangements.leftSimpleBars = after;
+      else delete doc.arrangements.leftSimpleBars;
+    }, { kind: 'piano-left' });
+    return true;
+  }
+
   // ---------- 和弦 ----------
   /** 在第 b 拍放一個和弦（從這拍開始）。linked：同組段落一起改 */
   setChord(b, chord, { linked = true, coalesceKey } = {}) {

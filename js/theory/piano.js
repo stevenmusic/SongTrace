@@ -143,7 +143,21 @@ export function arrangePiano(src, level = 'mid', feel = 'auto') {
 
   const right = noOverlap(rh.sort((a,b)=>a.s-b.s));
   const lh = feel!=='auto' ? arrangeLeft(src,segs,right,level,feel) : arrangeLeftHand(segs,right,melody,{level,bpm:src.bpm,beatsPerBar:bpb});
-  return {rh:right,lh};
+  if (!Array.isArray(src.leftSimpleBars) || !src.leftSimpleBars.length) return {rh:right,lh};
+  const selected = new Set(src.leftSimpleBars);
+  const simpleSegments = segs.filter(g => selected.has(g.bar.start + ':' + g.bar.end));
+  if (!simpleSegments.length) return {rh:right,lh};
+  // Both base arrangers stay within chord segments. Replace only the chosen
+  // segments, preserving the exact right hand and unrelated left-hand events.
+  const replaced = new Set(simpleSegments.map(g=>g.s));
+  const simple = arrangeLeftHand(simpleSegments,right,melody,{level:'easy',bpm:src.bpm,beatsPerBar:bpb});
+  const kept = [];
+  let i = 0;
+  for (const n of lh) {
+    while (i < segs.length && segs[i].e <= n.s) i++;
+    if (!replaced.has(segs[i]?.s)) kept.push(n);
+  }
+  return {rh:right,lh:[...kept,...simple].sort((a,b)=>a.s-b.s)};
 }
 
 function noOverlap(list) {
@@ -160,7 +174,7 @@ function noOverlap(list) {
 }
 
 /** 從 Editor 取出編曲需要的資料 */
-export function pianoSource(ed) {
+export function pianoSource(ed, leftSimpleBars = ed.doc.arrangements?.leftSimpleBars) {
   const doc = ed.doc;
   const visits=new Map(),seen=new Map();
   for(const sec of doc.sections||[]){
@@ -176,6 +190,7 @@ export function pianoSource(ed) {
         progress:section?(b.index-section.startBar+1)/Math.max(1,section.endBar-section.startBar):0};
     }),
     changes: doc.chords.map(e => e.b),
+    leftSimpleBars,
     chordAt: b => ed.chordAt(b),
     melody: soloMelody(doc),
     beatsPerBar: doc.beatsPerBar, bpm: doc.bpm,
