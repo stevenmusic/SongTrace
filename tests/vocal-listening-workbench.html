@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SongTrace 原唱盲聽標註</title>
+<style>
+:root{color-scheme:light dark;font:16px system-ui;line-height:1.5}
+body{max-width:820px;margin:auto;padding:16px} h1{margin:.25em 0} h2{margin-bottom:.3em}
+button,input,select{font:inherit;padding:.45em;min-height:2.5em;box-sizing:border-box}
+audio{width:100%} .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+fieldset{margin:12px 0;border-radius:10px} #status{color:#a7501c;font-weight:700}
+input[type=number]{width:102px} #pitch{width:95px}
+li{margin:4px 0} label{display:inline-flex;gap:5px;align-items:center}
+</style>
+<h1>SongTrace 原唱盲聽標註</h1>
+<p>只標清楚聽見的主唱。先標小節線，再標每顆音的起點、音尾、音高。唱同一音但換了一次發聲才勾重唱；滑到目標音，不一定要另切一顆。這頁不顯示模型答案，也不會傳送任何東西。</p>
+<div class="row"><label>片段 <select id="song"></select></label><span id="range"></span></div>
+<audio id="audio" controls preload="metadata"></audio>
+<div class="row"><button id="replay">從標記位置播放</button><button id="minus">退 20 ms</button><button id="plus">進 20 ms</button><label>原檔秒數 <input id="cursor" type="number" step="0.001"></label><label>速度 <select id="speed"><option>1</option><option>.75</option><option>.5</option></select></label></div>
+<fieldset><legend>1　小節線</legend>
+<p>每段選連續的小節。兩個小節需標三條線：第一小節的開始、中間的小節線、最後的結束。時間以原檔秒數為準。</p>
+<div class="row"><label>起始小節編號 <input id="firstBar" type="number" min="1" step="1" value="1"></label><button id="bar">記下目前位置的小節線</button></div>
+<ol id="bars"></ol></fieldset>
+<fieldset><legend>2　主唱音符</legend>
+<div class="row"><label>起音 <input id="start" type="number" step="0.001"></label><button id="markStart">記起音</button><label>音尾 <input id="end" type="number" step="0.001"></label><button id="markEnd">記音尾</button></div>
+<div class="row"><label>音高 <input id="pitch" placeholder="C4 或 60"></label><label><input id="repeat" type="checkbox">同音重唱</label><button id="add">加入音符</button></div>
+<ol id="notes"></ol>
+</fieldset>
+<fieldset><legend>3　儲存</legend>
+<label>標註者 <input id="person" autocomplete="off" placeholder="姓名或代號"></label>
+<p><label><input id="confirmed" type="checkbox">我已聽完並確認這段內的音符和小節線</label></p>
+<div class="row"><button id="draft">下載草稿</button><label>載入草稿 <input id="openDraft" type="file" accept=".json"></label><button id="export">匯出已確認標註</button></div>
+</fieldset><p id="status" role="status" aria-live="polite"></p>
+<script id="data" type="application/json">__PRIVATE_CLIPS__</script>
+<script>
+'use strict';
+const clips=JSON.parse(document.getElementById('data').textContent);
+const $=id=>document.getElementById(id);
+const audio=$('audio'), select=$('song');
+const states=clips.map(()=>({bars:[],notes:[],first:1,confirmed:false}));
+let index=0;
+const clip=()=>clips[index], state=()=>states[index];
+const fmt=x=>x.toFixed(3);
+const now=()=>Number(fmt(clip().offset+audio.currentTime));
+const msg=s=>{$('status').textContent=s;};
+const seek=t=>{if(Number.isFinite(t)){audio.currentTime=Math.max(0,Math.min(clip().duration,t-clip().offset));$('cursor').value=fmt(now());}};
+const option=(text,value)=>{const o=document.createElement('option');o.textContent=text;o.value=value;return o;};
+const read=id=>$(id).value.trim()===''?NaN:Number($(id).value);
+function list(id,values,caption,time){
+  const node=$(id);node.replaceChildren();
+  for(const [i,n] of values.entries()){
+    const li=document.createElement('li');li.append(caption(n)+' ');
+    for(const [text,doIt] of [['跳到這裏',()=>seek(time(n))],['刪除',()=>{values.splice(i,1);changed();}]]){
+      const b=document.createElement('button');b.textContent=text;b.onclick=doIt;li.append(b,' ');
+    }
+    node.append(li);
+  }
+}
+function redraw(){
+  $('firstBar').value=state().first;$('confirmed').checked=state().confirmed;
+  list('bars',state().bars,b=>fmt(b)+' s',x=>x);
+  list('notes',state().notes,n=>fmt(n.t)+'–'+fmt(n.end)+' s · MIDI '+n.p+(n.repeat?' · 重唱':''),n=>n.t);
+}
+function changed(){state().confirmed=false;redraw();}
+function open(i){
+  index=i;
+  $('range').textContent='原檔 '+fmt(clip().offset)+'–'+fmt(clip().offset+clip().duration)+' s';
+  for(const id of ['start','end','pitch'])$(id).value='';
+  $('repeat').checked=false;audio.src=clip().audio;audio.playbackRate=Number($('speed').value);
+  $('cursor').value=fmt(clip().offset);redraw();msg('');
+}
+const pitch=x=>{
+  if(/^\d+(\.\d+)?$/.test(x))return +x;
+  const m=/^([A-G])([#b]?)(-?\d+)$/i.exec(x);
+  return m?12*(1+Number(m[3]))+({C:0,D:2,E:4,F:5,G:7,A:9,B:11})[m[1].toUpperCase()]+(m[2]==='#'?1:m[2]? -1:0):NaN;
+};
+const inside=x=>Number.isFinite(x)&&x>=clip().offset&&x<=clip().offset+clip().duration+.001;
+clips.forEach((c,i)=>select.append(option(c.id,i)));select.onchange=()=>open(+select.value);
+audio.onloadedmetadata=()=>{audio.playbackRate=Number($('speed').value);};
+audio.ontimeupdate=()=>{if(document.activeElement!==$('cursor'))$('cursor').value=fmt(now());};
+$('cursor').onchange=()=>seek(read('cursor'));$('speed').onchange=()=>{audio.playbackRate=Number($('speed').value);};
+$('minus').onclick=()=>{audio.pause();seek(now()-.02);};$('plus').onclick=()=>{audio.pause();seek(now()+.02);};
+$('replay').onclick=()=>{seek(read('cursor'));audio.play().catch(()=>msg('無法播放。請下載後用桌面瀏覽器開啟。'));};
+$('bar').onclick=()=>{const t=now();if(!state().bars.includes(t))state().bars.push(t);state().bars.sort((a,b)=>a-b);changed();};
+$('firstBar').onchange=()=>{if(Number.isInteger(read('firstBar'))&&read('firstBar')>0){state().first=read('firstBar');changed();}};
+$('markStart').onclick=()=>{$('start').value=fmt(now());};$('markEnd').onclick=()=>{$('end').value=fmt(now());};
+$('add').onclick=()=>{
+  const t=read('start'),end=read('end'),p=pitch($('pitch').value.trim());
+  if(!inside(t)||!inside(end)||end<=t||!Number.isFinite(p)||p<0||p>127||state().notes.some(n=>n.t===t)){
+    msg('請檢查片段範圍、起音早於音尾、音高格式，以及起音不重複。');return;
+  }
+  state().notes.push({t,end,p,repeat:$('repeat').checked});state().notes.sort((a,b)=>a.t-b.t);changed();msg('已加一顆音。');
+};
+$('confirmed').onchange=()=>{state().confirmed=$('confirmed').checked;};
+function download(name,data){
+  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+  const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+$('draft').onclick=()=>download('SongTrace-標註草稿.json',{kind:'draft',hashes:clips.map(c=>c.sha),states,person:$('person').value});
+$('openDraft').onchange=async()=>{
+  const f=$('openDraft').files[0];if(!f)return;
+  try{
+    const d=JSON.parse(await f.text());
+    if(d.kind!=='draft'||!Array.isArray(d.states)||d.states.length!==clips.length||
+       d.hashes?.join()!==clips.map(c=>c.sha).join()||d.states.some(s=>!Array.isArray(s.bars)||!Array.isArray(s.notes)))throw Error();
+    d.states.forEach((s,i)=>Object.assign(states[i],s,{confirmed:false}));$('person').value=String(d.person??'');redraw();msg('草稿已載入，請重新確認片段。');
+  }catch{msg('這份草稿不適用於此組錄音。');}
+};
+$('export').onclick=()=>{
+  const person=$('person').value.trim();if(!person)return msg('請填標註者。');
+  const songs=[];
+  for(const [i,s] of states.entries()){
+    if(!s.confirmed)continue;
+    if(s.bars.length<2||!s.notes.length||s.notes.some((n,j)=>n.t<s.bars[0]||n.t>=s.bars.at(-1)||
+      n.repeat&&(!j||Math.abs(n.p-s.notes[j-1].p)>.5)))return msg(clips[i].id+'：缺少小節線、音符，或重唱標記與前一音不符。');
+    songs.push({id:clips[i].id,annotation:{annotationKind:'human-listening',annotatedBy:person,
+      audioSHA256:clips[i].sha,measures:s.bars.slice(0,-1).map((start,j)=>({number:s.first+j,start,end:s.bars[j+1]})),notes:s.notes}});
+  }
+  if(!songs.length)return msg('至少確認一段再匯出。');
+  download('SongTrace-人工標註.json',{songs});msg('已匯出 '+songs.length+' 段。');
+};
+open(0);
+</script>
+</html>
