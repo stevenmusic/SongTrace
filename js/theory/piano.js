@@ -1,3 +1,4 @@
+import {pianoFrame} from '../arrange/piano-frame.js';
 import {soloMelody} from '../arrange/solo.js';
 import {pianoPhrases,choosePhraseLeft} from '../arrange/piano-phrase.js';
 // 鋼琴伴奏編曲（純運算，可在 Node 測試）：依和弦與旋律產生左右手。
@@ -172,6 +173,10 @@ export function arrangePiano(src, level = 'mid', feel = 'auto') {
   const settings={level,bpm:src.bpm,beatsPerBar:bpb};
   let lh=feel!=='auto' ? arrangeLeft(src,segs,right,level,feel) : arrangeLeftHand(segs,right,melody,settings);
   if(phrases?.active)lh=choosePhraseLeft(segs,lh,arrangeLeftHand(segs,right,melody,{...settings,phrases}));
+  if(level==='hard'&&feel==='auto'){
+    const frame=pianoFrame(src,segs,melody);
+    if(frame.size)lh=choosePhraseLeft(segs,lh,arrangeLeftHand(segs,right,melody,{...settings,phrases,frame}),frame);
+  }
   return {rh:right,lh};
 }
 

@@ -15,7 +15,7 @@ const motion=(a,b,fast=false)=>{
 const nearest=(options,target)=>options.reduce((best,n)=>
   best==null||Math.abs(n-target)<Math.abs(best-target)?n:best,null);
 
-export function arrangeLeftHand(segments,rh,melody,{level='mid',bpm=100,beatsPerBar=4,phrases=null}={}){
+export function arrangeLeftHand(segments,rh,melody,{level='mid',bpm=100,beatsPerBar=4,phrases=null,frame=null}={}){
   const rows=[];
   function firstOverlapping(list,s){
     let lo=0,hi=list.length;
@@ -35,7 +35,8 @@ export function arrangeLeftHand(segments,rh,melody,{level='mid',bpm=100,beatsPer
     for(let i=lo;i<melody.length&&melody[i].s<g.e;i++)count++;
     const dense=count>=Math.max(3,Math.ceil(len/2));
     // A fast harmonic change gets its bass, not a fragment of an exercise.
-    const kind=level==='easy'||len<8||dense||(level==='mid'&&bpm>144&&len<12)
+    const framing=level==='hard'&&frame?.has(g.barTick);
+    const kind=framing?'frame':level==='easy'||len<8||dense||(level==='mid'&&bpm>144&&len<12)
       ?'hold':level==='mid'?'basic':'flow';
     let slots=[g.s];
     if(kind==='basic'){
@@ -44,11 +45,13 @@ export function arrangeLeftHand(segments,rh,melody,{level='mid',bpm=100,beatsPer
         const second=g.barTick+4*Math.round((g.s+len/2-g.barTick)/4);
         if(second>=g.s+3&&second<=g.e-3)slots.push(second);
       }
+    }else if(kind==='frame'){
+      if(len>=16&&g.s===g.barTick)slots.push(g.s+8);
     }else if(kind==='flow'){
       const step=bpm>144?4:2;
       for(let s=g.s+step;s+step<=g.e;s+=step)slots.push(s);
     }
-    if(phrases&&kind!=='hold'){
+    if(phrases&&kind!=='hold'&&kind!=='frame'){
       // Keep the written bass on the chord change, but leave the rapid
       // run to the right hand. Resume the ordinary pattern after it.
       slots=slots.filter((s,i)=>!i||((s-g.barTick)%4===0)||!phrases.busy(s));
@@ -66,11 +69,20 @@ export function arrangeLeftHand(segments,rh,melody,{level='mid',bpm=100,beatsPer
     let basses=pitches([bassPc],32,Math.min(52,cap));
     if(!basses.length)basses=pitches([bassPc],21,Math.min(52,cap));
     const choices=basses.map(bass=>{
-      const events=[{s:g.s,d:ends[0]-g.s,ps:[bass],v:60}];
+      const support=(s,e)=>{
+        if(kind!=='frame')return [bass];
+        const upper=pitches(tones,Math.max(43,bass+5),Math.min(bass+9,ceiling(s,e)));
+        return upper.length?[bass,upper[0]]:[bass];
+      };
+      const events=[{s:g.s,d:ends[0]-g.s,ps:support(g.s,ends[0]),v:60}];
       let prior=bass,cost=.25*Math.abs(bass-41)+Math.max(0,33-bass)*.8;
       const fifth=pc(c.root+7);
       for(let i=1;i<slots.length;i++){
         const s=slots[i],e=ends[i],hi=ceiling(s,e);
+        if(kind==='frame'){
+          if(bass<=hi)events.push({s,d:e-s,ps:support(s,e),v:52});
+          continue;
+        }
         const upper=tones.filter(p=>p!==bassPc);
         const wanted=kind==='basic'&&tones.includes(fifth)&&fifth!==bassPc?[fifth]:upper;
         const target=kind==='flow'?bass+[0,5,8,5][i%4]:bass+5;

@@ -30,7 +30,7 @@ export function pianoPhrases(melody){
 /** Keep edited phrases where playable, and fall back locally where removing
  * an intermediate note creates a worse leap. Take an entire chord at a time
  * so a held note never overlaps a different take's next note. */
-export function choosePhraseLeft(segs,base,shaped){
+export function choosePhraseLeft(segs,base,shaped,allowed=null){
   const split=notes=>{
     let i=0;
     return segs.map(g=>{
@@ -53,7 +53,7 @@ export function choosePhraseLeft(segs,base,shaped){
     if(!old.length)continue;
     const cap=limits.get(segs[i].barTick), prior=rows.at(-1);
     const choices=[{notes:old,edits:0,cost:0,link:0}];
-    if(next.length&&next.length<old.length&&next.every((n,k)=>!k||jump(next[k-1],n)<=cap))
+    if((!allowed||allowed.has(segs[i].barTick))&&next.length&&next.length<old.length&&next.every((n,k)=>!k||jump(next[k-1],n)<=cap))
       choices.push({notes:next,edits:old.length-next.length,cost:0,link:0});
     for(const ch of choices){
       ch.cost=ch.edits;
