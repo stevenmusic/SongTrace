@@ -83,7 +83,7 @@ sheetHooks.exportMusicXML = async ctx => {
       return;
     }
     const piano = getSettings().view === 'piano';
-    const pa = piano ? currentArrangement(ctx, { preview: false }) : null;
+    const pa = piano ? currentArrangement(ctx) : null;
     const levelName = pa ? (LEVELS.find(l => l.id === pa.level)?.name || '') : '';
     const xml = pa ? toPianoXML(ctx.ed, ctx.project.name, pa.arr, levelName) : toMusicXML(ctx.ed, ctx.project.name);
     const name = safeName(ctx.project.name) + (pa ? '-鋼琴' + levelName : '') + '.musicxml';
@@ -101,7 +101,7 @@ sheetHooks.exportPDF = async ctx => {
       if(!spec){toast('請先產出目前的譜面');return;}
       await printScore(ctx,{view:'staff'},spec);return;
     }
-    const pa = s.view === 'piano' ? currentArrangement(ctx, { preview: false }) : null;
+    const pa = s.view === 'piano' ? currentArrangement(ctx) : null;
     const levelName = pa ? (LEVELS.find(l => l.id === pa.level)?.name || '') : '';
     const xml = pa ? toPianoXML(ctx.ed, ctx.project.name, pa.arr, levelName) : null;
     await printScore(ctx, s, { xml, suffix: pa ? '-鋼琴' + levelName : '' });

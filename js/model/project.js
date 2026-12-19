@@ -181,44 +181,6 @@ export class Editor {
     return this.doc.sections.filter(s => s !== sec && s.group === sec.group);
   }
 
-  /** 只記小節邊界與手別，不修改音符、和弦或原始結果。 */
-  pianoRangePlan(from, to, hand, simple) {
-    if (!['left','right','both'].includes(hand)) throw Error('請選擇要調整的手');
-    const bars = this.displayBars();
-    const a = bars.findIndex(b => b.num === from), z = bars.findIndex(b => b.num === to);
-    if (a < 0 || z < a) throw Error('請檢查起訖小節');
-    const keys = bars.map(b => b.start + ':' + b.end);
-    const selected = keys.slice(a,z+1);
-    const out = {};
-    for (const side of ['left','right']) {
-      const key = side + 'SimpleBars';
-      const existing = this.doc.arrangements?.[key];
-      if (hand !== side && hand !== 'both') continue;
-      const after = new Set(Array.isArray(existing) ? existing : []);
-      for (const bar of selected) simple ? after.add(bar) : after.delete(bar);
-      out[key] = keys.filter(bar => after.has(bar));
-    }
-    return out;
-  }
-  setPianoRange(from, to, hand, simple) {
-    const after = this.pianoRangePlan(from, to, hand, simple);
-    const changes = Object.entries(after).filter(([key,bars]) => {
-      const prev = this.doc.arrangements?.[key];
-      const before = Array.isArray(prev) ? prev : [];
-      return before.length !== bars.length || before.some((b,i) => b !== bars[i]);
-    });
-    if (!changes.length) return false;
-    this.commit(doc => {
-      for (const [key,bars] of changes) {
-        if (bars.length) doc.arrangements[key] = bars;
-        else delete doc.arrangements[key];
-      }
-    }, { kind: 'piano-range' });
-    return true;
-  }
-  pianoLeftPlan(from, to, simple) { return this.pianoRangePlan(from,to,'left',simple).leftSimpleBars; }
-  setPianoLeft(from, to, simple) { return this.setPianoRange(from,to,'left',simple); }
-
   // ---------- 和弦 ----------
   /** 在第 b 拍放一個和弦（從這拍開始）。linked：同組段落一起改 */
   setChord(b, chord, { linked = true, coalesceKey } = {}) {

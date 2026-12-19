@@ -576,9 +576,3 @@ select.text { width: 100%; min-height: var(--tap); padding: 0 12px; border: 1.5p
 @media(min-width:1100px){.score-nav{grid-template-columns:repeat(4,minmax(100px,170px));padding-inline:28px}}
 .mobile-score-export { display:inline-flex; min-height:40px; align-items:center; }
 @media(min-width:1100px) and (orientation:landscape){.mobile-score-export{display:none}}
-
-.piano-left-range { padding: 8px 10px; border: 1px solid var(--line, #8885); border-radius: 10px; }
-.piano-left-range summary { cursor: pointer; }
-.piano-left-range .row { margin-top: 6px; }
-.piano-left-range select { min-width: 4rem; font: inherit; padding: 5px; }
-.piano-left-range [role="status"] { margin-top: 6px; }

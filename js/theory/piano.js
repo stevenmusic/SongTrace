@@ -7,9 +7,9 @@ import { chordTones, isNC } from './chord.js';
 import { arrangeLeftHand } from '../arrange/piano-left.js';
 
 export const LEVELS = [
-  { id: 'easy', name: '初級', desc: '保留旋律節奏，左手以平順單音低音支撐' },
-  { id: 'mid', name: '中級', desc: '右手適量和聲，左手依拍號與旋律密度安排' },
-  { id: 'hard', name: '進階', desc: '右手加入和聲，左手彈分解和弦。換和弦較快或旋律較密集時，減少伴奏音符' },
+  { id: 'easy', name: '初級', desc: '右手彈單音主旋律，左手用平順的低音，句間保留休止' },
+  { id: 'mid', name: '中級', desc: '右手在重點拍加貼近的和聲，左手用較慢的分解型' },
+  { id: 'hard', name: '進階', desc: '右手在長音與重拍加厚，左手用較流動的分解和弦；旋律密集時留白' },
 ];
 
 const mod = (n, m) => ((n % m) + m) % m;
@@ -32,7 +32,7 @@ export function chordSegments(src) {
  * 右手和弦（密集排列），最高音不超過 top，並盡量貼近上一個和弦（聲部進行）
  * n：要幾個音
  */
-function voiceChord(c, top, n, prev) {
+function voiceChord(c, top, n, prev, span) {
   const tones = chordTones(c);
   // 太多音時去掉五度
   let pcs = tones.slice();
@@ -52,10 +52,11 @@ function voiceChord(c, top, n, prev) {
     const order = rest.map(p => ({ p, gap: mod(cur - p, 12) || 12 })).sort((a, b) => a.gap - b.gap);
     for (const { p } of order.slice(0, n - 1)) {
       cur = cur - (mod(cur - p, 12) || 12);
-      notes.push(cur);
+      if (hi-cur<=span) notes.push(cur);
     }
     notes.sort((a, b) => a - b);
-    const cost = prev && prev.length ? notes.reduce((s, x, i) => s + Math.abs(x - (prev[i] ?? prev[prev.length - 1])), 0) : Math.abs(notes[notes.length - 1] - (top - 3));
+    const motion = prev?.length ? notes.reduce((s, x, i) => s + Math.abs(x - (prev[i] ?? prev.at(-1))), 0) / notes.length : Math.abs(notes.at(-1) - (top - 3));
+    const cost = motion + 5*(Math.min(n,pcs.length)-notes.length);
     cands.push({ notes, cost });
   }
   cands.sort((a, b) => a.cost - b.cost);
@@ -63,7 +64,7 @@ function voiceChord(c, top, n, prev) {
 }
 
 /** 旋律音之下，加 k 個和弦音（相距至少小三度，一個八度以內） */
-function harmonize(p, c, k) {
+function harmonize(p, c, k, span) {
   const tones = chordTones(c);
   const out = [];
   let cur = p;
@@ -71,7 +72,7 @@ function harmonize(p, c, k) {
     let best = null;
     for (let d = 3; d <= 9; d++) {
       const q = cur - d;
-      if (tones.includes(mod(q, 12)) && p - q <= 12) { best = q; break; }
+      if (tones.includes(mod(q, 12)) && p - q <= span) { best = q; break; }
     }
     if (best == null) break;
     out.push(best);
@@ -110,13 +111,17 @@ export function arrangePiano(src, level = 'mid', feel = 'auto') {
   // ---- 右手 ----
   const segAt = k => { for (const g of segs) if (k >= g.s && k < g.e) return g; return null; };
   let prevChord = null;
+  const profile = level==='easy' ? {fill:1, span:0, minGap:8} : level==='mid'
+    ? {fill:2, span:7, minGap:6} : {fill:3, span:10, minGap:4};
   const fillChords = (s, e) => {
-    // 沒有旋律的地方用和弦填（初級：一個長和弦；中級：每兩拍；進階：每拍）
+    // 初級保留旋律的休止；若作品沒有旋律，才以單音提示和弦。
+    if (level==='easy' && melody.length) return;
     for (const g of segs) {
       const a = Math.max(s, g.s), b = Math.min(e, g.e);
-      if (b - a < (level === 'easy' ? 8 : 4)) continue;
+      if (b - a < profile.minGap) continue;
       const step = level === 'easy' ? b - a : level === 'mid' ? 8 : 4;
-      const v = voiceChord(g.c, Math.max(top, 71), level === 'easy' ? 3 : level === 'mid' ? 3 : 4, prevChord);
+      const upper = Math.max(top, level==='easy'?65:71);
+      const v = voiceChord(g.c,upper,profile.fill,prevChord,profile.span);
       prevChord = v;
       for (let t = a; t < b; t += step) {
         const d = Math.min(step, b - t);
@@ -130,10 +135,15 @@ export function arrangePiano(src, level = 'mid', feel = 'auto') {
     const g = segAt(n.s);
     let ps = [n.p];
     if (g && level !== 'easy') {
-      const onBeat = n.s % 4 === 0;
-      const strong = n.s === g.s || (n.s - g.barTick) % (bpb * 2) === 0;
-      if (level === 'mid' && strong) ps = [...harmonize(n.p, g.c, 1), n.p];
-      if (level === 'hard' && onBeat) ps = [...harmonize(n.p, g.c, n.d >= 4 || strong ? 2 : 1), n.p];
+      const local=n.s-g.barTick;
+      const onBeat=local%4===0;
+      const accent=local===0 || (bpb===4 && local===8);
+      // 初級只彈旋律；中級只在重拍或換和弦上的足夠長音加一音。
+      // 進階把更厚的和聲留給可握住的長音與重拍，不追每顆裝飾音。
+      if (level==='mid' && (accent || n.s===g.s || n.d>=4) && n.d>=2)
+        ps=[...harmonize(n.p,g.c,1,profile.span),n.p];
+      if (level==='hard' && (onBeat || n.d>=4) && n.d>=2)
+        ps=[...harmonize(n.p,g.c,n.d>=4 || accent ? 2 : 1,profile.span),n.p];
     }
     rh.push({ s: n.s, d: n.d, ps });
     t = Math.max(t, n.s + n.d);
@@ -142,48 +152,8 @@ export function arrangePiano(src, level = 'mid', feel = 'auto') {
   if (end > t) fillChords(t, end);
 
   const right = noOverlap(rh.sort((a,b)=>a.s-b.s));
-  const baselineLeft = feel!=='auto' ? arrangeLeft(src,segs,right,level,feel) : arrangeLeftHand(segs,right,melody,{level,bpm:src.bpm,beatsPerBar:bpb});
-  const lh = simplifyLeft(src,segs,right,melody,baselineLeft,bpb);
-  // Use the unmodified RH when generating the LH: changing one hand must
-  // not unexpectedly revoice the other hand.
-  return {rh:simplifyRight(src,right,melody),lh};
-}
-
-function simplifyLeft(src,segs,right,melody,lh,bpb){
-  if (!Array.isArray(src.leftSimpleBars) || !src.leftSimpleBars.length) return lh;
-  const selected = new Set(src.leftSimpleBars);
-  const simpleSegments = segs.filter(g => selected.has(g.bar.start + ':' + g.bar.end));
-  if (!simpleSegments.length) return lh;
-  const replaced = new Set(simpleSegments.map(g=>g.s));
-  const simple = arrangeLeftHand(simpleSegments,right,melody,{level:'easy',bpm:src.bpm,beatsPerBar:bpb});
-  const kept = [];
-  let i = 0;
-  for (const n of lh) {
-    while (i < segs.length && segs[i].e <= n.s) i++;
-    if (!replaced.has(segs[i]?.s)) kept.push(n);
-  }
-  return [...kept,...simple].sort((a,b)=>a.s-b.s);
-}
-
-function simplifyRight(src,rh,melody){
-  if (!Array.isArray(src.rightSimpleBars) || !src.rightSimpleBars.length) return rh;
-  const selected = new Set(src.rightSimpleBars), windows = [];
-  for (const bar of src.bars) {
-    if (!selected.has(bar.start + ':' + bar.end)) continue;
-    const s=4*bar.start,e=4*bar.end,last=windows.at(-1);
-    if (last?.e===s) last.e=e; else windows.push({s,e});
-  }
-  const line = new Map();
-  for (const n of melody) if(!line.has(n.s)) line.set(n.s,n.p);
-  let i=0;
-  return rh.map(n=>{
-    while(i<windows.length&&windows[i].e<=n.s)i++;
-    const w=windows[i], p=line.get(n.s);
-    // Keep chord-only fills and any sounded group crossing into an
-    // unselected bar, even if its attack is inside the selection.
-    if (!w || n.s<w.s || n.s+n.d>w.e || n.ps.length<2 || p!==n.ps.at(-1)) return n;
-    return {...n,ps:[p]};
-  });
+  const lh = feel!=='auto' ? arrangeLeft(src,segs,right,level,feel) : arrangeLeftHand(segs,right,melody,{level,bpm:src.bpm,beatsPerBar:bpb});
+  return {rh:right,lh};
 }
 
 function noOverlap(list) {
@@ -200,7 +170,7 @@ function noOverlap(list) {
 }
 
 /** 從 Editor 取出編曲需要的資料 */
-export function pianoSource(ed, leftSimpleBars = ed.doc.arrangements?.leftSimpleBars, rightSimpleBars = ed.doc.arrangements?.rightSimpleBars) {
+export function pianoSource(ed) {
   const doc = ed.doc;
   const visits=new Map(),seen=new Map();
   for(const sec of doc.sections||[]){
@@ -216,7 +186,6 @@ export function pianoSource(ed, leftSimpleBars = ed.doc.arrangements?.leftSimple
         progress:section?(b.index-section.startBar+1)/Math.max(1,section.endBar-section.startBar):0};
     }),
     changes: doc.chords.map(e => e.b),
-    leftSimpleBars, rightSimpleBars,
     chordAt: b => ed.chordAt(b),
     melody: soloMelody(doc),
     beatsPerBar: doc.beatsPerBar, bpm: doc.bpm,

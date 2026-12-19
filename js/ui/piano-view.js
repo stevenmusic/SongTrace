@@ -13,18 +13,16 @@ import { tickTime } from '../analysis/melody.js';
 import { renderStaff } from './staff.js';
 
 /** 目前程度的編曲（內容沒變就沿用） */
-export function currentArrangement(ctx, { preview = true } = {}) {
+export function currentArrangement(ctx) {
   const level = getSettings().pianoLevel || 'mid';
-  const plan = preview ? ctx.pianoRangePreview : null;
-  const src = pianoSource(ctx.ed, plan?.leftSimpleBars, plan?.rightSimpleBars);
+  const src = pianoSource(ctx.ed);
   const feel=getSettings().leftFeel||'auto';
-  const sig = level + feel + '|' + JSON.stringify([ctx.ed.doc.chords, ctx.ed.doc.melody, src.bars, src.bpm, src.beatsPerBar, ctx.ed.doc.beats, ctx.ed.doc.transpose, src.leftSimpleBars, src.rightSimpleBars]);
-  const key=plan?'_pianoPreview':'_piano';
-  if (ctx[key]?.sig !== sig) {
+  const sig = level + feel + '|' + JSON.stringify([ctx.ed.doc.chords, ctx.ed.doc.melody, src.bars, src.bpm, src.beatsPerBar, ctx.ed.doc.beats, ctx.ed.doc.transpose]);
+  if (ctx._piano?.sig !== sig) {
     const arr = arrangePiano(src, level,feel);
-    ctx[key] = { sig, arr, level, feel, events: null };
+    ctx._piano = { sig, arr, level, feel, events: null };
   }
-  return ctx[key];
+  return ctx._piano;
 }
 
 /** 給合成器用的音符（秒） */
@@ -72,14 +70,13 @@ export function renderPianoView(ctx, opts) {
     h('details',null,h('summary',null,'左手編排'),h('div',{class:'row wrap'}, 
       FEELS.map(f=>h('button',{class:'chip-btn'+(pa.feel===f.id?' on':''),onclick:()=>setSetting('leftFeel',f.id)},f.name)),
       toggle('leftSolo','鋼琴只聽左手'))),
-    leftRangeControls(ctx),
     h('p', { class: 'muted' }, lv ? lv.desc : ''),
     h('div', { class: 'row wrap' },
       toggle('pianoSound', '🎹 播放鋼琴'),
       toggle('pianoOriginal', '🎧 播放原曲'),
       h('span', { class: 'spacer' }),
       h('button', { class: 'chip-btn', onclick: () => sheetHooks.openInstrumentAnalysis?.(ctx) }, '辨識原演奏'),
-      h('button', { class: 'chip-btn', onclick: () => exportMidi(ctx, currentArrangement(ctx, { preview: false }), levelName) }, '匯出 MIDI'),
+      h('button', { class: 'chip-btn', onclick: () => exportMidi(ctx, pa, levelName) }, '匯出 MIDI'),
     ),
   );
   const status = h('p', { class: 'muted piano-status' }, pianoStatusText(ctx));
@@ -96,76 +93,6 @@ export function renderPianoView(ctx, opts) {
   if (s.pianoSound) ctx.preparePiano?.();
   const staff = renderStaff(ctx, { width: opts.width, xml });
   return { el: h('div', { class: 'piano-view' }, controls, staff.el), barEls: staff.barEls };
-}
-
-function leftRangeControls(ctx) {
-  const {ed}=ctx, bars=ed.displayBars();
-  if (!bars.length) return null;
-  const initial=bars.find(b=>b.index===ctx.state.playingBar)?.num ?? bars[0].num;
-  const range=ctx.pianoLeftRange ??= {from:initial,to:initial,hand:'left'};
-  const find=num=>bars.some(b=>b.num===num);
-  if (!find(range.from)||!find(range.to)) {range.from=initial;range.to=initial;}
-  const barOptions=()=>bars.map(b=>h('option',{value:b.num},b.pickup?'弱起':String(b.num)));
-  const from=h('select',{'aria-label':'簡化起始小節'},barOptions());
-  const to=h('select',{'aria-label':'簡化結束小節'},barOptions());
-  const hands=[['left','左手'],['right','右手'],['both','雙手']];
-  const hand=h('select',{'aria-label':'要簡化的手'},hands.map(([value,label])=>h('option',{value},label)));
-  from.value=range.from;to.value=range.to;hand.value=range.hand;
-  const side=hands.find(([value])=>value===range.hand)?.[1]??'左手';
-  const status=h('p',{class:'muted',role:'status'});
-  const draft=ctx.pianoRangePreview;
-  const count=key=>{
-    const active=new Set(ed.doc.arrangements?.[key]||[]);
-    return bars.filter(b=>active.has(b.start+':'+b.end)).length;
-  };
-  const leftCount=count('leftSimpleBars'),rightCount=count('rightSimpleBars');
-  const choices={left:'選段左手改為每個和聲片段一個低音。',right:'移除選段旋律下方的右手和聲，旋律和節奏不變。',both:'左手保留低音，右手旋律去掉疊音。'};
-  status.textContent=choices[range.hand] + (leftCount||rightCount ? ' 已簡化：左手 '+leftCount+'、右手 '+rightCount+' 小節。' : '');
-  if(draft){
-    const before=currentArrangement(ctx,{preview:false}).arr, after=currentArrangement(ctx).arr;
-    const start=bars.find(b=>b.num===range.from).start*4, end=bars.find(b=>b.num===range.to).end*4;
-    const tones=(arr,side)=>arr[side].filter(n=>n.s>=start&&n.s<end).reduce((s,n)=>s+n.ps.length,0);
-    const changes=[['lh','左手'],['rh','右手']].filter(([side])=>tones(before,side)!==tones(after,side))
-      .map(([side,label])=>label+' '+tones(before,side)+' → '+tones(after,side)+' 音');
-    status.textContent='預覽中，尚未存檔。'+(changes.length?changes.join('，')+'。':'這段的按鍵數不變。')+'匯出仍使用已套用的版本。';
-  }
-  const refresh=()=>{ctx.pianoLeftOpen=true;ctx.rerender();ctx.syncPiano?.(true);};
-  function choose(force=false) {
-    range.from=Number(from.value);range.to=Number(to.value);range.hand=hand.value;
-    if (force || ctx.pianoRangePreview) {ctx.pianoRangePreview=null;refresh();}
-  }
-  from.onchange=()=>{if(Number(from.value)>Number(to.value))to.value=from.value;choose();};
-  to.onchange=()=>{if(Number(to.value)<Number(from.value))from.value=to.value;choose();};hand.onchange=()=>choose(true);
-  const run=fn=>()=>{try{fn();}catch(err){status.textContent=err.message;}};
-  const btn=(label,action,attrs={})=>h('button',{type:'button',class:'chip-btn',onclick:run(action),...attrs},label);
-  const previewName={left:'預覽單音左手',right:'預覽右手單音旋律',both:'預覽雙手簡化'};
-  const restoreDisabled=range.hand==='left'?!leftCount:range.hand==='right'?!rightCount:!(leftCount||rightCount);
-  return h('details',{class:'piano-left-range',open:!!ctx.pianoLeftOpen,ontoggle:e=>{
-    if(e.currentTarget.isConnected)ctx.pianoLeftOpen=e.currentTarget.open;
-  }},
-    h('summary',null,'簡化指定小節（左手／右手）'),
-    h('div',{class:'row wrap'},h('label',null,'從 ',from),h('label',null,'到 ',to),h('label',null,'調整 ',hand)),
-    h('div',{class:'row wrap'},
-      btn(draft?'比較已儲存版本':previewName[range.hand],()=>{
-        ctx.pianoRangePreview=draft?null:ed.pianoRangePlan(range.from,range.to,range.hand,true);
-        refresh();
-      }),
-      btn('跳到選段',()=>{
-        if(!ctx.player)throw Error('這份作品沒有可播放的原始音檔');
-        const t=ed.beatTime(bars.find(b=>b.num===range.from).start);
-        const loop=ctx.player.loop;
-        if(loop&&(t<loop[0]||t>=loop[1]))throw Error('請先關閉目前的 A–B 循環');
-        ctx.player.seek(t);ctx.syncPiano?.(true);
-      }),
-      btn('套用'+side+'簡化',()=>{
-        ctx.pianoRangePreview=null;ctx.pianoLeftOpen=true;
-        if(!ed.setPianoRange(range.from,range.to,range.hand,true))refresh();
-      }),
-      btn('還原選段'+side,()=>{
-        ctx.pianoRangePreview=null;ctx.pianoLeftOpen=true;
-        if(!ed.setPianoRange(range.from,range.to,range.hand,false))refresh();
-      },{disabled:restoreDisabled})),
-    status);
 }
 
 export function pianoStatusText(ctx) {
