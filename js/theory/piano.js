@@ -102,7 +102,8 @@ function placeMelody(melody) {
  */
 export function arrangePiano(src, level = 'mid', feel = 'auto') {
   const bpb = src.beatsPerBar || 4;
-  const segs = chordSegments(src).filter(x => x.c && !isNC(x.c));
+  const allSegments = chordSegments(src);
+  const segs = allSegments.filter(x => !isNC(x.c));
   let melody = (src.melody || []).slice().sort((a, b) => a.s - b.s);
   melody = placeMelody(melody);
   const rh = [];
@@ -118,12 +119,14 @@ export function arrangePiano(src, level = 'mid', feel = 'auto') {
     if (level==='easy' && melody.length) return;
     for (const g of segs) {
       const a = Math.max(s, g.s), b = Math.min(e, g.e);
-      if (b - a < profile.minGap) continue;
+      // Fit fills to the metrical grid; don't invent a one-tick pickup or tail.
+      const start=melody.length ? g.barTick+4*Math.ceil((a-g.barTick)/4) : a;
+      if (b - a < profile.minGap || (melody.length && b-start<3)) continue;
       const step = level === 'easy' ? b - a : level === 'mid' ? 8 : 4;
-      const upper = Math.max(top, level==='easy'?65:71);
+      const upper = level==='easy' ? Math.max(top,65) : top;
       const v = voiceChord(g.c,upper,profile.fill,prevChord,profile.span);
       prevChord = v;
-      for (let t = a; t < b; t += step) {
+      for (let t = start; t < b && (!melody.length || b-t>=3); t += step) {
         const d = Math.min(step, b - t);
         rh.push({ s: t, d, ps: v });
       }
@@ -137,13 +140,19 @@ export function arrangePiano(src, level = 'mid', feel = 'auto') {
     if (g && level !== 'easy') {
       const local=n.s-g.barTick;
       const onBeat=local%4===0;
+      const passing = n.d<4 && !chordTones(g.c).includes(mod(n.p,12));
       const accent=local===0 || (bpb===4 && local===8);
       // 初級只彈旋律；中級只在重拍或換和弦上的足夠長音加一音。
       // 進階把更厚的和聲留給可握住的長音與重拍，不追每顆裝飾音。
-      if (level==='mid' && (accent || n.s===g.s || n.d>=4) && n.d>=2)
+      if (!passing && level==='mid' && (accent || n.s===g.s || n.d>=4) && n.d>=2)
         ps=[...harmonize(n.p,g.c,1,profile.span),n.p];
-      if (level==='hard' && (onBeat || n.d>=4) && n.d>=2)
+      if (!passing && level==='hard' && (onBeat || n.d>=4) && n.d>=2)
         ps=[...harmonize(n.p,g.c,n.d>=4 || accent ? 2 : 1,profile.span),n.p];
+    }
+    // Preserve the held melody, but don't pin a stale inner voice across a chord change.
+    if (ps.length>1) {
+      const crossed=allSegments.filter(x=>x.s>=g.e && x.s<n.s+n.d);
+      ps=ps.filter(x=>x===n.p||crossed.every(h=>chordTones(h.c).includes(mod(x,12))));
     }
     rh.push({ s: n.s, d: n.d, ps });
     t = Math.max(t, n.s + n.d);

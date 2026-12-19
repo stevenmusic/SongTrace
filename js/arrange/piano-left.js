@@ -34,14 +34,18 @@ export function arrangeLeftHand(segments,rh,melody,{level='mid',bpm=100,beatsPer
     for(let i=lo;i<melody.length&&melody[i].s<g.e;i++)count++;
     const dense=count>=Math.max(3,Math.ceil(len/2));
     // A fast harmonic change gets its bass, not a fragment of an exercise.
-    const kind=level==='easy'||len<8||dense?'hold':level==='mid'?'basic':'flow';
+    const kind=level==='easy'||len<8||dense||(level==='mid'&&bpm>144&&len<12)
+      ?'hold':level==='mid'?'basic':'flow';
     const slots=[g.s];
     if(kind==='basic'){
       if(beatsPerBar===3&&len===12&&g.s===g.barTick)slots.push(g.s+4,g.s+8);
-      else slots.push(g.s+Math.floor(len/8)*4);
+      else {
+        const second=g.barTick+4*Math.round((g.s+len/2-g.barTick)/4);
+        if(second>=g.s+3&&second<=g.e-3)slots.push(second);
+      }
     }else if(kind==='flow'){
       const step=bpm>144?4:2;
-      for(let s=g.s+step;s<g.e;s+=step)slots.push(s);
+      for(let s=g.s+step;s+step<=g.e;s+=step)slots.push(s);
     }
     const ends=slots.slice(1).concat(g.e);
     const cap=ceiling(slots[0],ends[0]);
@@ -57,8 +61,9 @@ export function arrangeLeftHand(segments,rh,melody,{level='mid',bpm=100,beatsPer
         const wanted=kind==='basic'&&tones.includes(fifth)&&fifth!==bassPc?[fifth]:upper;
         const target=kind==='flow'?bass+[0,5,8,5][i%4]:bass+5;
         const inReach=classes=>pitches(classes,Math.max(28,prior-7,bass-5),Math.min(hi,prior+7,bass+10));
-        const available=inReach(wanted);
-        const pitch=nearest(available.length?available:inReach(tones),target);
+        const preferred=inReach(wanted);
+        const available=kind==='flow'?preferred.filter(p=>p!==prior):preferred;
+        const pitch=nearest(available.length?available:inReach(tones).filter(p=>kind!=='flow'||p!==prior),target);
         if(pitch==null)continue; // leave space rather than force a hand crossing
         const ps=[pitch];
         if(kind==='basic'&&beatsPerBar===3&&len===12&&g.s===g.barTick&&pitch>=42){

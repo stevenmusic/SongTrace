@@ -1,5 +1,5 @@
 // 離線快取：網路優先（確保拿到最新版），沒網路時用快取
-const CACHE = 'songtrace-v61-piano-three-levels';
+const CACHE = 'songtrace-v62-piano-voicing-and-phrasing';
 const MODEL_CACHE = 'songtrace-model-1';
 const CDN = 'cdn.jsdelivr.net'; // 固定版本的套件（五線譜元件）：快取優先
 
