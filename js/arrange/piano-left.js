@@ -15,7 +15,7 @@ const motion=(a,b,fast=false)=>{
 const nearest=(options,target)=>options.reduce((best,n)=>
   best==null||Math.abs(n-target)<Math.abs(best-target)?n:best,null);
 
-export function arrangeLeftHand(segments,rh,melody,{level='mid',bpm=100,beatsPerBar=4}={}){
+export function arrangeLeftHand(segments,rh,melody,{level='mid',bpm=100,beatsPerBar=4,phrases=null}={}){
   const rows=[];
   function firstOverlapping(list,s){
     let lo=0,hi=list.length;
@@ -37,7 +37,7 @@ export function arrangeLeftHand(segments,rh,melody,{level='mid',bpm=100,beatsPer
     // A fast harmonic change gets its bass, not a fragment of an exercise.
     const kind=level==='easy'||len<8||dense||(level==='mid'&&bpm>144&&len<12)
       ?'hold':level==='mid'?'basic':'flow';
-    const slots=[g.s];
+    let slots=[g.s];
     if(kind==='basic'){
       if(beatsPerBar===3&&len===12&&g.s===g.barTick)slots.push(g.s+4,g.s+8);
       else {
@@ -47,6 +47,19 @@ export function arrangeLeftHand(segments,rh,melody,{level='mid',bpm=100,beatsPer
     }else if(kind==='flow'){
       const step=bpm>144?4:2;
       for(let s=g.s+step;s+step<=g.e;s+=step)slots.push(s);
+    }
+    if(phrases&&kind!=='hold'){
+      // Keep the written bass on the chord change, but leave the rapid
+      // run to the right hand. Resume the ordinary pattern after it.
+      slots=slots.filter((s,i)=>!i||((s-g.barTick)%4===0)||!phrases.busy(s));
+      const landing=phrases.landing(g.s,g.e);
+      if(landing && landing.s>=g.s && landing.e>=g.e-2 && landing.e<=g.e+2
+        && g.e-landing.s>=4 && tones.includes(pc(landing.p))){
+        // Let the landing settle: keep its first support, then sustain
+        // instead of starting new notes before the harmony changes.
+        const first=slots.find(s=>s>=landing.s);
+        if(first!=null)slots=slots.filter(s=>s<=first||s<g.e-4);
+      }
     }
     const ends=slots.slice(1).concat(g.e);
     const cap=ceiling(slots[0],ends[0]);

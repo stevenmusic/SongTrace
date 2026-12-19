@@ -1,4 +1,5 @@
 import {soloMelody} from '../arrange/solo.js';
+import {pianoPhrases,choosePhraseLeft} from '../arrange/piano-phrase.js';
 // 鋼琴伴奏編曲（純運算，可在 Node 測試）：依和弦與旋律產生左右手。
 // 時間單位：格（十六分音符，一拍 = 4 格）。音高：MIDI。
 // 回傳 { rh: [{ s, d, ps:[…] }], lh: [...] }：每隻手各是一串不重疊的音（ps 為同時按下的音）。
@@ -108,6 +109,7 @@ export function arrangePiano(src, level = 'mid', feel = 'auto') {
   melody = placeMelody(melody);
   const rh = [];
   const top = rhTop(melody);
+  const phrases = level!=='easy' && feel==='auto' ? pianoPhrases(melody) : null;
 
   // ---- 右手 ----
   const segAt = k => { for (const g of segs) if (k >= g.s && k < g.e) return g; return null; };
@@ -141,12 +143,13 @@ export function arrangePiano(src, level = 'mid', feel = 'auto') {
       const local=n.s-g.barTick;
       const onBeat=local%4===0;
       const passing = n.d<4 && !chordTones(g.c).includes(mod(n.p,12));
+      const hurried = n.d<=2 && phrases?.busy(n.s);
       const accent=local===0 || (bpb===4 && local===8);
       // 初級只彈旋律；中級只在重拍或換和弦上的足夠長音加一音。
       // 進階把更厚的和聲留給可握住的長音與重拍，不追每顆裝飾音。
-      if (!passing && level==='mid' && (accent || n.s===g.s || n.d>=4) && n.d>=2)
+      if (!passing && !hurried && level==='mid' && (accent || n.s===g.s || n.d>=4) && n.d>=2)
         ps=[...harmonize(n.p,g.c,1,profile.span),n.p];
-      if (!passing && level==='hard' && (onBeat || n.d>=4) && n.d>=2)
+      if (!passing && !hurried && level==='hard' && (onBeat || n.d>=4) && n.d>=2)
         ps=[...harmonize(n.p,g.c,n.d>=4 || accent ? 2 : 1,profile.span),n.p];
     }
     // Preserve the held melody, but don't pin a stale inner voice across a chord change.
@@ -158,10 +161,17 @@ export function arrangePiano(src, level = 'mid', feel = 'auto') {
     t = Math.max(t, n.s + n.d);
   }
   const end = segs.length ? segs[segs.length - 1].e : t;
-  if (end > t) fillChords(t, end);
+  // A settled final note can leave the rest of its chord to the bass.
+  // A subsequent chord/explicit outro is still filled normally.
+  const tail=phrases?.finalTail, finalHarmony=tail&&segAt(tail.s);
+  const finish=finalHarmony && chordTones(finalHarmony.c).includes(mod(tail.p,12))
+    ? Math.max(t,finalHarmony.e) : t;
+  if (end > finish) fillChords(finish, end);
 
   const right = noOverlap(rh.sort((a,b)=>a.s-b.s));
-  const lh = feel!=='auto' ? arrangeLeft(src,segs,right,level,feel) : arrangeLeftHand(segs,right,melody,{level,bpm:src.bpm,beatsPerBar:bpb});
+  const settings={level,bpm:src.bpm,beatsPerBar:bpb};
+  let lh=feel!=='auto' ? arrangeLeft(src,segs,right,level,feel) : arrangeLeftHand(segs,right,melody,settings);
+  if(phrases?.active)lh=choosePhraseLeft(segs,lh,arrangeLeftHand(segs,right,melody,{...settings,phrases}));
   return {rh:right,lh};
 }
 
