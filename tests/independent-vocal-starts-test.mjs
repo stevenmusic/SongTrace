@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';
+import {proposeVocalStarts,insertUnmatchedStarts} from './lib/independent-vocal-starts.mjs';
+
+const encode=f=>({rate:100,data:Array.from({length:180},(_,i)=>String.fromCharCode(256+Math.round(10*f(i)))).join('')});
+const level=f=>({rate:100,level:Array.from({length:180},(_,i)=>f(i))});
+const bounds=(t,a,b)=>t>=a&&t<b;
+const fixture=level(i=>bounds(i,20,55)||bounds(i,85,145)?-19:-47);
+const pitch=encode(i=>bounds(i,21,55)||bounds(i,86,145)?60:0);
+const proposals=proposeVocalStarts(fixture,pitch);
+assert.equal(proposals.length,2);
+assert.ok(proposals.every(n=>n.p===60));
+assert.ok(Math.abs(proposals[1].t-.85)<=.02);
+const n={t:.21,end:.55,p:60}, base=[n];
+const merged=insertUnmatchedStarts(base,proposals);
+assert.equal(merged.length,2);
+assert.equal(merged[1].inserted,true);
+assert.equal(merged[1].insertedInto,'gap');
+assert.equal(n.end,.55);
+const legato=encode(()=>60);
+assert.equal(proposeVocalStarts(level(i=>bounds(i,76,85)?-42:-18),legato).length,1);
+const near=proposeVocalStarts(level(()=>-18),encode(i=>bounds(i,70,81)?62:60),{pitchEdges:true});
+const step=near.find(n=>n.p===62);
+assert.ok(step && Math.abs(step.t-.70)<.02 && step.end-step.t<=.15);
+assert.deepEqual(proposeVocalStarts(level(()=>-18),encode(i=>60+Math.sin(i)*.3)),[]);
+assert.deepEqual(proposeVocalStarts(fixture,encode(()=>0)),[]);
+const octave={t:.35,end:.47,p:72,kind:'energy'};
+assert.strictEqual(insertUnmatchedStarts(base,[octave]),base);
+console.log('Independent vocal starts: out-of-score attack, continuous F0, short pitch step, duplicates and octave controls passed.');
