@@ -171,7 +171,13 @@ export function refineBoundaries(doc,f0,audio,sr,preserveRests=true){
     const s=n.s+n.d,gap=right.s-s;
     if(gap<1||gap>4)continue;
     const c=cell(s);
-    if(c.winner===n.p&&c.score(n.p)>.65&&attack(s)<5&&cell(s-1).score(n.p)>.5){
+    // A short tail can occupy just over half a cell. Require sustained
+    // pitch across the boundary and independent support from CREPE.
+    const edge=frame(s);
+    const connected=edge>=3&&edge+5<=pitch.length&&c.backed&&c.winner===n.p&&c.score(n.p)>.5&&
+      attack(s)<9&&
+      pitch.subarray(edge-3,edge+5).every(x=>Math.abs(x-n.p)<.85);
+    if(connected||(c.winner===n.p&&c.score(n.p)>.65&&attack(s)<5&&cell(s-1).score(n.p)>.5)){
       n.d++;
     }
   }
@@ -224,6 +230,7 @@ export function refineBoundaries(doc,f0,audio,sr,preserveRests=true){
   }
 
 
+
   // Keep measured onsets for performance MIDI; the notation stays on the beat grid.
   for(let i=0;i<out.length;i++){
     const n=out[i],prev=out[i-1];
@@ -239,8 +246,18 @@ export function refineBoundaries(doc,f0,audio,sr,preserveRests=true){
         if(Math.abs(pitch[j+f]-n.p)<.75)after++;
       }
       const rise=Math.min(14,level[j+3]-Math.min(level[j-1],level[j-2],level[j-3]));
-      const score=(after-before)*.75+Math.max(0,rise)*.28-.07*Math.abs(j-at);
+      const score=(after-before)*.75+Math.max(0,rise)*.28-.03*Math.abs(j-at);
       if(after>=3&&score>best){best=score;start=j}
+    }
+    // Include a short voiced approach after a breath only if the target
+    // pitch is reached within 120 ms. Keep the notated onset unchanged.
+    for(let j=Math.max(6,start-12,at-reach);j<start;j++){
+      if(j+5>end||j+5>=pitch.length||!pitch[j]||Math.abs(pitch[j]-n.p)>2)continue;
+      if(pitch[j-1]||pitch[j-2]||pitch[j-3])continue;
+      if(level[j+3]-Math.min(level[j-1],level[j-2],level[j-3])<3)continue;
+      const target=pitch.subarray(j,Math.min(end,j+12));
+      if(target.filter(x=>Math.abs(x-n.p)<.75).length<3)continue;
+      if(pitch.subarray(j,j+5).filter(x=>x&&Math.abs(x-n.p)<=2).length>=4){start=j;break}
     }
     // Describe the vocal transition, not a recorded guitar technique.
     // Remember both endpoints so later edits invalidate the suggestion.
