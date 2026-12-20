@@ -1,0 +1,23 @@
+// Synthetic fixtures verify the evaluator only. No model accuracy claim.
+import {compare} from './astra-compare.mjs';
+import assert from 'node:assert/strict';
+const sha256='a'.repeat(64);
+const notes=[{p:60,t:0,end:.5},{p:60,t:.5,end:1}];
+const chords=[{t:0,root:0,q:'maj',bass:4}];
+const ref={sha256,reviewed:true,duration:1,notes,chords};
+const direct={sha256,model:'gpt-6.3-astra',notes,chords};
+const doc={beats:[0,.5,1],crepe:'tiny',melodySource:'vocals',melody:[{s:0,d:4,p:60},{s:4,d:4,p:60}],chords:[{b:0,root:0,q:'maj',bass:4}]};
+const run=(changes={},a=direct)=>compare(sha256,ref,{sha256,doc:{...doc,...changes}},a);
+assert.deepEqual(run().behind,[]);
+assert.equal(run().scores.webPerformance.repeatF1,1);
+assert.equal(run({chords:[{b:0,root:0,q:'maj'}]}).scores.webScore.chordTime,0);
+const split=run({melody:[doc.melody[0],{...doc.melody[1],onset:.59,onsetGrid:4}]});
+assert.equal(split.scores.webScore.onsetF1,1);
+assert.equal(split.scores.webPerformance.onsetF1,.5);
+assert.ok(split.behind.includes('webPerformance.repeatF1'));
+assert.throws(()=>run({crepe:'fallback'}),/未驗證/);
+assert.throws(()=>run({},{...direct,sha256:'b'}),/未驗證/);
+assert.throws(()=>run({},{...direct,notes:[]}),/未驗證/);
+assert.throws(()=>run({},{...direct,chords:[]}),/未驗證/);
+assert.throws(()=>run({},{...direct,notes:[{p:60,t:1,end:0}]}),/未驗證/);
+console.log('PASS timing, repeats, slash chords, missing data and fallback checks');
