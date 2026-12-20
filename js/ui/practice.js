@@ -56,7 +56,7 @@ export function practice(ctx,notes,video=null,mode='guitar'){
   const text=(cls,value)=>h('span',{class:cls},value);
   const number=text('','');
   const capo=mode==='guitar'?(notes[0]?.capo||0):0;
-  const info=(tab?['弦位','品格','建議指法']:[]).map(k=>div('gp-fact',text('',k),h('strong',null,'—')));
+  const info=(tab?['弦','位置','按弦']:[]).map(k=>div('gp-fact',text('',k),h('strong',null,'—')));
   const meter=div('gp-beats',...Array.from({length:doc.beatsPerBar},()=>h('i')));
   const summary=div('gp-summary',div('gp-meta',number,meter,text('',doc.bpm+' BPM')),
     tab?div('gp-facts',info):null);
@@ -76,8 +76,45 @@ export function practice(ctx,notes,video=null,mode='guitar'){
     jump.style.flexGrow=String(Math.max(1,sec.endBar-sec.startBar));
     chapters.append(jump);jumps.push({jump,sec});
   }
-  const monitor=video?h('details',{class:'gp-monitor'},h('summary',null,'演奏影片'),video):null;
-  const root=div('gp',chapters,div('gp-stage',summary,div('gp-score',lane),board.el),monitor);
+  const score=div('gp-score',lane);
+  const root=div('gp',chapters);
+  let cue=null;
+  if(video){
+    const current=text('gp-live','—'), upcoming=text('gp-ahead','');
+    const seek=h('button',{type:'button',class:'gp-skip'},text('','換到'),upcoming);
+    const rail=div('gp-cues',div('gp-playing',text('',capo?'移調後按法':'目前和弦'),current),seek);
+    const changes=[];
+    for(const c of doc.chords||[]){
+      const name=chordParts(shapeChord(c,capo),shapeKey(ed.keyAtBeat(c.b),capo)).text;
+      if(changes.at(-1)?.name!==name)changes.push({name,b:c.b});
+    }
+    rail.hidden=!changes.length||drums;
+    let last=-2,next=null;
+    seek.onclick=()=>{if(next)ctx.player?.seek(tickTime(beats,next.b*4))};
+    cue=beat=>{
+      const pos=changes.findLastIndex(c=>c.b<=beat);
+      if(pos===last)return;
+      last=pos;
+      const now=changes[pos];
+      next=changes[pos+1];
+      current.textContent=now?.name||'—';
+      upcoming.textContent=next?.name||'';
+      seek.hidden=!next;
+      seek.title=next?'跳到 '+next.name:'';
+    };
+    const panel=div('gp-panel',summary,rail,board.el);
+    const screen=div('gp-film',video);
+    video.playsInline=true;
+    const focus=h('button',{type:'button',class:'gp-focus','aria-pressed':'false'},'收起影片');
+    focus.onclick=()=>{
+      const hidden=screen.hidden=!screen.hidden;
+      focus.setAttribute('aria-pressed',String(hidden));
+      focus.textContent=hidden?'顯示影片':'收起影片';
+      root.classList.toggle('gp-wide',hidden);
+    };
+    summary.append(focus);
+    root.append(div('gp-duet',panel,screen),score);
+  }else root.append(div('gp-stage',summary,score,board.el));
   let currentJump=null;
   let active=null,marker,items=[],symbols=[],page=-1,lastTime=-1,frame,dead=false;
   function paint(index){
@@ -165,11 +202,11 @@ export function practice(ctx,notes,video=null,mode='guitar'){
     frame=requestAnimationFrame(update);
     if(!root.isConnected)return;
     const player=ctx.player,time=player?.currentTime??0;
-    if(video&&player&&video!==player&&!monitor.open&&!video.paused)video.pause();
-    if(video&&player&&video!==player&&monitor.open){
+    if(video&&player&&video!==player&&video.parentElement?.hidden&&!video.paused)video.pause();
+    if(video&&player&&video!==player&&!video.parentElement?.hidden){
       if(video.readyState>=1){
-        const target=time+(ctx.videoOffset||0);
-        if(Math.abs(video.currentTime-target)>.09)video.currentTime=Math.min(video.duration,target);
+        const target=Math.max(0,time+(ctx.videoOffset||0));
+        if(Math.abs(video.currentTime-target)>.09)video.currentTime=Math.min(video.duration||Infinity,target);
         video.playbackRate=player.rate||1;
         if(player.paused&&!video.paused)video.pause();
         if(!player.paused&&video.paused&&!video.ended)video.play().catch(()=>{});
@@ -178,6 +215,7 @@ export function practice(ctx,notes,video=null,mode='guitar'){
     if(Math.abs(time-lastTime)<.012)return;
     lastTime=time;
     const beat=timeToTick(beats,time)/4;
+    cue?.(beat);
     const index=Math.max(0,bars.findLastIndex(b=>b.start<=beat)),first=index-index%2;
     if(first!==page)paint(first);
     const target=jumps.findLast(x=>x.sec.startBar<=bars[index].index)?.jump;
@@ -206,7 +244,8 @@ export function practice(ctx,notes,video=null,mode='guitar'){
     }
     number.textContent='第 '+bars[index].num+' 小節';
     [...meter.children].forEach((m,i)=>m.classList.toggle('lit',i===at-bars[index].start));
-    const n=timed.find(x=>x.t<=time+.012&&time<x.end);
+    const playingTab=tab?timed.filter(x=>x.t<=time+.012&&time<x.end):[];
+    const n=playingTab.find(x=>!x.thumb)||playingTab[0];
     if(!tab){
       const playing=timed.filter(x=>x.t<=time+.012&&time<x.end);
       board.highlight(playing,time);
@@ -214,10 +253,10 @@ export function practice(ctx,notes,video=null,mode='guitar'){
       for(const x of items)x.mark.classList.toggle('now',lit.has(x.mark));
       return;
     }
-    board.highlight(timed.filter(x=>x.t<=time+.012&&time<x.end));
+    board.highlight(playingTab);
     if(active!==n){
       active=n;
-      const values=n?['第 '+n.string+' 弦',n.fret+' 品',fingers[n.finger]]:Array(3).fill('—');
+      const values=n?['第 '+n.string+' 弦',n.fret?n.fret+' 品':'空弦',n.fret?fingers[n.finger]??'—':'']:Array(3).fill('—');
       info.forEach((node,i)=>node.lastChild.textContent=values[i]);
     }
     for(const x of items){
